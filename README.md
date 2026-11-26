@@ -162,9 +162,9 @@ No official bootable ISO or tagged binary release is published by this repositor
 Goad-os as ive been repeating is an evolving project. The following areas represent current development priorities and long-term goals.
 
 ### Desktop Experience
-- [ ] Establish a stableish beta foundation.
+- [x] Establish a stableish beta foundation.
 - [ ] Improve Amane desktop shell integration (actual settings menus and option permience).
-- [ ] Improve Rofi menu integration and consistency.
+- [x] Improve Rofi menu integration and consistency.
 - [ ] Refine the Hyprland desktop experience.
 - [ ] Develop a cohesive themeing engine.
 - [ ] Add a low hz mode to slow down some animations (like apple does) to make them smoother (my monitor is 300hz)
