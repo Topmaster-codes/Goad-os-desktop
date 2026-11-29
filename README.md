@@ -163,7 +163,7 @@ Goad-os as ive been repeating is an evolving project. The following areas repres
 
 ### Desktop Experience
 - [x] Establish a stableish beta foundation.
-- [ ] Improve Amane desktop shell integration (actual settings menus and option permience).
+- [x] Improve Amane desktop shell integration (actual settings menus and option permience).
 - [x] Improve Rofi menu integration and consistency.
 - [ ] Refine the Hyprland desktop experience.
 - [ ] Develop a cohesive themeing engine.
@@ -172,7 +172,7 @@ Goad-os as ive been repeating is an evolving project. The following areas repres
 ### System Integration
 - [ ] Improve system configuration and usability.
 - [ ] Establish reliable default configurations.
-- [ ] Improve hardware compatibility.
+- [x] Improve hardware compatibility.
 - [ ] Refine package and application integration.
 - [ ] Improve the installation experience.
 
@@ -185,8 +185,8 @@ Goad-os as ive been repeating is an evolving project. The following areas repres
 - [ ] Get a discord server up and running
 - [ ] Expand project documentation.
 - [ ] Improve contributor documentation.
-- [ ] Establish a consistent release process.
-- [ ] Work toward a stable public release.
+- [x] Establish a consistent release process (whenever I feel like it and so far its almost weekly).
+- [ ] Work toward a stable public release (that I am happy with).
 
 **Note:** Roadmap items represent development goals. They are not guarantees of availability in any particular release, I am one hypergamous diddy larper after all.
 
