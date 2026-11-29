@@ -25,8 +25,11 @@ const CHIP_TOP: f32 = (BAR_HEIGHT - CHIP_HEIGHT) / 2.0;
 const CHIP_RIGHT: f32 =
     crate::STATUS_EDGE + crate::POWER_WIDTH + crate::MONITOR_WIDTH + crate::STATUS_GAP * 2.0;
 
-// open, the list hangs flush with the bar's right edge
-const OPEN_WIDTH: f32 = 390.0;
+// open, the list hangs flush with the bar's right edge, narrowing on a small
+// screen so that it stops short of the clock
+const MAX_WIDTH: f32 = 390.0;
+const MIN_WIDTH: f32 = 220.0;
+const CLOCK_GAP: f32 = 8.0;
 const OPEN_TOP: f32 = (BAR_HEIGHT - PANEL_HEIGHT) / 2.0;
 const OPEN_RADIUS: f32 = 14.0;
 const SIDE: f32 = 10.0;
@@ -114,6 +117,15 @@ fn open_height(entries: usize) -> f32 {
     HEADER_HEIGHT + body + BOTTOM
 }
 
+// from the bar's right edge to just short of the clock in the middle
+fn room_beside_clock(window_width: f32) -> f32 {
+    (window_width - crate::center_menu::CLOSED_WIDTH) / 2.0 - CLOCK_GAP
+}
+
+fn open_width(window_width: f32) -> f32 {
+    room_beside_clock(window_width).clamp(MIN_WIDTH, MAX_WIDTH)
+}
+
 // where the animation stands in this frame
 #[derive(Clone, Copy)]
 pub struct Frame {
@@ -178,17 +190,26 @@ pub fn input_area() -> Option<InputArea> {
         (history.open, history.entries.len())
     };
     let (window_width, _) = window_size();
+    let width = open_width(window_width);
     open.then(|| InputArea {
-        x: (window_width - OPEN_WIDTH - INPUT_SLOP).floor() as i32,
+        x: (window_width - width - INPUT_SLOP).floor() as i32,
         y: 0,
-        width: (OPEN_WIDTH + INPUT_SLOP).ceil() as i32,
+        width: (width + INPUT_SLOP).ceil() as i32,
         height: (OPEN_TOP + open_height(entries) + INPUT_SLOP).ceil() as i32,
     })
 }
 
 // The full-window layer holding the chip, pinned to the top right.
 pub fn view(frame: Frame) -> Rectangle {
-    let width = mix(CHIP_WIDTH, OPEN_WIDTH, frame.across);
+    let (window_width, _) = window_size();
+    let list_width = open_width(window_width);
+    // the right edge slides from the chip's place to the bar's edge
+    let right = mix(CHIP_RIGHT, 0.0, frame.across.clamp(0.0, 1.0));
+    // the bounce must not carry the left edge into the clock either
+    let limit = room_beside_clock(window_width).max(MIN_WIDTH) - right;
+    let width = mix(CHIP_WIDTH, list_width, frame.across)
+        .min(limit)
+        .max(CHIP_WIDTH);
     let height = mix(CHIP_HEIGHT, frame.height, frame.down).max(CHIP_HEIGHT - 4.0);
     let shape = frame.down.clamp(0.0, 1.0);
     let reveal = shape;
@@ -196,12 +217,10 @@ pub fn view(frame: Frame) -> Rectangle {
 
     let mut faces: Vec<Box<dyn Widget>> = Vec::new();
     // also keeps the stack as wide as the list, so both faces stay put
-    faces.push(Box::new(chip_face(
-        entries.len(),
-        1.0 - ramp(reveal, 0.0, 0.2),
-    )));
+    let chip_opacity = 1.0 - ramp(reveal, 0.0, 0.2);
+    faces.push(Box::new(chip_face(entries.len(), list_width, chip_opacity)));
     if frame.open || reveal > 0.001 {
-        faces.push(Box::new(list_face(entries, frame, reveal)));
+        faces.push(Box::new(list_face(entries, frame, list_width, reveal)));
     }
 
     let chip = Rectangle::new()
@@ -221,8 +240,6 @@ pub fn view(frame: Frame) -> Rectangle {
         chip.on_click(|_| open()).cursor(Cursor::Pointer)
     };
 
-    // the right edge slides from the chip's place to the bar's edge
-    let right = mix(CHIP_RIGHT, 0.0, frame.across.clamp(0.0, 1.0));
     Rectangle::new()
         .width(Parent)
         .height(Parent)
@@ -237,14 +254,14 @@ pub fn view(frame: Frame) -> Rectangle {
 }
 
 // the chip exactly as it sits in the bar
-fn chip_face(count: usize, opacity: f32) -> Rectangle {
+fn chip_face(count: usize, list_width: f32, opacity: f32) -> Rectangle {
     let chip = Rectangle::new()
         .width(CHIP_WIDTH)
         .height(CHIP_HEIGHT)
         .align_child(Center, Center)
         .child(label(format!("NTF {count:02}"), 8.0, palette().ink));
     Rectangle::new()
-        .width(OPEN_WIDTH)
+        .width(list_width)
         .height(CHIP_HEIGHT)
         .align_child(End, Start)
         .opacity(opacity)
@@ -258,9 +275,10 @@ fn revealed(part: Rectangle, reveal: f32, start: f32) -> Rectangle {
 }
 
 // laid out at its final size, so nothing reflows while the chip stretches
-fn list_face(entries: Vec<String>, frame: Frame, reveal: f32) -> Rectangle {
+fn list_face(entries: Vec<String>, frame: Frame, width: f32, reveal: f32) -> Rectangle {
+    let inner = width - SIDE * 2.0;
     let header = Rectangle::new()
-        .width(OPEN_WIDTH)
+        .width(width)
         .height(HEADER_HEIGHT)
         .padding(Padding {
             top: 0.0,
@@ -279,30 +297,26 @@ fn list_face(entries: Vec<String>, frame: Frame, reveal: f32) -> Rectangle {
     let mut rows: Vec<Box<dyn Widget>> = Vec::new();
     if entries.is_empty() {
         let empty = Rectangle::new()
-            .width(OPEN_WIDTH - SIDE * 2.0)
+            .width(inner)
             .height(EMPTY_HEIGHT)
             .align_child(Start, Center)
             .child(label("No recent notifications", 9.0, palette().muted));
         rows.push(Box::new(revealed(empty, reveal, 0.2)));
     } else {
         for (index, entry) in entries.into_iter().take(MAX_ENTRIES).enumerate() {
-            let row = notification_row(entry, index, frame.open);
+            let row = notification_row(entry, index, inner, frame.open);
             let start = 0.15 + index as f32 * 0.04;
             rows.push(Box::new(revealed(row, reveal, start)));
         }
     }
     let list = Rectangle::new()
-        .width(OPEN_WIDTH)
+        .width(width)
         .height((frame.height - HEADER_HEIGHT).max(0.0))
         .align_child(Center, Start)
-        .child(
-            Column::new(rows)
-                .width(OPEN_WIDTH - SIDE * 2.0)
-                .gap(ROW_GAP),
-        );
+        .child(Column::new(rows).width(inner).gap(ROW_GAP));
 
     Rectangle::new()
-        .width(OPEN_WIDTH)
+        .width(width)
         .height(frame.height)
         .child(Column::new(vec![
             Box::new(revealed(header, reveal, 0.12)),
@@ -354,14 +368,15 @@ fn reset_notification_ticker(open: bool) {
     }
 }
 
-fn notification_row(entry: String, index: usize, open: bool) -> Rectangle {
-    const TEXT_VIEWPORT: f32 = 358.0;
+fn notification_row(entry: String, index: usize, row_width: f32, open: bool) -> Rectangle {
+    // the row less its side padding
+    let viewport = row_width - 12.0;
     let text = label(entry, 8.0, palette().ink);
     let text_width = match text.width() {
         Size::Fixed(width) => width.max(1.0),
-        Size::Parent => TEXT_VIEWPORT,
+        Size::Parent => viewport,
     };
-    let offset = notification_text_offset(index, text_width - TEXT_VIEWPORT, open);
+    let offset = notification_text_offset(index, text_width - viewport, open);
     let scrolling_text = Rectangle::new()
         .width(text_width)
         .height(22.0)
@@ -418,6 +433,16 @@ jq -nr --argjson active "$active" --argjson history "$history" '
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_list_stops_short_of_the_clock() {
+        for window_width in [700.0, 900.0, 1000.0, 1330.0, 1884.0] {
+            let list_left = window_width - open_width(window_width);
+            let clock_right = (window_width + crate::center_menu::CLOSED_WIDTH) / 2.0;
+            assert!(list_left >= clock_right, "overlap at {window_width}");
+        }
+        assert_eq!(open_width(1884.0), MAX_WIDTH);
+    }
 
     #[test]
     fn the_open_height_fits_the_entries() {

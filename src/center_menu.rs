@@ -17,7 +17,7 @@ use crate::visualizer::{self, Visualizer};
 use crate::weather::{self, Weather};
 use crate::{BAR_HEIGHT, Clock, PANEL_HEIGHT, accent, label, palette};
 
-const CLOSED_WIDTH: f32 = 230.0;
+pub const CLOSED_WIDTH: f32 = 230.0;
 const CLOSED_RADIUS: f32 = 8.0;
 const OPEN_WIDTH: f32 = 420.0;
 const OPEN_HEIGHT: f32 = 238.0;

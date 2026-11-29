@@ -74,8 +74,12 @@ fn accent(alpha: u8) -> Color {
     let color = palette().accent;
     Color::rgba(color.red(), color.green(), color.blue(), alpha)
 }
-const BAR_HEIGHT: f32 = 30.0;
-const TOP_MARGIN: i32 = 3;
+// the panels fill the bar's height and the bar has no margin above it, so they
+// sit flush with the top of the screen
+const BAR_HEIGHT: f32 = PANEL_HEIGHT;
+const TOP_MARGIN: i32 = 0;
+// how close to the top edge the pointer has to come to reveal a hidden bar
+const REVEAL_STRIP: i32 = 3;
 const PANEL_HEIGHT: f32 = 28.0;
 // The bar's window is taller than the bar so its menus have room to grow into
 // (springs overshoot a little). Only the bar strip, plus a menu while it is
@@ -260,16 +264,13 @@ const BAR_BOTTOM: i32 = TOP_MARGIN + BAR_HEIGHT as i32;
 // compositor slide would travel (and bounce) by the whole window height. On hide
 // the surface stays mapped while the content slides up and fades, then unmaps.
 const HIDE_ANIMATION: Duration = Duration::from_millis(260);
-const SHOW_ANIMATION: Duration = Duration::from_millis(900);
+const SHOW_ANIMATION: Duration = Duration::from_millis(500);
 
-// 0 to 1 along the spring the bar has always dropped in with (mass 1,
-// stiffness 220, damping 13), including its small overshoot.
+// 0 to 1 along a critically damped spring. It must not overshoot: the bar sits
+// flush with the top edge, so any bounce would open a gap above it.
 fn show_spring(seconds: f32) -> f32 {
-    let natural = 220.0_f32.sqrt();
-    let decay = 13.0 / 2.0;
-    let damped = (natural * natural - decay * decay).sqrt();
-    let wave = (damped * seconds).cos() + decay / damped * (damped * seconds).sin();
-    1.0 - (-decay * seconds).exp() * wave
+    const RATE: f32 = 22.0;
+    1.0 - (1.0 + RATE * seconds) * (-RATE * seconds).exp()
 }
 
 struct Slide {
@@ -386,12 +387,12 @@ fn should_show_bar() -> bool {
 
     const SCRIPT: &str = r#"
 set -u
-# BAR_REVEAL_PX and BAR_BOTTOM_PX come from TOP_MARGIN and the bar height in
+# BAR_REVEAL_PX and BAR_BOTTOM_PX come from REVEAL_STRIP and the bar height in
 # main.rs. Fall back to the current layout if they are missing or not numbers.
 reveal="${BAR_REVEAL_PX:-3}"
-bottom="${BAR_BOTTOM_PX:-33}"
+bottom="${BAR_BOTTOM_PX:-28}"
 case "$reveal$bottom" in
-    *[!0-9]*) reveal=3; bottom=33 ;;
+    *[!0-9]*) reveal=3; bottom=28 ;;
 esac
 
 # If Hyprland is temporarily unavailable, fail open (show the bar).
@@ -466,7 +467,7 @@ fi
     let Ok(output) = Command::new("sh")
         .arg("-c")
         .arg(SCRIPT)
-        .env("BAR_REVEAL_PX", TOP_MARGIN.to_string())
+        .env("BAR_REVEAL_PX", REVEAL_STRIP.to_string())
         .env("BAR_BOTTOM_PX", BAR_BOTTOM.to_string())
         .output()
     else {
@@ -950,4 +951,20 @@ fn main() {
     drop(NowPlaying::read());
 
     App::new().font("JetBrainsMono Nerd Font").window(bar).run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bar_slides_in_without_dropping_below_its_place() {
+        let mut last = 0.0;
+        for millisecond in 0..=SHOW_ANIMATION.as_millis() {
+            let progress = show_spring(millisecond as f32 / 1000.0);
+            assert!(progress >= last && progress <= 1.0);
+            last = progress;
+        }
+        assert!(last > 0.999);
+    }
 }
