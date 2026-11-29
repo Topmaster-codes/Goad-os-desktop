@@ -156,7 +156,12 @@ pub fn view(open: bool) -> Rectangle {
     // Open, only the header closes it (see header), so a near miss on a control
     // does nothing.
     if !open {
-        pill = pill.on_click(|_| self::open()).cursor(Cursor::Pointer);
+        pill = pill
+            .on_click(|_| {
+                crate::dismiss_rofi();
+                self::open();
+            })
+            .cursor(Cursor::Pointer);
     }
 
     Rectangle::new()
@@ -294,7 +299,12 @@ fn header(open: bool) -> Rectangle {
         })
         .child(row);
     if open {
-        header.on_click(|_| close()).cursor(Cursor::Pointer)
+        header
+            .on_click(|_| {
+                crate::dismiss_rofi();
+                close();
+            })
+            .cursor(Cursor::Pointer)
     } else {
         header
     }

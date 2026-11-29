@@ -235,9 +235,13 @@ pub fn view(frame: Frame) -> Rectangle {
     // Open, it swallows clicks so they don't reach the buttons hidden under it;
     // only the header closes it.
     let chip = if frame.open {
-        chip.on_click(|_| {})
+        chip.on_click(|_| crate::dismiss_rofi())
     } else {
-        chip.on_click(|_| open()).cursor(Cursor::Pointer)
+        chip.on_click(|_| {
+            crate::dismiss_rofi();
+            open();
+        })
+        .cursor(Cursor::Pointer)
     };
 
     Rectangle::new()
@@ -289,7 +293,12 @@ fn list_face(entries: Vec<String>, frame: Frame, width: f32, reveal: f32) -> Rec
         .align_child(Start, Center)
         .child(label("Recent notifications", 10.0, palette().ink));
     let header = if frame.open {
-        header.on_click(|_| close()).cursor(Cursor::Pointer)
+        header
+            .on_click(|_| {
+                crate::dismiss_rofi();
+                close();
+            })
+            .cursor(Cursor::Pointer)
     } else {
         header
     };

@@ -24,7 +24,7 @@ fi
 
 choose_volume() {
     local target_kind="$1" target="$2" reference_id="$3" name="$4"
-    local current value choice
+    local current value choice status=0
     current="$(wpctl get-volume "$reference_id" 2>/dev/null | awk '/Volume:/ { printf "%.0f", $2 * 100 }')"
     local -a values=(0% 10% 25% 50% 75% 100% 125% 150%)
     local -a options=()
@@ -35,7 +35,9 @@ choose_volume() {
             options+=("$value")
         fi
     done
-    choice="$(printf '%s\n' "${options[@]}" | "$ROFI_SINGLE" -dmenu -p "$name volume" -l "${#options[@]}" || true)"
+    choice="$(printf '%s\n' "${options[@]}" | "$ROFI_SINGLE" -dmenu -p "$name volume" -l "${#options[@]}")" || status=$?
+    # 143: the bar dismissed Rofi, so leave instead of going back a menu
+    ((status != 143)) || exit 0
     [[ -n "$choice" ]] || return 0
     value="${choice%% *}"
 

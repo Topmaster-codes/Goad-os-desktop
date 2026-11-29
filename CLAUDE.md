@@ -40,6 +40,9 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   - `rofi-single`: every menu goes through it. Picks `rofi-wayland`, else `rofi`;
     flock single-instance lock; chooses `rofi/amane.rasi` or `amane-red.rasi` from the
     saved theme.
+  - `rofi-dismiss`: run by the bar on clicks (`dismiss_rofi` in `src/main.rs`, and
+    before `launch_amane_script`). It sends SIGTERM, so a waiting script sees exit
+    143, not Escape's 1. A menu that reopens its parent on cancel must exit on 143.
   - `wallpaper-menu`: Super+W. Wallpaper picker (images via Hyprpaper, videos via
     mpvpaper) plus the theme picker.
   - `wallpaper-lib`: sourced helpers: `read_state`, `wallpaper_is_video`, `mpvpaper_*`.

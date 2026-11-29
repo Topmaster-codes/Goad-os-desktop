@@ -260,7 +260,8 @@ const BAR_BOTTOM: i32 = TOP_MARGIN + BAR_HEIGHT as i32;
 // The bar draws both of its slides itself: the Hyprland rule for amane-bar turns
 // compositor animation off, because the window is much taller than the bar and a
 // compositor slide would travel (and bounce) by the whole window height. On hide
-// the surface stays mapped while the content slides up off the screen, then unmaps.
+// the surface stays mapped while the content slides up off the screen and fades, then
+// unmaps.
 const HIDE_ANIMATION: Duration = Duration::from_millis(260);
 const SHOW_ANIMATION: Duration = Duration::from_millis(900);
 
@@ -437,18 +438,19 @@ fullscreen="$1"
 in_strip="$2"
 overlaps="$3"
 
+# Menus are Wayland layer surfaces and do not reliably appear in the Hyprland
+# client list. Keep the bar available for the full lifetime of any Rofi menu,
+# over a fullscreen window too, so that its menus can be reached from there.
+if command -v pgrep >/dev/null 2>&1 \
+    && pgrep -u "$(id -u)" -x 'rofi(-wayland)?' >/dev/null 2>&1; then
+    echo show
+    exit 0
+fi
+
 # A fullscreen client on the active workspace suppresses the edge trigger.
 # This prevents games from opening the bar when the pointer touches the top.
 if [ "$fullscreen" = true ]; then
     echo hide
-    exit 0
-fi
-
-# Menus are Wayland layer surfaces and do not reliably appear in the Hyprland
-# client list. Keep the bar available for the full lifetime of any Rofi menu.
-if command -v pgrep >/dev/null 2>&1 \
-    && pgrep -u "$(id -u)" -x 'rofi(-wayland)?' >/dev/null 2>&1; then
-    echo show
     exit 0
 fi
 
@@ -548,7 +550,10 @@ fn workspace_panel() -> Rectangle {
             .border(1.0, accent(90))
             .align_child(Center, Center)
             .child(label(format!("{index}"), 10.0, text_color))
-            .on_click(move |_| Workspaces::focus(id));
+            .on_click(move |_| {
+                dismiss_rofi();
+                Workspaces::focus(id);
+            });
 
         cells.push(Box::new(cell));
     }
@@ -782,11 +787,30 @@ fn amane_config_dir() -> Option<PathBuf> {
         .map(|home| home.join(".config/amane"))
 }
 
-fn launch_amane_script(name: &str) {
-    if let Some(config_dir) = amane_config_dir() {
-        let script = config_dir.join("scripts").join(name);
-        let _ = Command::new(script).spawn();
+fn amane_script(name: &str) -> Option<Command> {
+    amane_config_dir().map(|dir| Command::new(dir.join("scripts").join(name)))
+}
+
+// returns once any open Rofi menu is gone
+fn close_rofi() {
+    if let Some(mut script) = amane_script("rofi-dismiss") {
+        let _ = script.status();
     }
+}
+
+fn dismiss_rofi() {
+    thread::spawn(close_rofi);
+}
+
+fn launch_amane_script(name: &str) {
+    let script = amane_script(name);
+    thread::spawn(move || {
+        // first, or rofi-single would refuse to open a second menu
+        close_rofi();
+        if let Some(mut script) = script {
+            let _ = script.spawn();
+        }
+    });
 }
 
 fn power_profile_name() -> String {
@@ -955,6 +979,7 @@ fn bar() -> LayerWindow {
                 .height(Parent)
                 .fill(Color::TRANSPARENT)
                 .child(inset)
+                .opacity(progress.clamp(0.0, 1.0))
                 .translate(0.0, -(BAR_BOTTOM as f32) * (1.0 - progress))
                 .on_hover(set_bar_hovered),
         )
