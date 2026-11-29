@@ -27,6 +27,9 @@ hl.layer_rule({
     blur_popups = true,
     ignore_alpha = 0.12,
     xray = false,
+    -- The bar animates itself. Its window is tall enough to hold the center
+    -- menu, so a compositor slide would move it by that whole height.
+    no_anim = true,
 })
 
 -- Blur translucent Rofi menus and Mako notification surfaces.

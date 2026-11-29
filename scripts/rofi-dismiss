@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Closes an open Rofi menu. The bar runs this when it is clicked: Rofi draws
+# above the bar, so it would otherwise cover whatever the click opens.
+set -euo pipefail
+
+command -v pkill >/dev/null 2>&1 && command -v pgrep >/dev/null 2>&1 || exit 0
+pattern='rofi(-wayland)?'
+
+# SIGTERM makes Rofi exit with status 143 in the script waiting on it, which
+# tells a dismissed menu apart from one cancelled with Escape.
+pkill -TERM -u "$UID" -x "$pattern" || exit 0
+
+# Wait until it is gone, so that rofi-single will open the next menu.
+for _ in {1..50}; do
+    pgrep -u "$UID" -x "$pattern" >/dev/null 2>&1 || exit 0
+    sleep 0.02
+done

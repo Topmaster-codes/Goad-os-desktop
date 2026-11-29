@@ -60,6 +60,29 @@ for video wallpapers. Optional themes are for Fastfetch,
 Qt5CT/Qt6CT, and HyprFM. The main-monitor picker also uses `xrandr` from
 `xorg-xrandr`.
 
+Click the clock in the middle of the bar to stretch it into the center menu:
+date, weather, media controls, a small visualizer, volume, microphone mute, and
+the audio device menu. Click the top of the menu to fold it back, or just move
+the pointer away. The visualizer needs `cava` (optional; it only runs while the
+menu is open). Weather needs `curl` and `jq` and comes from
+[wttr.in](https://wttr.in), refreshed every 15 minutes while the bar runs. By
+default wttr.in guesses the location from your IP address, and the locale picks
+the units. To set either, create `~/.config/amane/weather.conf`, then restart
+the bar:
+
+```
+location=Chicago
+units=F
+```
+
+The `NTF` button stretches into the recent notification list the same way. Click
+the top of the list or move the pointer away to fold it back. Only one of the two
+menus is open at a time.
+
+Clicking something on the bar closes any open Rofi menu. So over a fullscreen
+window you can open the app menu (Super+Space) to bring up the bar, then click
+straight through to its menus.
+
 The `MON` button beside the power button selects a monitor from Hyprland and
 marks its matching XRandR output as primary for X11/XWayland apps. It also
 moves workspace 1 there, reloads the saved workspace rule, and restores that
