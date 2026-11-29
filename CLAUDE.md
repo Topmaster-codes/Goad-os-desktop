@@ -17,13 +17,19 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   packaging text is wrong (it says `.7z` and `./config/amane`; `bundle.sh` makes a
   `.tar.gz`).
 - Don't read or broadly grep `vendor/amane` (184 files, ~20k lines of upstream
-  library), `Cargo.lock` or `LICENSE`. The whole shell is `src/main.rs`; if you must
+  library), `Cargo.lock` or `LICENSE`. The whole shell is in
+  `src/`; if you must
   look in the library, grep for one symbol.
-- `src/main.rs` is 1,126 lines: grep for the symbol you need instead of reading it.
+- `src/main.rs` is long: grep for the symbol you need instead of reading it.
 
 ## Layout
 
-- `src/main.rs`: the entire bar. `Palette` (blue/red), `Service` structs (clock,
+- `src/center_menu.rs` (the clock pill that morphs into the center menu),
+  `src/weather.rs` (wttr.in via curl and jq), `src/visualizer.rs` (cava). The bar
+  window is taller than the bar and limits clicks with `input_region`, so the
+  `amane-bar` layer rule needs `no_anim` and the bar animates its own slides.
+  Don't run processes inside a view or while holding a service's write lock.
+- `src/main.rs`: the rest of the bar. `Palette` (blue/red), `Service` structs (clock,
   CPU/RAM, networkd, notification history, power daemon), chips and panels, `bar()`,
   `main()`. Buttons run scripts through `launch_amane_script(name)`: audio-device-menu,
   network-manager-menu, power-profile-menu, power-menu, monitor-manager-menu.

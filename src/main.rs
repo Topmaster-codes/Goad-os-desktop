@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+mod center_menu;
+mod visualizer;
+mod weather;
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -9,9 +13,11 @@ use std::time::{Duration, Instant};
 use amane::{
     Align, Animation, App, Audio, Battery, Center, Color, Column, Easing, End, Full, Horizontal,
     Layer, LayerWindow, Margin, Padding, Parent, Rectangle, Row, Scroll, Service, Size,
-    SpaceBetween, SpaceEvenly, Stack, Start, Text, Vertical, Widget, Workspaces, Zone,
-    request_frame,
+    SpaceBetween, Stack, Start, Text, Vertical, Widget, Workspaces, Zone, request_frame,
 };
+
+use crate::center_menu::NowPlaying;
+use crate::weather::Weather;
 
 #[derive(Clone, Copy)]
 struct Palette {
@@ -68,18 +74,27 @@ fn accent(alpha: u8) -> Color {
 const BAR_HEIGHT: f32 = 30.0;
 const TOP_MARGIN: i32 = 3;
 const PANEL_HEIGHT: f32 = 28.0;
+// The bar's window is taller than the bar so the center menu has room to grow
+// into (springs overshoot a little). Only the bar strip, plus the menu while it
+// is open, takes the pointer: see center_menu::input_region.
+const BAR_WINDOW_HEIGHT: f32 = 272.0;
 
 // Amane's services redraw the bar when a service changes. This small service
 // keeps the local clock fresh without continuously redrawing the whole shell.
 struct Clock {
     date: String,
     time: String,
+    long_date: String,
 }
 
 impl Service for Clock {
     fn new() -> Self {
-        let (date, time) = read_clock();
-        Self { date, time }
+        let (date, time, long_date) = read_clock();
+        Self {
+            date,
+            time,
+            long_date,
+        }
     }
 
     fn interval() -> Duration {
@@ -87,28 +102,36 @@ impl Service for Clock {
     }
 
     fn update(&mut self) -> bool {
-        let (date, time) = read_clock();
-        if date == self.date && time == self.time {
+        let (date, time, long_date) = read_clock();
+        if date == self.date && time == self.time && long_date == self.long_date {
             return false;
         }
         self.date = date;
         self.time = time;
+        self.long_date = long_date;
         true
     }
 }
 
-fn read_clock() -> (String, String) {
+fn read_clock() -> (String, String, String) {
     Command::new("date")
-        .arg("+%a %d %b|%I:%M %p")
+        .arg("+%a %d %b|%I:%M %p|%A, %B %-d")
         .output()
         .ok()
         .filter(|output| output.status.success())
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
         .and_then(|value| {
-            let (date, time) = value.split_once('|')?;
-            Some((date.to_owned(), time.to_owned()))
+            let (date, rest) = value.split_once('|')?;
+            let (time, long_date) = rest.split_once('|')?;
+            Some((date.to_owned(), time.to_owned(), long_date.to_owned()))
         })
-        .unwrap_or_else(|| (String::from("--- -- ---"), String::from("--:-- --")))
+        .unwrap_or_else(|| {
+            (
+                String::from("--- -- ---"),
+                String::from("--:-- --"),
+                String::new(),
+            )
+        })
 }
 
 // Small native resource monitor. CPU is calculated from deltas in /proc/stat;
@@ -224,42 +247,82 @@ const PENDING_POLL: Duration = Duration::from_millis(60);
 // the reveal strip height from the same constants that place the bar.
 const BAR_BOTTOM: i32 = TOP_MARGIN + BAR_HEIGHT as i32;
 
-// Hyprland slides the bar in by itself when it maps, but when the bar unmaps
-// there is nothing left for it to animate, so the hide is drawn here: the
-// surface stays mapped while the content slides up and fades, then unmaps.
+// The bar draws both of its slides itself: the Hyprland rule for amane-bar turns
+// compositor animation off, because the window is much taller than the bar and a
+// compositor slide would travel (and bounce) by the whole window height. On hide
+// the surface stays mapped while the content slides up and fades, then unmaps.
 const HIDE_ANIMATION: Duration = Duration::from_millis(260);
+const SHOW_ANIMATION: Duration = Duration::from_millis(900);
 
-// 1.0 while the bar is shown (also the instant it is shown again, so the show
-// is left to Hyprland), falling to 0.0 over HIDE_ANIMATION once it is hidden.
-fn bar_hide_progress(shown: bool) -> f32 {
-    static HIDE_STARTED: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
-    let mut started = HIDE_STARTED
+// 0 to 1 along the spring the bar has always dropped in with (mass 1,
+// stiffness 220, damping 13), including its small overshoot.
+fn show_spring(seconds: f32) -> f32 {
+    let natural = 220.0_f32.sqrt();
+    let decay = 13.0 / 2.0;
+    let damped = (natural * natural - decay * decay).sqrt();
+    let wave = (damped * seconds).cos() + decay / damped * (damped * seconds).sin();
+    1.0 - (-decay * seconds).exp() * wave
+}
+
+struct Slide {
+    shown: bool,
+    since: Instant,
+    // where the bar was when it last changed direction
+    from: f32,
+}
+
+// 1.0 is fully in place and 0.0 fully gone.
+fn bar_slide_progress(shown: bool) -> f32 {
+    static SLIDE: OnceLock<Mutex<Slide>> = OnceLock::new();
+    let mut slide = SLIDE
         .get_or_init(|| {
             // start as if a hide already finished, so a bar that is hidden at
             // launch does not flash
-            Mutex::new(Instant::now().checked_sub(HIDE_ANIMATION))
+            let now = Instant::now();
+            Mutex::new(Slide {
+                shown: false,
+                since: now.checked_sub(HIDE_ANIMATION).unwrap_or(now),
+                from: 0.0,
+            })
         })
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
 
-    if shown {
-        *started = None;
-        return 1.0;
+    let position = |slide: &Slide| {
+        let elapsed = slide.since.elapsed();
+        if slide.shown {
+            if elapsed >= SHOW_ANIMATION {
+                return 1.0;
+            }
+            slide.from + (1.0 - slide.from) * show_spring(elapsed.as_secs_f32())
+        } else {
+            let elapsed = (elapsed.as_secs_f32() / HIDE_ANIMATION.as_secs_f32()).min(1.0);
+            // smoothstep: eases out of the start and into the end
+            slide.from * (1.0 - elapsed * elapsed * (3.0 - 2.0 * elapsed))
+        }
+    };
+
+    if shown != slide.shown {
+        let from = position(&slide);
+        *slide = Slide {
+            shown,
+            since: Instant::now(),
+            from,
+        };
     }
 
-    let since = *started.get_or_insert_with(Instant::now);
-    let elapsed = (since.elapsed().as_secs_f32() / HIDE_ANIMATION.as_secs_f32()).min(1.0);
-
-    // smoothstep: eases out of the start and into the end
-    let progress = 1.0 - elapsed * elapsed * (3.0 - 2.0 * elapsed);
-
-    // keep drawing until the bar is gone; once it unmaps, a hidden window
-    // redraws on request at once, so stop asking
-    if progress > 0.001 {
+    // keep drawing until the slide is over; once the bar unmaps, a hidden
+    // window redraws on request at once, so stop asking
+    let duration = if shown {
+        SHOW_ANIMATION
+    } else {
+        HIDE_ANIMATION
+    };
+    if slide.since.elapsed() < duration {
         request_frame();
     }
 
-    progress
+    position(&slide)
 }
 
 struct BarVisibility {
@@ -309,7 +372,8 @@ impl Service for BarVisibility {
 }
 
 fn should_show_bar() -> bool {
-    if notification_dropdown_pins_bar() || notification_surface_hovered() {
+    if center_menu::pins_bar() || notification_dropdown_pins_bar() || notification_surface_hovered()
+    {
         return true;
     }
 
@@ -556,15 +620,23 @@ impl Service for NetworkdStatus {
         Duration::from_secs(3)
     }
 
-    fn update(&mut self) -> bool {
-        let active = networkd_is_active();
-        let ethernet_in_use = networkd_ethernet_in_use();
-        if active == self.active && ethernet_in_use == self.ethernet_in_use {
-            return false;
+    // The commands run before the lock is taken: bar() reads this service, and
+    // waiting on them there would stutter the animations.
+    fn listen() {
+        loop {
+            thread::sleep(Self::interval());
+            let active = networkd_is_active();
+            let ethernet_in_use = networkd_ethernet_in_use();
+            let changed = {
+                let status = Self::read();
+                active != status.active || ethernet_in_use != status.ethernet_in_use
+            };
+            if changed {
+                let mut status = Self::write();
+                status.active = active;
+                status.ethernet_in_use = ethernet_in_use;
+            }
         }
-        self.active = active;
-        self.ethernet_in_use = ethernet_in_use;
-        true
     }
 }
 
@@ -622,7 +694,6 @@ fn network_chip() -> Option<Rectangle> {
 struct NotificationHistory {
     open: bool,
     entries: Vec<String>,
-    last_history_refresh: Instant,
 }
 
 impl Service for NotificationHistory {
@@ -633,7 +704,6 @@ impl Service for NotificationHistory {
         Self {
             open: false,
             entries: read_notification_history(),
-            last_history_refresh: Instant::now(),
         }
     }
 
@@ -641,24 +711,36 @@ impl Service for NotificationHistory {
         Duration::from_millis(100)
     }
 
-    fn update(&mut self) -> bool {
-        let mut open = read_notification_dropdown_state();
-        if open && notification_hovered_outside_long_enough(Duration::from_millis(600)) {
-            write_notification_dropdown_phase("closing");
-            open = false;
+    // makoctl runs before the lock is taken: bar() reads this service, and
+    // waiting on it there would stutter the animations.
+    fn listen() {
+        let mut last_history_refresh = Instant::now();
+        loop {
+            thread::sleep(Self::interval());
+            let mut open = read_notification_dropdown_state();
+            if open && notification_hovered_outside_long_enough(Duration::from_millis(600)) {
+                write_notification_dropdown_phase("closing");
+                open = false;
+            }
+            let entries = (last_history_refresh.elapsed() >= Duration::from_secs(1)).then(|| {
+                last_history_refresh = Instant::now();
+                read_notification_history()
+            });
+            let changed = {
+                let history = Self::read();
+                open != history.open
+                    || entries
+                        .as_ref()
+                        .is_some_and(|entries| *entries != history.entries)
+            };
+            if changed {
+                let mut history = Self::write();
+                history.open = open;
+                if let Some(entries) = entries {
+                    history.entries = entries;
+                }
+            }
         }
-        let entries = if self.last_history_refresh.elapsed() >= Duration::from_secs(1) {
-            self.last_history_refresh = Instant::now();
-            read_notification_history()
-        } else {
-            self.entries.clone()
-        };
-        if open == self.open && entries == self.entries {
-            return false;
-        }
-        self.open = open;
-        self.entries = entries;
-        true
     }
 }
 
@@ -717,9 +799,23 @@ fn toggle_notification_dropdown() {
     let next = if read_notification_dropdown_state() {
         "closing"
     } else {
+        center_menu::close();
         "open"
     };
     write_notification_dropdown_phase(next);
+}
+
+fn close_notification_dropdown() {
+    if read_notification_dropdown_state() {
+        write_notification_dropdown_phase("closing");
+    }
+}
+
+fn bar_hovered() -> bool {
+    notification_hover_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .bar
 }
 
 #[derive(Default)]
@@ -1011,27 +1107,46 @@ fn battery_chip() -> Option<Rectangle> {
 
 struct PowerDaemon {
     available: bool,
+    profile: String,
 }
 
 impl Service for PowerDaemon {
     fn new() -> Self {
-        Self {
-            available: power_daemon_active(),
-        }
+        let (available, profile) = read_power_daemon();
+        Self { available, profile }
     }
 
     fn interval() -> Duration {
-        Duration::from_secs(3)
+        Duration::from_secs(2)
     }
 
-    fn update(&mut self) -> bool {
-        let next = power_daemon_active();
-        if next == self.available {
-            return false;
+    // The commands run before the lock is taken, and the view only ever reads
+    // the cached answer, so drawing a frame never waits on a process.
+    fn listen() {
+        loop {
+            thread::sleep(Self::interval());
+            let (available, profile) = read_power_daemon();
+            let changed = {
+                let daemon = Self::read();
+                available != daemon.available || profile != daemon.profile
+            };
+            if changed {
+                let mut daemon = Self::write();
+                daemon.available = available;
+                daemon.profile = profile;
+            }
         }
-        self.available = next;
-        true
     }
+}
+
+fn read_power_daemon() -> (bool, String) {
+    let available = power_daemon_active();
+    let profile = if available {
+        power_profile_name()
+    } else {
+        String::new()
+    };
+    (available, profile)
 }
 
 fn power_daemon_active() -> bool {
@@ -1078,12 +1193,12 @@ fn power_chip() -> Option<Rectangle> {
 
     let daemon = PowerDaemon::read();
     let available = daemon.available;
+    let profile = daemon.profile.clone();
     drop(daemon);
     if !available {
         return None;
     }
 
-    let profile = power_profile_name();
     let (value, color) = match profile.as_str() {
         "performance" => ("PWR HIGH", palette().accent),
         "balanced" => ("PWR BAL", palette().ink),
@@ -1159,43 +1274,27 @@ fn status_panel() -> Rectangle {
     panel(width, End, Row::new(items).gap(2.0))
 }
 
-fn clock_panel() -> Rectangle {
-    let clock = Clock::read();
-    let date = clock.date.clone();
-    let time = clock.time.clone();
-    let items = Row::new(vec![
-        Box::new(label(date, 9.0, palette().ink)),
-        Box::new(label(time, 10.0, palette().ink)),
-    ])
-    .width(Parent)
-    .height(Parent)
-    .justify(SpaceEvenly)
-    .align(Center);
-    panel(230.0, Center, items)
-}
-
 fn bar() -> LayerWindow {
     let shown = BarVisibility::read().visible;
-    let progress = bar_hide_progress(shown);
+    let progress = bar_slide_progress(shown);
     let visible = shown || progress > 0.001;
+    let menu_open = center_menu::is_open();
     let side_panels = Row::new(vec![Box::new(workspace_panel()), Box::new(status_panel())])
         .width(Parent)
-        .height(Parent)
+        .height(BAR_HEIGHT)
         .justify(SpaceBetween)
         .align(Center);
-    let centered_clock = Rectangle::new()
-        .width(Parent)
-        .height(Parent)
-        .fill(Color::TRANSPARENT)
-        .align_child(Center, Center)
-        .child(clock_panel());
-    let content = Stack::new(vec![Box::new(side_panels), Box::new(centered_clock)])
-        .width(Parent)
-        .height(Parent);
+    // last in the stack, so the open menu draws over everything else in the bar
+    let content = Stack::new(vec![
+        Box::new(side_panels),
+        Box::new(center_menu::view(menu_open)),
+    ])
+    .width(Parent)
+    .height(Parent);
 
     LayerWindow::new()
         .width(Full)
-        .height(BAR_HEIGHT)
+        .height(BAR_WINDOW_HEIGHT)
         .anchor_vertical(Vertical::Top)
         .anchor_horizontal(Horizontal::Middle)
         .margin(Margin {
@@ -1207,6 +1306,7 @@ fn bar() -> LayerWindow {
         .layer(Layer::Top)
         .space(Zone::Respect)
         .namespace("amane-bar")
+        .input_region(center_menu::input_region(menu_open))
         .visible(visible)
         .child(
             Rectangle::new()
@@ -1215,12 +1315,16 @@ fn bar() -> LayerWindow {
                 .fill(Color::TRANSPARENT)
                 .child(content)
                 .opacity(progress.clamp(0.0, 1.0))
-                .translate(0.0, -BAR_HEIGHT * (1.0 - progress))
+                .translate(0.0, -(BAR_BOTTOM as f32) * (1.0 - progress))
                 .on_hover(notification_bar_hover),
         )
 }
 
 fn main() {
+    // start these early, so the first opening of the center menu has them ready
+    drop(Weather::read());
+    drop(NowPlaying::read());
+
     App::new()
         .font("JetBrainsMono Nerd Font")
         .window(bar)
