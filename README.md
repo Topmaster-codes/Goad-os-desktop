@@ -289,3 +289,4 @@ Open-source software does not automatically grant permission to use another proj
 *(copywrite pending)*
 
 </div>
+*PS NOT VIBECODED MACHINE ASSISTED FOR I DO NOT OWN A CLAUDE SUBSCRIPTION TO USE CLAUDE CODE SO I UPLOAD MY CODE TO CLAUDE TO HELP DEBUG PLEASE BELIEVE ME PLEASE PLEASE PLEASE
