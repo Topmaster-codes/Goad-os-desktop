@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 mod center_menu;
+mod morph;
+mod notifications;
 mod visualizer;
 mod weather;
 
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use amane::{
-    Align, Animation, App, Audio, Battery, Center, Color, Column, Easing, End, Full, Horizontal,
-    Layer, LayerWindow, Margin, Padding, Parent, Rectangle, Row, Scroll, Service, Size,
-    SpaceBetween, Stack, Start, Text, Vertical, Widget, Workspaces, Zone, request_frame,
+    Align, App, Battery, Center, Color, End, Full, Horizontal, InputArea, Layer, LayerWindow,
+    Margin, Padding, Parent, Rectangle, Row, Scroll, Service, SpaceBetween, Stack, Start, Text,
+    Vertical, Widget, Workspaces, Zone, request_frame,
 };
 
 use crate::center_menu::NowPlaying;
@@ -74,10 +77,15 @@ fn accent(alpha: u8) -> Color {
 const BAR_HEIGHT: f32 = 30.0;
 const TOP_MARGIN: i32 = 3;
 const PANEL_HEIGHT: f32 = 28.0;
-// The bar's window is taller than the bar so the center menu has room to grow
-// into (springs overshoot a little). Only the bar strip, plus the menu while it
-// is open, takes the pointer: see center_menu::input_region.
-const BAR_WINDOW_HEIGHT: f32 = 272.0;
+// The bar's window is taller than the bar so its menus have room to grow into
+// (springs overshoot a little). Only the bar strip, plus a menu while it is
+// open, takes the pointer.
+const BAR_WINDOW_HEIGHT: f32 = 450.0;
+// the right-hand panel, whose NTF chip stretches into the notification list
+const STATUS_EDGE: f32 = 5.0;
+const STATUS_GAP: f32 = 2.0;
+const MONITOR_WIDTH: f32 = 34.0;
+const POWER_WIDTH: f32 = 28.0;
 
 // Amane's services redraw the bar when a service changes. This small service
 // keeps the local clock fresh without continuously redrawing the whole shell.
@@ -372,8 +380,7 @@ impl Service for BarVisibility {
 }
 
 fn should_show_bar() -> bool {
-    if center_menu::pins_bar() || notification_dropdown_pins_bar() || notification_surface_hovered()
-    {
+    if center_menu::pins_bar() || notifications::pins_bar() || bar_hovered() {
         return true;
     }
 
@@ -485,9 +492,9 @@ fn panel(width: f32, horizontal: impl Into<Align>, child: impl Widget + 'static)
         .opacity(1.0)
         .padding(Padding {
             top: 1.0,
-            right: 5.0,
+            right: STATUS_EDGE,
             bottom: 1.0,
-            left: 5.0,
+            left: STATUS_EDGE,
         })
         .align_child(horizontal, Center)
         .child(child)
@@ -576,27 +583,6 @@ fn adjust_default_output_volume(scroll: Scroll) {
             "1.0",
         ])
         .status();
-}
-
-fn audio_chip() -> Rectangle {
-    let audio = Audio::read();
-    let value = if audio.muted() {
-        String::from("MUTE")
-    } else {
-        format!("VOL {:02}%", audio.volume())
-    };
-    drop(audio);
-
-    Rectangle::new()
-        .width(42.0)
-        .height(22.0)
-        .fill(palette().panel_soft)
-        .radius(5.0)
-        .border(1.0, accent(80))
-        .align_child(Center, Center)
-        .child(label(value, 8.2, palette().ink))
-        .on_click(|_| launch_audio_device_menu())
-        .on_scroll(adjust_default_output_volume)
 }
 
 fn launch_audio_device_menu() {
@@ -691,390 +677,16 @@ fn network_chip() -> Option<Rectangle> {
     )
 }
 
-struct NotificationHistory {
-    open: bool,
-    entries: Vec<String>,
-}
+// Hovering the bar or an open menu keeps the bar shown and the menu open. Only
+// the bar strip and open menus take the pointer, so one flag covers them all.
+static BAR_HOVERED: AtomicBool = AtomicBool::new(false);
 
-impl Service for NotificationHistory {
-    fn new() -> Self {
-        // Never restore an open popup across app restarts. The fallback state
-        // path lives in the persistent cache when XDG_RUNTIME_DIR is absent.
-        write_notification_dropdown_phase("closed");
-        Self {
-            open: false,
-            entries: read_notification_history(),
-        }
-    }
-
-    fn interval() -> Duration {
-        Duration::from_millis(100)
-    }
-
-    // makoctl runs before the lock is taken: bar() reads this service, and
-    // waiting on it there would stutter the animations.
-    fn listen() {
-        let mut last_history_refresh = Instant::now();
-        loop {
-            thread::sleep(Self::interval());
-            let mut open = read_notification_dropdown_state();
-            if open && notification_hovered_outside_long_enough(Duration::from_millis(600)) {
-                write_notification_dropdown_phase("closing");
-                open = false;
-            }
-            let entries = (last_history_refresh.elapsed() >= Duration::from_secs(1)).then(|| {
-                last_history_refresh = Instant::now();
-                read_notification_history()
-            });
-            let changed = {
-                let history = Self::read();
-                open != history.open
-                    || entries
-                        .as_ref()
-                        .is_some_and(|entries| *entries != history.entries)
-            };
-            if changed {
-                let mut history = Self::write();
-                history.open = open;
-                if let Some(entries) = entries {
-                    history.entries = entries;
-                }
-            }
-        }
-    }
-}
-
-fn notification_dropdown_state_path() -> Option<PathBuf> {
-    if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {
-        return Some(PathBuf::from(runtime_dir).join("amane-notifications-open"));
-    }
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .map(|home| home.join(".cache/amane/notifications-open"))
-}
-
-fn read_notification_dropdown_state() -> bool {
-    read_notification_dropdown_phase() == "open"
-}
-
-fn notification_dropdown_phase_path() -> Option<PathBuf> {
-    notification_dropdown_state_path()
-}
-
-fn read_notification_dropdown_phase() -> String {
-    notification_dropdown_phase_path()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .map(|phase| match phase.trim() {
-            "open" | "1" => String::from("open"),
-            "closing" => String::from("closing"),
-            _ => String::from("closed"),
-        })
-        .unwrap_or_else(|| String::from("closed"))
-}
-
-fn notification_dropdown_pins_bar() -> bool {
-    read_notification_dropdown_phase() != "closed"
-}
-
-fn notification_surface_hovered() -> bool {
-    let state = notification_hover_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    state.bar || state.dropdown
-}
-
-fn write_notification_dropdown_phase(phase: &str) {
-    let Some(path) = notification_dropdown_phase_path() else {
-        return;
-    };
-    if let Some(parent) = path.parent()
-        && fs::create_dir_all(parent).is_err()
-    {
-        return;
-    }
-    let _ = fs::write(path, phase);
-}
-
-fn toggle_notification_dropdown() {
-    let next = if read_notification_dropdown_state() {
-        "closing"
-    } else {
-        center_menu::close();
-        "open"
-    };
-    write_notification_dropdown_phase(next);
-}
-
-fn close_notification_dropdown() {
-    if read_notification_dropdown_state() {
-        write_notification_dropdown_phase("closing");
-    }
+fn set_bar_hovered(hovering: bool) {
+    BAR_HOVERED.store(hovering, Ordering::Relaxed);
 }
 
 fn bar_hovered() -> bool {
-    notification_hover_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .bar
-}
-
-#[derive(Default)]
-struct NotificationHover {
-    bar: bool,
-    dropdown: bool,
-    outside_since: Option<Instant>,
-}
-
-fn notification_hover_state() -> &'static Mutex<NotificationHover> {
-    static HOVER: OnceLock<Mutex<NotificationHover>> = OnceLock::new();
-    HOVER.get_or_init(|| Mutex::new(NotificationHover::default()))
-}
-
-fn update_notification_hover(bar: bool, hovering: bool) {
-    let mut state = notification_hover_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if bar {
-        state.bar = hovering;
-    } else {
-        state.dropdown = hovering;
-    }
-    if state.bar || state.dropdown {
-        state.outside_since = None;
-    } else if state.outside_since.is_none() {
-        state.outside_since = Some(Instant::now());
-    }
-}
-
-fn notification_hovered_outside_long_enough(grace: Duration) -> bool {
-    let mut state = notification_hover_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if state.bar || state.dropdown {
-        state.outside_since = None;
-        return false;
-    }
-    let since = state.outside_since.get_or_insert_with(Instant::now);
-    since.elapsed() >= grace
-}
-
-fn notification_bar_hover(hovering: bool) {
-    update_notification_hover(true, hovering);
-}
-
-fn notification_dropdown_hover(hovering: bool) {
-    update_notification_hover(false, hovering);
-}
-
-fn notification_ticker_state() -> &'static Mutex<Option<Instant>> {
-    static TICKER_STARTED: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
-    TICKER_STARTED.get_or_init(|| Mutex::new(None))
-}
-
-fn notification_text_offset(index: usize, overflow: f32, open: bool) -> f32 {
-    if !open || overflow <= 0.5 {
-        return 0.0;
-    }
-    let elapsed = {
-        let mut started = notification_ticker_state()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let instant = started.get_or_insert_with(Instant::now);
-        instant.elapsed().as_secs_f32() + index as f32 * 0.37
-    };
-    request_frame();
-
-    let phase = elapsed % 8.0;
-    let progress = if phase < 1.0 {
-        0.0
-    } else if phase < 4.0 {
-        let value = (phase - 1.0) / 3.0;
-        value * value * (3.0 - 2.0 * value)
-    } else if phase < 5.0 {
-        1.0
-    } else {
-        let value = 1.0 - (phase - 5.0) / 3.0;
-        value * value * (3.0 - 2.0 * value)
-    };
-    overflow * progress
-}
-
-fn reset_notification_ticker(open: bool) {
-    let mut started = notification_ticker_state()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if open {
-        started.get_or_insert_with(Instant::now);
-    } else {
-        *started = None;
-    }
-}
-
-fn notification_row(entry: String, index: usize, open: bool) -> Rectangle {
-    const TEXT_VIEWPORT: f32 = 358.0;
-    let text = label(entry, 8.0, palette().ink);
-    let text_width = match text.width() {
-        Size::Fixed(width) => width.max(1.0),
-        Size::Parent => TEXT_VIEWPORT,
-    };
-    let offset = notification_text_offset(index, text_width - TEXT_VIEWPORT, open);
-    let scrolling_text = Rectangle::new()
-        .width(text_width)
-        .height(22.0)
-        .align_child(Start, Center)
-        .translate(-offset, 0.0)
-        .child(text);
-
-    Rectangle::new()
-        .width(Parent)
-        .height(32.0)
-        .fill(palette().panel_soft)
-        .radius(5.0)
-        .padding(Padding {
-            top: 2.0,
-            right: 6.0,
-            bottom: 2.0,
-            left: 6.0,
-        })
-        .align_child(Start, Center)
-        .clip()
-        .child(scrolling_text)
-}
-
-fn read_notification_history() -> Vec<String> {
-    const SCRIPT: &str = r#"
-if ! command -v makoctl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
-    exit 0
-fi
-active="$(makoctl list -j 2>/dev/null || printf '[]')"
-history="$(makoctl history -j 2>/dev/null || printf '[]')"
-jq -nr --argjson active "$active" --argjson history "$history" '
-    ($active + $history) | unique_by(.id) | sort_by(.id) | reverse | .[:10][] |
-    ((.app_name // "Notification") + "  ·  " + (.summary // "Notification") +
-      (if (.body // "") == "" then "" else "  —  " + (.body | gsub("[\\r\\n\\t]+"; " ")) end))
-' 2>/dev/null || true
-"#;
-
-    Command::new("sh")
-        .arg("-c")
-        .arg(SCRIPT)
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .map(|output| {
-            String::from_utf8_lossy(&output.stdout)
-                .lines()
-                .take(10)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn notification_button() -> Rectangle {
-    let count = NotificationHistory::read().entries.len();
-    Rectangle::new()
-        .width(48.0)
-        .height(22.0)
-        .fill(palette().panel_soft)
-        .radius(5.0)
-        .border(1.0, accent(80))
-        .align_child(Center, Center)
-        .child(label(format!("NTF {count:02}"), 8.0, palette().ink))
-        .on_click(|_| toggle_notification_dropdown())
-}
-
-fn notification_history_dropdown() -> LayerWindow {
-    let history = NotificationHistory::read();
-    let is_open = history.open;
-    let entries = history.entries.clone();
-    drop(history);
-    reset_notification_ticker(is_open);
-
-    static DROPDOWN_ANIMATION: OnceLock<Mutex<Animation<f32>>> = OnceLock::new();
-    let animation = DROPDOWN_ANIMATION.get_or_init(|| {
-        Mutex::new(
-            Animation::new(0.0)
-                .duration(Duration::from_millis(360))
-                .easing(Easing::Out),
-        )
-    });
-    let progress = {
-        let mut animation = animation
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        animation.to(if is_open { 1.0 } else { 0.0 });
-        animation.value()
-    };
-    let visible = is_open || progress > 0.001;
-    if !is_open && progress <= 0.001 && read_notification_dropdown_phase() == "closing" {
-        write_notification_dropdown_phase("closed");
-    }
-    let bounce = ((progress * std::f32::consts::PI * 2.0).sin() * (1.0 - progress) * 0.06).max(0.0);
-
-    let mut rows: Vec<Box<dyn Widget>> = vec![Box::new(
-        Text::new("Recent notifications")
-            .size(10.0)
-            .color(palette().ink),
-    )];
-    if entries.is_empty() {
-        rows.push(Box::new(label(
-            "No recent notifications",
-            9.0,
-            palette().muted,
-        )));
-    } else {
-        for (index, entry) in entries.into_iter().enumerate() {
-            rows.push(Box::new(notification_row(entry, index, is_open)));
-        }
-    }
-
-    let content = Column::new(rows).width(Parent).height(Parent).gap(5.0);
-    let child = Rectangle::new()
-        .width(Parent)
-        .height(Parent)
-        .fill(palette().panel)
-        .radius_top_left(0.0)
-        .radius_top_right(0.0)
-        .radius_bottom_right(10.0)
-        .radius_bottom_left(10.0)
-        .border(1.0, palette().edge)
-        .padding(Padding {
-            top: 10.0,
-            right: 10.0,
-            bottom: 10.0,
-            left: 10.0,
-        })
-        .opacity(progress.clamp(0.0, 1.0))
-        .scale(0.96 + progress * 0.04 + bounce)
-        .translate(0.0, -20.0 * (1.0 - progress) + bounce * 30.0)
-        .child(content)
-        .on_hover(notification_dropdown_hover);
-
-    let window = LayerWindow::new()
-        .width(390.0)
-        .height(420.0)
-        .anchor_vertical(Vertical::Top)
-        .anchor_horizontal(Horizontal::Right)
-        .margin(Margin {
-            top: 31,
-            right: 18,
-            bottom: 0,
-            left: 0,
-        })
-        .layer(Layer::Overlay)
-        .space(Zone::Ignore)
-        .namespace("amane-notification-history")
-        .visible(visible)
-        .child(child);
-
-    if is_open {
-        window
-    } else {
-        // Hidden and closing layer surfaces must not retain a stale pointer
-        // region over windows underneath them.
-        window.click_through()
-    }
+    BAR_HOVERED.load(Ordering::Relaxed)
 }
 
 fn battery_chip() -> Option<Rectangle> {
@@ -1221,7 +833,7 @@ fn power_chip() -> Option<Rectangle> {
 
 fn power_menu_button() -> Rectangle {
     Rectangle::new()
-        .width(28.0)
+        .width(POWER_WIDTH)
         .height(22.0)
         .fill(palette().panel_soft)
         .radius(5.0)
@@ -1233,7 +845,7 @@ fn power_menu_button() -> Rectangle {
 
 fn monitor_button() -> Rectangle {
     Rectangle::new()
-        .width(34.0)
+        .width(MONITOR_WIDTH)
         .height(22.0)
         .fill(palette().panel_soft)
         .radius(5.0)
@@ -1251,9 +863,6 @@ fn status_panel() -> Rectangle {
         items.push(Box::new(network));
         item_widths.push(48.0);
     }
-    items.push(Box::new(audio_chip()));
-    item_widths.push(42.0);
-
     if let Some(battery) = battery_chip() {
         items.push(Box::new(battery));
         item_widths.push(42.0);
@@ -1262,16 +871,28 @@ fn status_panel() -> Rectangle {
         items.push(Box::new(power));
         item_widths.push(48.0);
     }
-    items.push(Box::new(notification_button()));
-    item_widths.push(48.0);
+    // the NTF chip is drawn over this gap by notifications::view
+    items.push(Box::new(
+        Rectangle::new()
+            .width(notifications::CHIP_WIDTH)
+            .height(notifications::CHIP_HEIGHT),
+    ));
+    item_widths.push(notifications::CHIP_WIDTH);
     items.push(Box::new(monitor_button()));
-    item_widths.push(34.0);
+    item_widths.push(MONITOR_WIDTH);
     items.push(Box::new(power_menu_button()));
-    item_widths.push(28.0);
+    item_widths.push(POWER_WIDTH);
 
-    let width =
-        10.0 + item_widths.iter().sum::<f32>() + (items.len().saturating_sub(1) as f32 * 2.0);
-    panel(width, End, Row::new(items).gap(2.0))
+    let width = STATUS_EDGE * 2.0
+        + item_widths.iter().sum::<f32>()
+        + items.len().saturating_sub(1) as f32 * STATUS_GAP;
+    panel(width, End, Row::new(items).gap(STATUS_GAP))
+}
+
+fn input_region(menu_open: bool) -> Vec<InputArea> {
+    let mut areas = center_menu::input_region(menu_open);
+    areas.extend(notifications::input_area());
+    areas
 }
 
 fn bar() -> LayerWindow {
@@ -1279,15 +900,18 @@ fn bar() -> LayerWindow {
     let progress = bar_slide_progress(shown);
     let visible = shown || progress > 0.001;
     let menu_open = center_menu::is_open();
-    let side_panels = Row::new(vec![Box::new(workspace_panel()), Box::new(status_panel())])
+    let notices = notifications::advance();
+    let status = status_panel().opacity(notices.status_opacity());
+    let side_panels = Row::new(vec![Box::new(workspace_panel()), Box::new(status)])
         .width(Parent)
         .height(BAR_HEIGHT)
         .justify(SpaceBetween)
         .align(Center);
-    // last in the stack, so the open menu draws over everything else in the bar
+    // after the side panels, so an open menu draws over them
     let content = Stack::new(vec![
         Box::new(side_panels),
         Box::new(center_menu::view(menu_open)),
+        Box::new(notifications::view(notices)),
     ])
     .width(Parent)
     .height(Parent);
@@ -1306,7 +930,7 @@ fn bar() -> LayerWindow {
         .layer(Layer::Top)
         .space(Zone::Respect)
         .namespace("amane-bar")
-        .input_region(center_menu::input_region(menu_open))
+        .input_region(input_region(menu_open))
         .visible(visible)
         .child(
             Rectangle::new()
@@ -1316,7 +940,7 @@ fn bar() -> LayerWindow {
                 .child(content)
                 .opacity(progress.clamp(0.0, 1.0))
                 .translate(0.0, -(BAR_BOTTOM as f32) * (1.0 - progress))
-                .on_hover(notification_bar_hover),
+                .on_hover(set_bar_hovered),
         )
 }
 
@@ -1325,9 +949,5 @@ fn main() {
     drop(Weather::read());
     drop(NowPlaying::read());
 
-    App::new()
-        .font("JetBrainsMono Nerd Font")
-        .window(bar)
-        .window(notification_history_dropdown)
-        .run();
+    App::new().font("JetBrainsMono Nerd Font").window(bar).run();
 }

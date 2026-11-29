@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Notification history. The NTF chip in the bar stretches into the list and
+//! shrinks back (see morph).
+
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use amane::{
+    Blend, Center, Color, Column, Cursor, End, InputArea, Padding, Parent, Rectangle, Service,
+    Size, Stack, Start, Widget, request_frame, window_size,
+};
+
+use crate::morph::{Morph, Spring, mix, ramp};
+use crate::{BAR_HEIGHT, PANEL_HEIGHT, accent, label, palette};
+
+// The NTF chip's place in the bar. status_panel leaves a gap exactly there.
+pub const CHIP_WIDTH: f32 = 48.0;
+pub const CHIP_HEIGHT: f32 = 22.0;
+const CHIP_RADIUS: f32 = 5.0;
+const CHIP_TOP: f32 = (BAR_HEIGHT - CHIP_HEIGHT) / 2.0;
+// from the bar's right edge: the panel's inner edge and the two buttons after it
+const CHIP_RIGHT: f32 =
+    crate::STATUS_EDGE + crate::POWER_WIDTH + crate::MONITOR_WIDTH + crate::STATUS_GAP * 2.0;
+
+// open, the list hangs flush with the bar's right edge
+const OPEN_WIDTH: f32 = 390.0;
+const OPEN_TOP: f32 = (BAR_HEIGHT - PANEL_HEIGHT) / 2.0;
+const OPEN_RADIUS: f32 = 14.0;
+const SIDE: f32 = 10.0;
+const BOTTOM: f32 = 10.0;
+// reaches over the spot the chip was in, so clicking there again closes the list
+const HEADER_HEIGHT: f32 = 34.0;
+const ROW_HEIGHT: f32 = 32.0;
+const ROW_GAP: f32 = 5.0;
+const EMPTY_HEIGHT: f32 = 24.0;
+const MAX_ENTRIES: usize = 10;
+
+const LEAVE_GRACE: Duration = Duration::from_millis(600);
+const INPUT_SLOP: f32 = 8.0;
+
+// set while the list is open or still moving, which keeps the bar from hiding
+static PINS_BAR: AtomicBool = AtomicBool::new(false);
+
+pub struct NotificationHistory {
+    open: bool,
+    entries: Vec<String>,
+}
+
+impl Service for NotificationHistory {
+    fn new() -> Self {
+        Self {
+            open: false,
+            entries: read_notification_history(),
+        }
+    }
+
+    // Folds the list once the pointer has left, and refreshes the entries.
+    // makoctl runs before the lock is taken: the bar reads this service, and
+    // waiting on it there would stutter the animations.
+    fn listen() {
+        let mut outside_since: Option<Instant> = None;
+        let mut last_refresh = Instant::now();
+        loop {
+            thread::sleep(Duration::from_millis(100));
+
+            if !is_open() || crate::bar_hovered() {
+                outside_since = None;
+            } else if outside_since.get_or_insert_with(Instant::now).elapsed() >= LEAVE_GRACE {
+                outside_since = None;
+                close();
+            }
+
+            if last_refresh.elapsed() >= Duration::from_secs(1) {
+                last_refresh = Instant::now();
+                let entries = read_notification_history();
+                let changed = Self::read().entries != entries;
+                if changed {
+                    Self::write().entries = entries;
+                }
+            }
+        }
+    }
+}
+
+pub fn is_open() -> bool {
+    NotificationHistory::read().open
+}
+
+pub fn pins_bar() -> bool {
+    PINS_BAR.load(Ordering::Relaxed)
+}
+
+fn open() {
+    PINS_BAR.store(true, Ordering::Relaxed);
+    crate::center_menu::close();
+    NotificationHistory::write().open = true;
+}
+
+// the read ends before the write begins, and a closed list causes no redraw
+pub fn close() {
+    if is_open() {
+        NotificationHistory::write().open = false;
+    }
+}
+
+fn open_height(entries: usize) -> f32 {
+    let body = match entries.min(MAX_ENTRIES) {
+        0 => EMPTY_HEIGHT,
+        count => count as f32 * ROW_HEIGHT + (count - 1) as f32 * ROW_GAP,
+    };
+    HEADER_HEIGHT + body + BOTTOM
+}
+
+// where the animation stands in this frame
+#[derive(Clone, Copy)]
+pub struct Frame {
+    open: bool,
+    across: f32,
+    down: f32,
+    // the open height, easing toward its new value when entries come and go
+    height: f32,
+}
+
+impl Frame {
+    // The status panel gives way as the list stretches over it.
+    pub fn status_opacity(self) -> f32 {
+        1.0 - ramp(self.across.max(self.down), 0.0, 0.45)
+    }
+}
+
+#[derive(Default)]
+struct Animation {
+    morph: Morph,
+    height: Spring,
+}
+
+// one step of the animation; call once for every frame of the bar
+pub fn advance() -> Frame {
+    static ANIMATION: OnceLock<Mutex<Animation>> = OnceLock::new();
+    let (open, target) = {
+        let history = NotificationHistory::read();
+        (history.open, open_height(history.entries.len()))
+    };
+
+    let mut animation = ANIMATION
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let stretch = animation.morph.advance(open);
+
+    // out of sight there is nothing to ease, so the height is simply set
+    if !open && !stretch.moving {
+        animation.height.value = target;
+    } else if animation
+        .height
+        .advance(target, 260.0, 28.0, Instant::now())
+    {
+        request_frame();
+    }
+
+    PINS_BAR.store(open || stretch.moving, Ordering::Relaxed);
+    reset_notification_ticker(open);
+    Frame {
+        open,
+        across: stretch.across,
+        down: stretch.down,
+        height: animation.height.value,
+    }
+}
+
+// the part of the open list that takes the pointer
+pub fn input_area() -> Option<InputArea> {
+    let (open, entries) = {
+        let history = NotificationHistory::read();
+        (history.open, history.entries.len())
+    };
+    let (window_width, _) = window_size();
+    open.then(|| InputArea {
+        x: (window_width - OPEN_WIDTH - INPUT_SLOP).floor() as i32,
+        y: 0,
+        width: (OPEN_WIDTH + INPUT_SLOP).ceil() as i32,
+        height: (OPEN_TOP + open_height(entries) + INPUT_SLOP).ceil() as i32,
+    })
+}
+
+// The full-window layer holding the chip, pinned to the top right.
+pub fn view(frame: Frame) -> Rectangle {
+    let width = mix(CHIP_WIDTH, OPEN_WIDTH, frame.across);
+    let height = mix(CHIP_HEIGHT, frame.height, frame.down).max(CHIP_HEIGHT - 4.0);
+    let shape = frame.down.clamp(0.0, 1.0);
+    let reveal = shape;
+    let entries = NotificationHistory::read().entries.clone();
+
+    let mut faces: Vec<Box<dyn Widget>> = Vec::new();
+    // also keeps the stack as wide as the list, so both faces stay put
+    faces.push(Box::new(chip_face(
+        entries.len(),
+        1.0 - ramp(reveal, 0.0, 0.2),
+    )));
+    if frame.open || reveal > 0.001 {
+        faces.push(Box::new(list_face(entries, frame, reveal)));
+    }
+
+    let chip = Rectangle::new()
+        .width(width)
+        .height(height)
+        .fill(Color::blend(palette().panel_soft, palette().panel, shape))
+        .radius(mix(CHIP_RADIUS, OPEN_RADIUS, shape))
+        .border(1.0, Color::blend(accent(80), palette().edge, shape))
+        .align_child(End, Start)
+        .clip()
+        .child(Stack::new(faces));
+    // Open, it swallows clicks so they don't reach the buttons hidden under it;
+    // only the header closes it.
+    let chip = if frame.open {
+        chip.on_click(|_| {})
+    } else {
+        chip.on_click(|_| open()).cursor(Cursor::Pointer)
+    };
+
+    // the right edge slides from the chip's place to the bar's edge
+    let right = mix(CHIP_RIGHT, 0.0, frame.across.clamp(0.0, 1.0));
+    Rectangle::new()
+        .width(Parent)
+        .height(Parent)
+        .padding(Padding {
+            top: mix(CHIP_TOP, OPEN_TOP, shape),
+            right,
+            bottom: 0.0,
+            left: 0.0,
+        })
+        .align_child(End, Start)
+        .child(chip)
+}
+
+// the chip exactly as it sits in the bar
+fn chip_face(count: usize, opacity: f32) -> Rectangle {
+    let chip = Rectangle::new()
+        .width(CHIP_WIDTH)
+        .height(CHIP_HEIGHT)
+        .align_child(Center, Center)
+        .child(label(format!("NTF {count:02}"), 8.0, palette().ink));
+    Rectangle::new()
+        .width(OPEN_WIDTH)
+        .height(CHIP_HEIGHT)
+        .align_child(End, Start)
+        .opacity(opacity)
+        .child(chip)
+}
+
+// fades and drops a part of the list into place as it is uncovered
+fn revealed(part: Rectangle, reveal: f32, start: f32) -> Rectangle {
+    let amount = ramp(reveal, start, start + 0.4);
+    part.opacity(amount).translate(0.0, -8.0 * (1.0 - amount))
+}
+
+// laid out at its final size, so nothing reflows while the chip stretches
+fn list_face(entries: Vec<String>, frame: Frame, reveal: f32) -> Rectangle {
+    let header = Rectangle::new()
+        .width(OPEN_WIDTH)
+        .height(HEADER_HEIGHT)
+        .padding(Padding {
+            top: 0.0,
+            right: SIDE,
+            bottom: 0.0,
+            left: SIDE,
+        })
+        .align_child(Start, Center)
+        .child(label("Recent notifications", 10.0, palette().ink));
+    let header = if frame.open {
+        header.on_click(|_| close()).cursor(Cursor::Pointer)
+    } else {
+        header
+    };
+
+    let mut rows: Vec<Box<dyn Widget>> = Vec::new();
+    if entries.is_empty() {
+        let empty = Rectangle::new()
+            .width(OPEN_WIDTH - SIDE * 2.0)
+            .height(EMPTY_HEIGHT)
+            .align_child(Start, Center)
+            .child(label("No recent notifications", 9.0, palette().muted));
+        rows.push(Box::new(revealed(empty, reveal, 0.2)));
+    } else {
+        for (index, entry) in entries.into_iter().take(MAX_ENTRIES).enumerate() {
+            let row = notification_row(entry, index, frame.open);
+            let start = 0.15 + index as f32 * 0.04;
+            rows.push(Box::new(revealed(row, reveal, start)));
+        }
+    }
+    let list = Rectangle::new()
+        .width(OPEN_WIDTH)
+        .height((frame.height - HEADER_HEIGHT).max(0.0))
+        .align_child(Center, Start)
+        .child(
+            Column::new(rows)
+                .width(OPEN_WIDTH - SIDE * 2.0)
+                .gap(ROW_GAP),
+        );
+
+    Rectangle::new()
+        .width(OPEN_WIDTH)
+        .height(frame.height)
+        .child(Column::new(vec![
+            Box::new(revealed(header, reveal, 0.12)),
+            Box::new(list),
+        ]))
+}
+
+fn notification_ticker_state() -> &'static Mutex<Option<Instant>> {
+    static TICKER_STARTED: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+    TICKER_STARTED.get_or_init(|| Mutex::new(None))
+}
+
+fn notification_text_offset(index: usize, overflow: f32, open: bool) -> f32 {
+    if !open || overflow <= 0.5 {
+        return 0.0;
+    }
+    let elapsed = {
+        let mut started = notification_ticker_state()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let instant = started.get_or_insert_with(Instant::now);
+        instant.elapsed().as_secs_f32() + index as f32 * 0.37
+    };
+    request_frame();
+
+    let phase = elapsed % 8.0;
+    let progress = if phase < 1.0 {
+        0.0
+    } else if phase < 4.0 {
+        let value = (phase - 1.0) / 3.0;
+        value * value * (3.0 - 2.0 * value)
+    } else if phase < 5.0 {
+        1.0
+    } else {
+        let value = 1.0 - (phase - 5.0) / 3.0;
+        value * value * (3.0 - 2.0 * value)
+    };
+    overflow * progress
+}
+
+fn reset_notification_ticker(open: bool) {
+    let mut started = notification_ticker_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if open {
+        started.get_or_insert_with(Instant::now);
+    } else {
+        *started = None;
+    }
+}
+
+fn notification_row(entry: String, index: usize, open: bool) -> Rectangle {
+    const TEXT_VIEWPORT: f32 = 358.0;
+    let text = label(entry, 8.0, palette().ink);
+    let text_width = match text.width() {
+        Size::Fixed(width) => width.max(1.0),
+        Size::Parent => TEXT_VIEWPORT,
+    };
+    let offset = notification_text_offset(index, text_width - TEXT_VIEWPORT, open);
+    let scrolling_text = Rectangle::new()
+        .width(text_width)
+        .height(22.0)
+        .align_child(Start, Center)
+        .translate(-offset, 0.0)
+        .child(text);
+
+    Rectangle::new()
+        .width(Parent)
+        .height(ROW_HEIGHT)
+        .fill(palette().panel_soft)
+        .radius(5.0)
+        .padding(Padding {
+            top: 2.0,
+            right: 6.0,
+            bottom: 2.0,
+            left: 6.0,
+        })
+        .align_child(Start, Center)
+        .clip()
+        .child(scrolling_text)
+}
+
+fn read_notification_history() -> Vec<String> {
+    const SCRIPT: &str = r#"
+if ! command -v makoctl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+    exit 0
+fi
+active="$(makoctl list -j 2>/dev/null || printf '[]')"
+history="$(makoctl history -j 2>/dev/null || printf '[]')"
+jq -nr --argjson active "$active" --argjson history "$history" '
+    ($active + $history) | unique_by(.id) | sort_by(.id) | reverse | .[:10][] |
+    ((.app_name // "Notification") + "  ·  " + (.summary // "Notification") +
+      (if (.body // "") == "" then "" else "  —  " + (.body | gsub("[\\r\\n\\t]+"; " ")) end))
+' 2>/dev/null || true
+"#;
+
+    Command::new("sh")
+        .arg("-c")
+        .arg(SCRIPT)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| {
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .take(MAX_ENTRIES)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_open_height_fits_the_entries() {
+        assert_eq!(open_height(0), 68.0);
+        assert_eq!(open_height(1), 76.0);
+        assert_eq!(open_height(10), 409.0);
+        assert_eq!(open_height(25), open_height(10));
+    }
+
+    #[test]
+    fn the_tallest_list_fits_the_bar_window_with_room_to_bounce() {
+        assert!(OPEN_TOP + open_height(MAX_ENTRIES) * 1.07 < crate::BAR_WINDOW_HEIGHT);
+    }
+}

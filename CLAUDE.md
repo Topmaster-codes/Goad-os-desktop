@@ -24,13 +24,15 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
 
 ## Layout
 
-- `src/center_menu.rs` (the clock pill that morphs into the center menu),
+- `src/morph.rs` (springs shared by the bar's menus), `src/notifications.rs` (the
+  NTF chip that morphs into the history list; `status_panel` leaves a gap for it),
+  `src/center_menu.rs` (the clock pill that morphs into the center menu),
   `src/weather.rs` (wttr.in via curl and jq), `src/visualizer.rs` (cava). The bar
   window is taller than the bar and limits clicks with `input_region`, so the
   `amane-bar` layer rule needs `no_anim` and the bar animates its own slides.
   Don't run processes inside a view or while holding a service's write lock.
 - `src/main.rs`: the rest of the bar. `Palette` (blue/red), `Service` structs (clock,
-  CPU/RAM, networkd, notification history, power daemon), chips and panels, `bar()`,
+  CPU/RAM, networkd, power daemon), chips and panels, `bar()`,
   `main()`. Buttons run scripts through `launch_amane_script(name)`: audio-device-menu,
   network-manager-menu, power-profile-menu, power-menu, monitor-manager-menu.
 - `scripts/` (installed to `~/.config/amane/scripts`; bash, except the Python

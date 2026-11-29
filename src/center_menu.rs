@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The center menu. It is not a popup: the clock pill in the middle of the bar
-//! stretches into it and shrinks back. Width and height ride separate springs,
-//! so it widens first and then pours downward.
+//! stretches into it and shrinks back (see morph).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -10,9 +9,10 @@ use std::time::{Duration, Instant};
 
 use amane::{
     Align, Audio, Center, Color, Column, Cursor, End, InputArea, Media, Padding, Parent, Rectangle,
-    Row, Service, Stack, Start, Widget, request_frame, window_size,
+    Row, Service, Stack, Start, Widget, window_size,
 };
 
+use crate::morph::{Morph, mix, ramp};
 use crate::visualizer::{self, Visualizer};
 use crate::weather::{self, Weather};
 use crate::{BAR_HEIGHT, Clock, PANEL_HEIGHT, accent, label, palette};
@@ -74,7 +74,7 @@ pub fn pins_bar() -> bool {
 
 fn open() {
     PINS_BAR.store(true, Ordering::Relaxed);
-    crate::close_notification_dropdown();
+    crate::notifications::close();
     CenterMenu::write().open = true;
 }
 
@@ -85,90 +85,16 @@ pub fn close() {
     }
 }
 
-// A damped spring that is simulated rather than timed, so reversing it halfway
-// keeps its speed and never jumps.
-#[derive(Default)]
-struct Spring {
-    value: f32,
-    velocity: f32,
-    last_step: Option<Instant>,
-}
-
-impl Spring {
-    // returns whether it is still moving
-    fn step(&mut self, target: f32, stiffness: f32, damping: f32, elapsed: f32) -> bool {
-        const SLICE: f32 = 1.0 / 240.0;
-        let mut remaining = elapsed;
-        while remaining > 0.0 {
-            let slice = remaining.min(SLICE);
-            let force = stiffness * (target - self.value) - damping * self.velocity;
-            self.velocity += force * slice;
-            self.value += self.velocity * slice;
-            remaining -= slice;
-        }
-        if (target - self.value).abs() < 0.001 && self.velocity.abs() < 0.01 {
-            self.value = target;
-            self.velocity = 0.0;
-            return false;
-        }
-        true
-    }
-
-    fn advance(&mut self, target: f32, stiffness: f32, damping: f32, now: Instant) -> bool {
-        // a spring at rest has no previous step, so its first step moves nothing
-        let elapsed = self
-            .last_step
-            .map_or(0.0, |last| now.duration_since(last).as_secs_f32())
-            .min(0.05);
-        let moving = self.step(target, stiffness, damping, elapsed);
-        self.last_step = moving.then_some(now);
-        moving
-    }
-}
-
-#[derive(Default)]
-struct Morph {
-    width: Spring,
-    height: Spring,
-}
-
-// one step of the animation: how far the width and the height have come, where
-// 0 is the bar pill and 1 the open menu (a spring may briefly pass either end)
+// one step of the animation, as (width progress, height progress)
 fn advance_morph(open: bool) -> (f32, f32) {
     static MORPH: OnceLock<Mutex<Morph>> = OnceLock::new();
-    let mut morph = MORPH
+    let stretch = MORPH
         .get_or_init(Mutex::default)
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-
-    let target = if open { 1.0 } else { 0.0 };
-    // (stiffness, damping). Opening bounces a little with the width leading;
-    // closing is firmer with the height leading, so the pill never collapses.
-    let (width, height) = if open {
-        ((380.0, 28.0), (230.0, 20.0))
-    } else {
-        ((300.0, 31.0), (420.0, 38.0))
-    };
-    let now = Instant::now();
-    let width_moving = morph.width.advance(target, width.0, width.1, now);
-    let height_moving = morph.height.advance(target, height.0, height.1, now);
-
-    let moving = width_moving || height_moving;
-    PINS_BAR.store(open || moving, Ordering::Relaxed);
-    if moving {
-        request_frame();
-    }
-    (morph.width.value, morph.height.value)
-}
-
-fn mix(from: f32, to: f32, amount: f32) -> f32 {
-    from + (to - from) * amount
-}
-
-// 0 before start, 1 after end, eased in between
-fn ramp(value: f32, start: f32, end: f32) -> f32 {
-    let amount = ((value - start) / (end - start)).clamp(0.0, 1.0);
-    amount * amount * (3.0 - 2.0 * amount)
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .advance(open);
+    PINS_BAR.store(open || stretch.moving, Ordering::Relaxed);
+    (stretch.across, stretch.down)
 }
 
 // What takes the pointer: the bar strip always, and the open menu while it is
@@ -640,42 +566,6 @@ fn device_row() -> Row {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // runs a spring from one end to the other at 60 frames a second
-    fn travel(from: f32, to: f32, stiffness: f32, damping: f32) -> (f32, f32, usize) {
-        let mut spring = Spring {
-            value: from,
-            ..Spring::default()
-        };
-        let (mut low, mut high) = (from, from);
-        for frame in 1..=240 {
-            let moving = spring.step(to, stiffness, damping, 1.0 / 60.0);
-            low = low.min(spring.value);
-            high = high.max(spring.value);
-            if !moving {
-                return (low, high, frame);
-            }
-        }
-        panic!("the spring never came to rest");
-    }
-
-    #[test]
-    fn opening_overshoots_a_little_and_settles() {
-        for (stiffness, damping) in [(380.0, 28.0), (230.0, 20.0)] {
-            let (_, high, frames) = travel(0.0, 1.0, stiffness, damping);
-            assert!(high > 1.0 && high < 1.07, "overshoot {high}");
-            assert!(frames < 75, "took {frames} frames");
-        }
-    }
-
-    #[test]
-    fn closing_barely_passes_the_bar_pill() {
-        for (stiffness, damping) in [(300.0, 31.0), (420.0, 38.0)] {
-            let (low, _, frames) = travel(1.0, 0.0, stiffness, damping);
-            assert!(low > -0.01, "undershoot {low}");
-            assert!(frames < 60, "took {frames} frames");
-        }
-    }
 
     #[test]
     fn long_titles_are_shortened_by_characters() {

@@ -75,6 +75,10 @@ location=Chicago
 units=F
 ```
 
+The `NTF` button stretches into the recent notification list the same way. Click
+the top of the list or move the pointer away to fold it back. Only one of the two
+menus is open at a time.
+
 The `MON` button beside the power button selects a monitor from Hyprland and
 marks its matching XRandR output as primary for X11/XWayland apps. It also
 moves workspace 1 there, reloads the saved workspace rule, and restores that
