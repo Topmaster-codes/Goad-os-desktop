@@ -88,11 +88,17 @@ install_file() {
     printf '  installed: %s\n' "$target"
 }
 
+# An optional fourth argument names a file, relative to the tree, that is only
+# installed when the user doesn't already have it.
 install_tree() {
-    local source_dir="$1" target_dir="$2" key_root="$3" source rel
+    local source_dir="$1" target_dir="$2" key_root="$3" keep="${4:-}" source rel
     [[ -d "$source_dir" ]] || return 0
     while IFS= read -r -d '' source; do
         rel="${source#"$source_dir"/}"
+        if [[ "$rel" == "$keep" ]] && [[ -e "$target_dir/$rel" || -L "$target_dir/$rel" ]]; then
+            printf '  kept existing: %s\n' "$target_dir/$rel"
+            continue
+        fi
         install_file "$source" "$target_dir/$rel" "$key_root/$rel"
     done < <(find "$source_dir" -type f -print0)
 }
@@ -142,7 +148,8 @@ for version in 5 6; do
 done
 
 mkdir -p "$HYPR_HOME"
-install_tree "$ROOT/hypr" "$HYPR_HOME" 'config/hypr'
+# Monitor layouts are specific to each machine, so never replace monitors.lua.
+install_tree "$ROOT/hypr" "$HYPR_HOME" 'config/hypr' 'monitors.lua'
 
 if [[ -f "$HYPR_HOME/hyprland.lua" ]]; then
     if ! grep -Fq 'require("deep-current")' "$HYPR_HOME/hyprland.lua"; then

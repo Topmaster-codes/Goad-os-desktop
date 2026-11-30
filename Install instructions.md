@@ -104,7 +104,9 @@ startup lines and Wofi/Tofi/Fuzzel/Bemenu bindings in `hyprland.conf` or
 reported but not killed.
 
 Every replaced user config file is backed up under
-`~/.local/state/goad-os-backups/<timestamp>/`.
+`~/.local/state/goad-os-backups/<timestamp>/`. An existing
+`~/.config/hypr/monitors.lua` is never replaced, because monitor settings differ
+between machines. The bundled one is installed only if you don't have one.
 
 ```sh
 ./install.sh --replace-conflicts
