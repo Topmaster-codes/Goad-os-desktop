@@ -214,7 +214,8 @@ scan_conflicts
 if (( SYSTEM_GREETER )); then
     printf '\nInstalling the themed greeter (sudo)...\n'
     # The greeter runs as its own user and cannot read your home directory, so
-    # it keeps a copy of the theme choice.
+    # it keeps a copy of the theme choice. You own that one file, which lets the
+    # theme picker (scripts/apply-theme) update it without sudo.
     greeter_theme='default-blue'
     if [[ -r "$STATE_HOME/amane/theme" ]]; then
         IFS= read -r greeter_theme <"$STATE_HOME/amane/theme" || true
@@ -225,6 +226,8 @@ if (( SYSTEM_GREETER )); then
     sudo install -D -m 755 "$ROOT/greetd/greeter" /etc/greetd/goad-os/greeter
     sudo install -D -m 644 "$ROOT/greetd/tuigreet.toml" /etc/greetd/goad-os/tuigreet.toml
     printf '%s\n' "$greeter_theme" | sudo tee /etc/greetd/goad-os/theme >/dev/null
+    sudo chown "$(id -u):$(id -g)" /etc/greetd/goad-os/theme
+    sudo chmod 644 /etc/greetd/goad-os/theme
     # Needed to remember the last user and session.
     sudo install -d -o greeter -g "$(id -gn greeter)" -m 755 /var/cache/tuigreet
     # Switch greetd over last, once everything it points to is in place.

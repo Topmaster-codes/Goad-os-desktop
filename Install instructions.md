@@ -139,12 +139,12 @@ This backs up `/etc/greetd/config.toml`, then installs the greeter to
 display manager is active, disable it, then run
 `sudo systemctl enable greetd.service`.
 
-The greeter cannot read your home directory, so it does not follow the theme
-picker. To change its colors:
-
-```sh
-echo ragebait-red | sudo tee /etc/greetd/goad-os/theme   # or default-blue
-```
+The login screen follows the `Super+W` theme picker. The new colors show the
+next time the login screen appears. No `sudo` is needed: the installer makes
+your user the owner of `/etc/greetd/goad-os/theme`, and only that file. If
+several people use the computer, only the account that ran the installer
+changes the login screen. If you installed the greeter before this was added,
+run `./install.sh --system-greeter` again.
 
 To skip the intro, run `sudo touch /etc/greetd/goad-os/no-intro`.
 

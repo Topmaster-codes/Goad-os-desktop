@@ -28,6 +28,20 @@ case "$theme" in
     *) kitty_source="$AMANE_DIR/kitty/themes/default-blue.conf" ;;
 esac
 
+# Keep the greetd login screen on the same theme. install.sh --system-greeter
+# makes this one file writable by the installing user, so no sudo is needed.
+# This never creates the file, and a failure doesn't stop the rest.
+GREETER_THEME="${AMANE_GREETER_THEME_FILE:-/etc/greetd/goad-os/theme}"
+if [[ -f "$GREETER_THEME" && -w "$GREETER_THEME" ]]; then
+    case "$theme" in
+        ragebait-red) greeter_theme='ragebait-red' ;;
+        *) greeter_theme='default-blue' ;;
+    esac
+    if ! printf '%s\n' "$greeter_theme" >"$GREETER_THEME"; then
+        printf 'Could not update the login screen theme: %s\n' "$GREETER_THEME" >&2
+    fi
+fi
+
 if command -v mako >/dev/null 2>&1 && [[ -r "$source_config" ]]; then
     mkdir -p -- "$RUNTIME_DIR"
     temporary="$ACTIVE_MAKO_CONFIG.tmp.$$"

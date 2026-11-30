@@ -46,7 +46,8 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   - `wallpaper-menu`: Super+W. Wallpaper picker (images via Hyprpaper, videos via
     mpvpaper) plus the theme picker.
   - `wallpaper-lib`: sourced helpers: `read_state`, `wallpaper_is_video`, `mpvpaper_*`.
-  - `apply-theme`: applies the saved theme to Mako and Kitty, restarts `amane-shell`.
+  - `apply-theme`: applies the saved theme to Mako and Kitty, copies it to the
+    greeter's theme file if that is writable, restarts `amane-shell`.
   - `start-amane-services`: run on `hyprland.start`. Applies theme, restores main
     monitor, starts the bar and Hyprpaper, restores saved wallpapers.
   - `monitor-manager-menu` (main monitor via xrandr + workspace 1; `--apply-saved` at
