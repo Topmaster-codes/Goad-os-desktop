@@ -109,8 +109,8 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
    755 vs 644, so sourced libraries stay non-executable and new executables need
    `chmod +x` before commit.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
-   a release build, plus `bash -n install.sh bundle.sh` and `py_compile
-   scripts/audio-applications` only. Run `bash -n` on any script you touch.
+   a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
+   and `py_compile scripts/audio-applications` only. Run `bash -n` on any script you touch.
 4. **Rofi:** the user runs plain `rofi` 2.0.0. Rofi 2.1.1 broke the squash/stretch
    resize animation when the number of listed items changes.
 5. **Video wallpapers:** one mpvpaper process per monitor, tracked by PID file.
