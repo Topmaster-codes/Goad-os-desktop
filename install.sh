@@ -9,8 +9,9 @@ Usage: ./install.sh [--replace-conflicts] [--system-greeter]
   --replace-conflicts  Comment out recognized competing Hyprland startup lines
                        (Waybar/Eww/AGS/Quickshell/HyprPanel, alternate
                        notification daemons, wallpaper daemons, and Wofi).
-  --system-greeter     Back up and replace /etc/greetd/config.toml. Requires
-                       sudo and a bundled greetd/config.toml (not currently shipped).
+  --system-greeter     Install the themed tuigreet greeter to /etc/greetd, backing
+                       up /etc/greetd/config.toml. Requires sudo, greetd and
+                       greetd-tuigreet 0.11 or newer.
   -h, --help           Show this help.
 
 The installer builds Amane, installs its user configuration, and reports
@@ -32,9 +33,28 @@ done
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # Validate optional system-level inputs before building or modifying user files.
-if (( SYSTEM_GREETER )) && [[ ! -f "$ROOT/greetd/config.toml" ]]; then
-    printf 'The --system-greeter option is unavailable: greetd/config.toml is not included in this checkout. No files were changed.\n' >&2
-    exit 1
+if (( SYSTEM_GREETER )); then
+    greeter_error=''
+    for file in config.toml tuigreet.toml greeter; do
+        [[ -f "$ROOT/greetd/$file" ]] || greeter_error="greetd/$file is missing from this checkout."
+    done
+    if [[ -z "$greeter_error" ]]; then
+        if [[ ! -f /etc/greetd/config.toml ]]; then
+            greeter_error='Cannot find /etc/greetd/config.toml. Install greetd first.'
+        elif ! command -v tuigreet >/dev/null 2>&1; then
+            greeter_error='tuigreet was not found. Install greetd-tuigreet first.'
+        elif [[ "$(tuigreet --help 2>&1)" != *--matrix-colors* ]]; then
+            greeter_error='This tuigreet is too old. The themed greeter needs version 0.11 or newer.'
+        elif ! command -v start-hyprland >/dev/null 2>&1; then
+            greeter_error='start-hyprland was not found. Install or update Hyprland first.'
+        elif ! id greeter >/dev/null 2>&1; then
+            greeter_error='The greeter user does not exist.'
+        fi
+    fi
+    if [[ -n "$greeter_error" ]]; then
+        printf 'The --system-greeter option is unavailable: %s No files were changed.\n' "$greeter_error" >&2
+        exit 1
+    fi
 fi
 
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -192,15 +212,25 @@ fi
 scan_conflicts
 
 if (( SYSTEM_GREETER )); then
-    if [[ ! -f /etc/greetd/config.toml ]]; then
-        printf 'Cannot find /etc/greetd/config.toml.\n' >&2
-        exit 1
+    printf '\nInstalling the themed greeter (sudo)...\n'
+    # The greeter runs as its own user and cannot read your home directory, so
+    # it keeps a copy of the theme choice.
+    greeter_theme='default-blue'
+    if [[ -r "$STATE_HOME/amane/theme" ]]; then
+        IFS= read -r greeter_theme <"$STATE_HOME/amane/theme" || true
     fi
-    if [[ -e /etc/greetd/config.toml ]]; then
-        sudo cp -a /etc/greetd/config.toml "/etc/greetd/config.toml.goad-os-backup-$(date +%Y%m%d-%H%M%S)"
-    fi
-    sudo install -D -m 644 "$ROOT/greetd/config.toml" /etc/greetd/config.toml
-    printf 'Installed themed greetd config. Ensure tuigreet and start-hyprland are installed before rebooting.\n'
+    [[ "$greeter_theme" == ragebait-red ]] || greeter_theme='default-blue'
+
+    sudo cp -a /etc/greetd/config.toml "/etc/greetd/config.toml.goad-os-backup-$(date +%Y%m%d-%H%M%S)"
+    sudo install -D -m 755 "$ROOT/greetd/greeter" /etc/greetd/goad-os/greeter
+    sudo install -D -m 644 "$ROOT/greetd/tuigreet.toml" /etc/greetd/goad-os/tuigreet.toml
+    printf '%s\n' "$greeter_theme" | sudo tee /etc/greetd/goad-os/theme >/dev/null
+    # Needed to remember the last user and session.
+    sudo install -d -o greeter -g "$(id -gn greeter)" -m 755 /var/cache/tuigreet
+    # Switch greetd over last, once everything it points to is in place.
+    sudo install -m 644 "$ROOT/greetd/config.toml" /etc/greetd/config.toml
+    printf 'Installed the themed greeter (%s). The previous greetd config was backed up in /etc/greetd.\n' "$greeter_theme"
+    printf 'Services were not changed. If greetd is not your display manager yet, disable the current one and enable greetd.\n'
 fi
 
 printf '\nAmane is installed at %s. Log out and back in to load the Hyprland integration.\n' "$BIN_HOME/amane-shell"

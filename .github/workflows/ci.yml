@@ -46,6 +46,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check shell syntax
-        run: bash -n install.sh bundle.sh
+        run: for f in install.sh bundle.sh greetd/greeter; do bash -n "$f"; done
       - name: Check Python syntax
         run: python3 -m py_compile scripts/audio-applications

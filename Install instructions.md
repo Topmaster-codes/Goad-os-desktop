@@ -104,12 +104,57 @@ startup lines and Wofi/Tofi/Fuzzel/Bemenu bindings in `hyprland.conf` or
 reported but not killed.
 
 Every replaced user config file is backed up under
-`~/.local/state/goad-os-backups/<timestamp>/`. The optional
-`--system-greeter` flag backs up and replaces `/etc/greetd/config.toml` with
-a bundled tuigreet theme and requires `sudo`. This repository currently does
-not include `greetd/config.toml`, so the option exits safely without changing
-system files. Do not use it until that configuration has been added and tested.
+`~/.local/state/goad-os-backups/<timestamp>/`.
 
 ```sh
 ./install.sh --replace-conflicts
 ```
+
+## Login screen (greetd + tuigreet)
+
+The optional themed greeter has Matrix rain, a gradient Goad-OS logo, a short
+decrypt intro and the blue or red Deep Current palette. It needs `greetd` and
+`greetd-tuigreet` 0.11 or newer:
+
+```sh
+sudo pacman -S --needed greetd greetd-tuigreet
+```
+
+Preview it first from the checkout. This uses tuigreet's mock mode, so nothing
+is authenticated; press `Ctrl+X` to exit:
+
+```sh
+./greetd/greeter --preview
+```
+
+A terminal emulator shows real katakana and may not match the text console
+exactly. Then install it, which requires `sudo`:
+
+```sh
+./install.sh --system-greeter
+```
+
+This backs up `/etc/greetd/config.toml`, then installs the greeter to
+`/etc/greetd/goad-os/`. It does not enable or disable services. If another
+display manager is active, disable it, then run
+`sudo systemctl enable greetd.service`.
+
+The greeter cannot read your home directory, so it does not follow the theme
+picker. To change its colors:
+
+```sh
+echo ragebait-red | sudo tee /etc/greetd/goad-os/theme   # or default-blue
+```
+
+To skip the intro, run `sudo touch /etc/greetd/goad-os/no-intro`.
+
+### If the login screen misbehaves
+
+Switch to another console with `Ctrl+Alt+F2` and log in. Either of these helps:
+
+- Unthemed greeter: `sudo touch /etc/greetd/goad-os/plain`
+- Previous setup: copy the newest `/etc/greetd/config.toml.goad-os-backup-*`
+  over `/etc/greetd/config.toml`
+
+Then run `sudo systemctl restart greetd` (this ends the session greetd started),
+or reboot.

@@ -60,6 +60,10 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
 - Themes: `rofi/amane*.rasi`, `mako*.conf`, `kitty/themes/*`, each in a blue and a red
   variant. `hyprfm/`, `qt5ct/`, `qt6ct/`, `fastfetch/` and `hypr/hyprlock.conf` are
   teal/static and do not follow the theme switch.
+- `greetd/`: themed login screen, installed by `install.sh --system-greeter`.
+  `config.toml` (greetd), `tuigreet.toml` (needs tuigreet 0.11+; ANSI color names
+  only), `greeter` (launcher: console palette, katakana unimap, intro, fallback to a
+  plain tuigreet; deliberately no `set -e`).
 - `install.sh` (builds, then installs `scripts/ rofi/ kitty/` to `~/.config/amane`
   and `hypr/` to `~/.config/hypr`), `bundle.sh`, `.github/workflows/ci.yml`.
 
@@ -76,12 +80,12 @@ Runtime, in `RUNTIME_DIR=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-~/.cache}/amane}`.
 `mako.conf`, `*.log`, `amane-mpvpaper/<monitor>.pid`. The rofi lock is
 `$XDG_RUNTIME_DIR/deep-current/rofi.lock`.
 
-## Themes are hardcoded in four code files
+## Themes are hardcoded in five code files
 
 Ids are `default-blue` and `ragebait-red`. A new theme must touch `palette()` in
 `src/main.rs`, `scripts/rofi-single`, both `case` blocks in `scripts/apply-theme`, and
 the theme labels and `case` arms in `scripts/wallpaper-menu`, plus the paired
-rofi/mako/kitty files. The bar reads its palette once at startup, which is why
+rofi/mako/kitty files, plus the palette `case` in `greetd/greeter`. The bar reads its palette once at startup, which is why
 `apply-theme` restarts it.
 
 ## Script conventions

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Installed to /etc/greetd/config.toml by `./install.sh --system-greeter`.
+
+[terminal]
+vt = 1
+
+[default_session]
+command = "/etc/greetd/goad-os/greeter"
+user = "greeter"

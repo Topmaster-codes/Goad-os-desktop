@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Goad-OS greeter launcher: theme palette, console glyphs, boot intro, tuigreet.
+#
+# Usage: greeter [--preview]
+#   --preview  Run tuigreet in --mock mode (no greetd needed, nothing is
+#              authenticated). Exit with Ctrl+X.
+#
+# No "set -e" here on purpose: a failed cosmetic step must never block login.
+set -u
+
+DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG="$DIR/tuigreet.toml"
+
+PREVIEW=0
+[[ "${1:-}" == --preview ]] && PREVIEW=1
+
+plain_greeter() {
+    exec tuigreet --time --remember --asterisks --cmd start-hyprland
+}
+
+# Recovery switch: create this file to get an unthemed greeter.
+if (( ! PREVIEW )) && [[ -e "$DIR/plain" ]]; then
+    plain_greeter
+fi
+
+theme=''
+if [[ -r "$DIR/theme" ]]; then
+    IFS= read -r theme <"$DIR/theme" || true
+fi
+
+# The 16 terminal colors in ANSI order. They follow kitty/themes/, except that
+# slot 6 is darker (the tail of the rain) and slot 13 is the bar's muted color.
+case "$theme" in
+    ragebait-red)
+        COLORS=(1c070b f04462 8eb89a e0aa66 c42345 b05a78 7a1b31 f5e1e4
+                65303c ff8094 b7ddb2 f4cb8a ff8094 d9909c ff9aaa fff3f4)
+        ;;
+    *)
+        COLORS=(071c23 d06f78 71b7a2 c4a86b 1e7a98 8f9cc7 17627a d8edf1
+                31545d ed8990 9ad9bd e6c98b 62b7c9 84b1bc 91dce3 eff9fb)
+        ;;
+esac
+
+ON_VT=0
+[[ "$(tty 2>/dev/null)" =~ ^/dev/tty[0-9]+$ ]] && ON_VT=1
+
+apply_palette() {
+    local i
+    for i in "${!COLORS[@]}"; do
+        if (( ON_VT )); then
+            printf '\033]P%X%s' "$i" "${COLORS[i]}"
+        else
+            printf '\033]4;%d;#%s\007' "$i" "${COLORS[i]}"
+        fi
+    done
+    # Repaint so the new background color covers the whole screen.
+    printf '\033[0m\033[2J\033[H'
+}
+
+# tuigreet's rain is hardcoded to half-width katakana, which most console fonts
+# do not have (they show as blank boxes). Point those code points at digits and
+# symbols that the loaded font already contains.
+UNIMAP_SAVED=''
+map_katakana() {
+    (( ON_VT )) || return 0
+    command -v getunimap >/dev/null 2>&1 || return 0
+    command -v loadunimap >/dev/null 2>&1 || return 0
+    local work saved
+    saved="$(mktemp)" || return 0
+    work="$(mktemp)" || { rm -f -- "$saved"; return 0; }
+    if getunimap >"$saved" 2>/dev/null && [[ -s "$saved" ]]; then
+        # Leave a font that really has katakana alone.
+        if ! grep -qiE 'U\+ff71([^0-9a-f]|$)' "$saved"; then
+            awk '
+                { print }
+                $1 ~ /^0x/ && $2 ~ /^U\+/ {
+                    code = tolower(substr($2, 3, 4))
+                    glyph[code] = $1
+                }
+                END {
+                    n = split("0030 0031 0032 0033 0034 0035 0036 0037 0038 0039 " \
+                              "0023 0024 0025 0026 002a 002b 002d 003a 003b 003c " \
+                              "003d 003e 003f 0040 005a 0058 0059 0054 0037 007c " \
+                              "00a6 00ac 00b1 00f7 03bb 03c0 2261 2310", want, " ")
+                    have = 0
+                    for (i = 1; i <= n; i++)
+                        if (want[i] in glyph) pool[have++] = glyph[want[i]]
+                    if (have == 0) exit
+                    # U+FF66 (65382) through U+FF9D (65437)
+                    for (cp = 65382; cp <= 65437; cp++)
+                        printf "%s\tU+%04x\n", pool[((cp - 65382) * 7) % have], cp
+                }
+            ' "$saved" >"$work"
+            if loadunimap "$work" >/dev/null 2>&1; then
+                UNIMAP_SAVED="$saved"
+            fi
+        fi
+    fi
+    rm -f -- "$work"
+    [[ -n "$UNIMAP_SAVED" ]] || rm -f -- "$saved"
+}
+
+# About one second of the logo "decrypting" before the login form appears.
+# Keys typed meanwhile stay buffered and reach tuigreet.
+intro() {
+    [[ -e "$DIR/no-intro" ]] && return 0
+    local rows cols size
+    size="$(stty size 2>/dev/null)" || return 0
+    read -r rows cols <<<"$size"
+    local art=(
+        '  ____   ___    _    ____       ___  ____'
+        ' / ___| / _ \  / \  |  _ \     / _ \/ ___|'
+        '| |  _ | | | |/ _ \ | | | |   | | | \___ \'
+        '| |_| || |_| / ___ \| |_| |   | |_| |___) |'
+        ' \____| \___/_/   \_\____/     \___/|____/'
+    )
+    local width=43 steps=16
+    (( cols > width + 2 && rows > 12 )) || return 0
+    local top=$(( (rows - 8) / 2 )) left=$(( (cols - width) / 2 + 1 ))
+    local noise='01#$%&*+=?<>/|:;'
+    local step i j line char out
+    # A fixed reveal order per character, so each one settles only once.
+    local -a order=()
+    for (( i = 0; i < ${#art[@]} * width; i++ )); do
+        order[i]=$(( RANDOM % steps ))
+    done
+    stty -echo 2>/dev/null
+    printf '\033[?25l'
+    for (( step = 0; step <= steps; step++ )); do
+        out=''
+        for (( i = 0; i < ${#art[@]}; i++ )); do
+            line="${art[i]}"
+            out+=$'\033['"$(( top + i ));${left}H"
+            for (( j = 0; j < ${#line}; j++ )); do
+                char="${line:j:1}"
+                if [[ "$char" == ' ' ]]; then
+                    out+=' '
+                elif (( order[i * width + j] < step )); then
+                    out+=$'\033[96m'"$char"
+                else
+                    out+=$'\033[36m'"${noise:RANDOM % ${#noise}:1}"
+                fi
+            done
+        done
+        # progress bar
+        local filled=$(( step * width / steps )) bar='' rest=''
+        printf -v bar '%*s' "$filled" ''
+        printf -v rest '%*s' "$(( width - filled ))" ''
+        out+=$'\033['"$(( top + 7 ));${left}H"$'\033[34m'"${bar// /=}"$'\033[90m'"${rest// /-}"
+        printf '%s\033[0m' "$out"
+        sleep 0.05
+    done
+    sleep 0.25
+    printf '\033[2J\033[H'
+}
+
+# shellcheck disable=SC2329  # invoked by the trap below
+restore_console() {
+    if [[ -n "$UNIMAP_SAVED" ]]; then
+        loadunimap "$UNIMAP_SAVED" >/dev/null 2>&1
+        rm -f -- "$UNIMAP_SAVED"
+        UNIMAP_SAVED=''
+    fi
+    if (( ON_VT )); then
+        printf '\033]R'
+    else
+        printf '\033]104\007'
+    fi
+    printf '\033[0m\033[2J\033[H\033[?25h'
+    stty sane 2>/dev/null
+}
+
+if ! command -v tuigreet >/dev/null 2>&1; then
+    printf 'greetd-tuigreet is not installed.\n' >&2
+    exit 1
+fi
+
+# --config and the matrix background arrived in tuigreet 0.11.
+usage="$(tuigreet --help 2>&1)"
+if [[ "$usage" != *--matrix-colors* || ! -r "$CONFIG" ]]; then
+    if (( PREVIEW )); then
+        printf 'Preview needs tuigreet 0.11 or newer and %s.\n' "$CONFIG" >&2
+        exit 1
+    fi
+    plain_greeter
+fi
+
+trap restore_console EXIT
+apply_palette
+map_katakana
+intro
+
+args=(--config "$CONFIG")
+(( PREVIEW )) && args+=(--mock)
+tuigreet "${args[@]}"
+status=$?
+
+# If the themed greeter fails, restore the console and offer the plain one.
+if (( status != 0 && ! PREVIEW )); then
+    trap - EXIT
+    restore_console
+    plain_greeter
+fi
+exit "$status"

@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Goad-OS theme for greetd-tuigreet 0.11 or newer.
+#
+# Colors are ANSI names on purpose. The launcher (./greeter) redefines the 16
+# terminal colors to the exact blue or red Deep Current palette, so this one
+# file serves both themes. Hex values here would be rounded to the nearest of
+# the 16 default colors on a Linux text console.
+#
+# tuigreet reads ONLY this file when started with --config. If it has a syntax
+# or validation error, tuigreet ignores it and starts unthemed.
+
+[session]
+command = "start-hyprland"
+
+[display]
+show_time = true
+time_format = "%H:%M:%S  //  %A %d %B %Y"
+show_title = true
+custom_title = "GOAD-OS // AUTHENTICATE"
+align_greeting = "center"
+greeting = "\u001b[97m   ____   ___    _    ____       ___  ____  \u001b[0m\n\u001b[96m  / ___| / _ \\  / \\  |  _ \\     / _ \\/ ___| \u001b[0m\n\u001b[96m | |  _ | | | |/ _ \\ | | | |   | | | \\___ \\ \u001b[0m\n\u001b[94m | |_| || |_| / ___ \\| |_| |   | |_| |___) |\u001b[0m\n\u001b[34m  \\____| \\___/_/   \\_\\____/     \\___/|____/ \u001b[0m\n                                            \n\u001b[95m          D E E P   C U R R E N T           \u001b[0m"
+
+[remember]
+username = true
+user_session = true
+
+[secret]
+# Each typed character shows as a symbol from this set, like a cipher.
+# It reveals the password's length, as asterisks do. Use mode = "hidden" to hide that.
+mode = "characters"
+characters = "#$%&*+=?<>"
+
+[layout]
+width = 60
+window_padding = 1
+container_padding = 1
+prompt_padding = 1
+
+[layout.widgets]
+time_position = "top"
+status_position = "bottom"
+
+[layout.widgets.status_bar]
+# F4 still opens the animation menu, but choosing from it reloads tuigreet's
+# default options (green rain), so the button is not advertised.
+show_background = false
+
+[power]
+shutdown = "systemctl poweroff"
+reboot = "systemctl reboot"
+
+[theme]
+container = "black"
+border = "blue"
+title = "lightcyan"
+text = "gray"
+time = "lightcyan"
+greet = "lightcyan"
+prompt = "lightblue"
+input = "white"
+action = "lightmagenta"
+button = "lightblue"
+
+[background]
+kind = "matrix"
+fps = 24
+
+[background.matrix]
+head_color = "white"
+bright_color = "lightcyan"
+dim_color = "cyan"
+min_length = 6
+max_length = 22
+min_speed = 0.20
+max_speed = 0.85
+mutate_chance = 0.04
