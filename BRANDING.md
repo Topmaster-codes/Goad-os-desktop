@@ -9,8 +9,11 @@ This is a plain-language policy, not legal advice.
 ## What counts as branding
 
 - The name "Goad-OS" (and spellings such as "GoaDOS"), and names that are confusingly similar.
-- The Goad-OS logo and official visual identity, including the ASCII-art logo in
-  [`fastfetch/goad-os.txt`](fastfetch/goad-os.txt).
+- The Goad-OS logo and official visual identity. The main logo is the gradient
+  ASCII-art "GOAD OS" with "DEEP CURRENT" under it, as in
+  [`assets/goad-os-logo.svg`](assets/goad-os-logo.svg),
+  [`fastfetch/goad-os.txt`](fastfetch/goad-os.txt) and the login screen in
+  [`greetd/`](greetd/).
 
 ## What you can do
 
@@ -25,7 +28,7 @@ This is a plain-language policy, not legal advice.
 - Suggest that your version is the official Goad-OS or is endorsed by its author.
 
 If you publish a modified version, please give it its own name and replace the logo
-(for example, `fastfetch/goad-os.txt`) with your own.
+(in all the places listed above) with your own.
 
 ## Other projects' names
 

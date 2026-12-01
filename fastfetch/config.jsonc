@@ -3,10 +3,6 @@
     "logo": {
         "type": "file",
         "source": "~/.config/fastfetch/goad-os.txt",
-        "color": {
-            "1": "#1e7a98",
-            "2": "#62b7c9"
-        },
         "padding": {
             "right": 3
         }

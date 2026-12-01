@@ -74,6 +74,12 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   root, builds with `--locked`, and its `check_tools` list needs updating when a
   script starts using a new command.
 
+The main logo (gradient ASCII art plus "DEEP CURRENT") has four copies to keep in
+step: the greeting in `greetd/tuigreet.toml`, the intro art in `greetd/greeter`,
+`fastfetch/goad-os.txt` and `assets/goad-os-logo.svg` (letters stored as paths, used
+by the README). `goad-os.txt` holds raw ANSI color codes (slots 97/96/94/34/95), so
+it follows the Kitty theme and needs no `logo.color` in the Fastfetch config.
+
 ## State and runtime files
 
 State, in `${XDG_STATE_HOME:-~/.local/state}/amane/`, one line each:
