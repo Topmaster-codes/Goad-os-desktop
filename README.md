@@ -1,4 +1,6 @@
-# Goad-OS Linux©
+<div align="center">
+Goad-OS Linux©
+<div>
 
 <p align="center">
   <img src="assets/goad-os-logo.svg" alt="Goad-OS, Deep Current" width="100%">
