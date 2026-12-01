@@ -14,6 +14,7 @@ This is a plain-language policy, not legal advice.
   [`assets/goad-os-logo.svg`](assets/goad-os-logo.svg),
   [`fastfetch/goad-os.txt`](fastfetch/goad-os.txt) and the login screen in
   [`greetd/`](greetd/).
+- The angular "G" logo and every version of it in [`branding/`](branding/).
 
 ## What you can do
 

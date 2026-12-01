@@ -80,6 +80,10 @@ step: the greeting in `greetd/tuigreet.toml`, the intro art in `greetd/greeter`,
 by the README). `goad-os.txt` holds raw ANSI color codes (slots 97/96/94/34/95), so
 it follows the Kitty theme and needs no `logo.color` in the Fastfetch config.
 
+`branding/` holds the angular "G" logo: SVGs (blue, red, white, black, blue and red
+app icons), a transparent 1024px PNG and a preview sheet. The README footer uses
+`goad-g-icon-blue.svg`. `install.sh` doesn't install any of it.
+
 ## State and runtime files
 
 State, in `${XDG_STATE_HOME:-~/.local/state}/amane/`, one line each:

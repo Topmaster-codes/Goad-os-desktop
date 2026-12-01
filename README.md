@@ -288,5 +288,7 @@ Open-source software does not automatically grant permission to use another proj
 *Goad-OS Linux — Currently in Beta.*
 *(copywrite pending)*
 
+<img src="branding/goad-g-icon-blue.svg" alt="Goad-OS G logo" width="160">
+
 </div>
 *PS NOT VIBECODED MACHINE ASSISTED FOR I DO NOT OWN A CLAUDE SUBSCRIPTION TO USE CLAUDE CODE SO I UPLOAD MY CODE TO CLAUDE TO HELP DEBUG PLEASE BELIEVE ME PLEASE PLEASE PLEASE
