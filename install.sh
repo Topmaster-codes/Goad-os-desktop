@@ -8,14 +8,19 @@ Usage: ./install.sh [--replace-conflicts] [--system-greeter]
 
   --replace-conflicts  Comment out recognized competing Hyprland startup lines
                        (Waybar/Eww/AGS/Quickshell/HyprPanel, alternate
-                       notification daemons, wallpaper daemons, and Wofi).
+                       notification daemons, wallpaper daemons) and launcher
+                       bindings (Wofi/Tofi/Fuzzel/Bemenu).
   --system-greeter     Install the themed tuigreet greeter to /etc/greetd, backing
                        up /etc/greetd/config.toml. Requires sudo, greetd and
                        greetd-tuigreet 0.11 or newer.
   -h, --help           Show this help.
 
+Run it as your normal user, not with sudo.
+
 The installer builds Amane, installs its user configuration, and reports
-likely conflicts. It does not uninstall packages or disable system services.
+likely conflicts and missing tools. Your own Hyprland, Qt and Fastfetch
+settings files are only installed if you don't have them. It does not install
+or uninstall packages, or disable system services.
 EOF
 }
 
@@ -29,6 +34,11 @@ for arg in "$@"; do
         *) printf 'Unknown option: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+if (( EUID == 0 )); then
+    printf 'Run this installer as your normal user, not as root or with sudo. It asks for sudo itself when it needs it. No files were changed.\n' >&2
+    exit 1
+fi
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -79,6 +89,16 @@ backup_file() {
     printf '  backup: %s\n' "$saved"
 }
 
+# Use before editing a file in place. Unlike backup_file, this saves the contents
+# even when the target is a symlink; a copy of the link would change with it.
+backup_before_edit() {
+    local target="$1" saved="$BACKUP_ROOT/$2"
+    [[ -e "$saved" || -L "$saved" ]] && return 0
+    mkdir -p "$(dirname -- "$saved")"
+    cp -pL -- "$target" "$saved"
+    printf '  backup: %s\n' "$saved"
+}
+
 install_file() {
     local source="$1" target="$2" key="$3" mode=644
     [[ -f "$target" ]] && cmp -s -- "$source" "$target" && return 0
@@ -88,24 +108,39 @@ install_file() {
     printf '  installed: %s\n' "$target"
 }
 
-# An optional fourth argument names a file, relative to the tree, that is only
-# installed when the user doesn't already have it.
+# For files that hold personal settings: install one only when the user doesn't
+# have it. A symlink counts as having it, even if its target is missing.
+install_if_missing() {
+    local source="$1" target="$2" key="$3"
+    if [[ -e "$target" || -L "$target" ]]; then
+        printf '  kept existing: %s\n' "$target"
+        return 0
+    fi
+    install_file "$source" "$target" "$key"
+}
+
+# Arguments after the third name files, relative to the tree, that are handled
+# with install_if_missing.
 install_tree() {
-    local source_dir="$1" target_dir="$2" key_root="$3" keep="${4:-}" source rel
+    local source_dir="$1" target_dir="$2" key_root="$3" source rel name installer
+    shift 3
     [[ -d "$source_dir" ]] || return 0
     while IFS= read -r -d '' source; do
         rel="${source#"$source_dir"/}"
-        if [[ "$rel" == "$keep" ]] && [[ -e "$target_dir/$rel" || -L "$target_dir/$rel" ]]; then
-            printf '  kept existing: %s\n' "$target_dir/$rel"
-            continue
-        fi
-        install_file "$source" "$target_dir/$rel" "$key_root/$rel"
+        installer=install_file
+        for name in "$@"; do
+            [[ "$rel" != "$name" ]] || installer=install_if_missing
+        done
+        "$installer" "$source" "$target_dir/$rel" "$key_root/$rel"
     done < <(find "$source_dir" -type f -print0)
 }
 
 printf 'Building Amane...\n'
-cargo build --release --manifest-path "$ROOT/Cargo.toml"
-install_file "$ROOT/target/release/amane-shell" "$BIN_HOME/amane-shell" 'local-bin/amane-shell'
+# --target-dir keeps the output where the next line looks, even if Cargo is
+# configured to build elsewhere. --locked keeps the versions in Cargo.lock.
+TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
+cargo build --release --locked --manifest-path "$ROOT/Cargo.toml" --target-dir "$TARGET_DIR"
+install_file "$TARGET_DIR/release/amane-shell" "$BIN_HOME/amane-shell" 'local-bin/amane-shell'
 
 printf 'Installing Amane user configuration...\n'
 for dir in scripts rofi kitty; do
@@ -124,17 +159,17 @@ mkdir -p "$KITTY_HOME"
 if [[ ! -e "$KITTY_CONFIG" && ! -L "$KITTY_CONFIG" ]]; then
     install_file "$ROOT/kitty/kitty.conf" "$KITTY_CONFIG" 'config/kitty/kitty.conf'
 elif ! grep -Fqx 'include amane-theme.conf' "$KITTY_CONFIG"; then
-    backup_file "$KITTY_CONFIG" 'config/kitty/kitty.conf'
+    [[ ! -e "$KITTY_CONFIG" ]] || backup_before_edit "$KITTY_CONFIG" 'config/kitty/kitty.conf'
     printf '\n# Amane selected color palette\ninclude amane-theme.conf\n' >>"$KITTY_CONFIG"
     printf '  enabled Amane color themes in %s\n' "$KITTY_CONFIG"
 fi
 
-# Optional themed configs are installed alongside the app so existing user
-# defaults are left alone unless the user explicitly chooses them later.
-install_tree "$ROOT/fastfetch" "$CONFIG_HOME/fastfetch" 'config/fastfetch'
+# Themes and logo for other apps are kept up to date. Their settings files hold
+# personal choices, so those are only installed when missing.
+install_file "$ROOT/fastfetch/goad-os.txt" "$CONFIG_HOME/fastfetch/goad-os.txt" 'config/fastfetch/goad-os.txt'
 tmp="$(mktemp)"
 sed "s#~/.config/fastfetch/goad-os.txt#$CONFIG_HOME/fastfetch/goad-os.txt#" "$ROOT/fastfetch/config.jsonc" >"$tmp"
-install_file "$tmp" "$CONFIG_HOME/fastfetch/config.jsonc" 'config/fastfetch/config.jsonc'
+install_if_missing "$tmp" "$CONFIG_HOME/fastfetch/config.jsonc" 'config/fastfetch/config.jsonc'
 rm -f -- "$tmp"
 install_tree "$ROOT/hyprfm/themes" "$CONFIG_HOME/hyprfm/themes" 'config/hyprfm/themes'
 install_tree "$ROOT/qt5ct/colors" "$CONFIG_HOME/qt5ct/colors" 'config/qt5ct/colors'
@@ -143,23 +178,36 @@ for version in 5 6; do
     qt_file="$CONFIG_HOME/qt${version}ct/qt${version}ct.conf"
     tmp="$(mktemp)"
     sed "s#^color_scheme_path=.*#color_scheme_path=$CONFIG_HOME/qt${version}ct/colors/amane-teal.conf#" "$ROOT/qt${version}ct/qt${version}ct.conf" >"$tmp"
-    install_file "$tmp" "$qt_file" "config/qt${version}ct/qt${version}ct.conf"
+    install_if_missing "$tmp" "$qt_file" "config/qt${version}ct/qt${version}ct.conf"
     rm -f -- "$tmp"
 done
 
 mkdir -p "$HYPR_HOME"
-# Monitor layouts are specific to each machine, so never replace monitors.lua.
-install_tree "$ROOT/hypr" "$HYPR_HOME" 'config/hypr' 'monitors.lua'
+# Hyprland reads hyprland.lua in preference to hyprland.conf.
+had_hyprland_lua=0
+[[ -e "$HYPR_HOME/hyprland.lua" || -L "$HYPR_HOME/hyprland.lua" ]] && had_hyprland_lua=1
+# These hold per-user and per-machine settings, so an existing one is never
+# replaced. deep-current.lua, the Amane integration, is always updated.
+install_tree "$ROOT/hypr" "$HYPR_HOME" 'config/hypr' \
+    hyprland.lua input.lua looks.lua monitors.lua hyprlock.conf
+if (( ! had_hyprland_lua )) && [[ -f "$HYPR_HOME/hyprland.conf" ]]; then
+    printf '  note: hyprland.lua was installed. Hyprland will use it instead of your hyprland.conf, so move over any settings you need.\n'
+fi
 
 if [[ -f "$HYPR_HOME/hyprland.lua" ]]; then
     if ! grep -Fq 'require("deep-current")' "$HYPR_HOME/hyprland.lua"; then
-        backup_file "$HYPR_HOME/hyprland.lua" 'config/hypr/hyprland.lua'
+        backup_before_edit "$HYPR_HOME/hyprland.lua" 'config/hypr/hyprland.lua'
         printf '\n-- Goad OS Amane integration\nrequire("deep-current")\n' >>"$HYPR_HOME/hyprland.lua"
         printf '  enabled Amane integration in %s\n' "$HYPR_HOME/hyprland.lua"
     fi
 else
-    printf '  note: Hyprland Lua config not found; add require("deep-current") to %s/hyprland.lua to enable the bar integration.\n' "$HYPR_HOME"
+    printf '  note: %s/hyprland.lua is not a readable file; add require("deep-current") to your Hyprland config to enable the bar integration.\n' "$HYPR_HOME"
 fi
+
+# Competing tools, matched as whole names so that "ags" does not also match
+# "tags" or "--flags". Single quotes: awk and grep both use this as written.
+CONFLICT_NAMES='waybar|eww|ags|quickshell|hyprpanel|dunst|swaync(-client)?|swww(-daemon)?|swaybg|wofi|fuzzel|tofi(-drun|-run)?|bemenu(-run)?'
+CONFLICT_PATTERN="(^|[^[:alnum:]_-])($CONFLICT_NAMES)([^[:alnum:]_-]|\$)"
 
 scan_conflicts() {
     local found=0 tool
@@ -184,10 +232,10 @@ scan_conflicts() {
         printf '  note: systemd-networkd is not active; the Amane network menu may be unavailable until it is configured. The installer leaves network services unchanged.\n'
         found=1
     fi
-    if [[ -f "$HYPR_HOME/hyprland.conf" ]] && grep -En '^[[:space:]]*(exec(-once)?|bind[a-z]*)[[:space:]]*=.*(waybar|eww|ags|quickshell|hyprpanel|dunst|swaync|swww|swaybg|wofi|fuzzel|tofi|bemenu)' "$HYPR_HOME/hyprland.conf"; then
+    if [[ -f "$HYPR_HOME/hyprland.conf" ]] && grep -En '^[[:space:]]*(exec(-once)?|bind[a-z]*)[[:space:]]*=' "$HYPR_HOME/hyprland.conf" | grep -E -- "$CONFLICT_PATTERN"; then
         found=1
     fi
-    if [[ -f "$HYPR_HOME/hyprland.lua" ]] && grep -En 'hl\.(exec_cmd|bind).*(waybar|eww|ags|quickshell|hyprpanel|dunst|swaync|swww|swaybg|wofi|fuzzel|tofi|bemenu)' "$HYPR_HOME/hyprland.lua"; then
+    if [[ -f "$HYPR_HOME/hyprland.lua" ]] && grep -En 'hl\.(exec_cmd|bind)' "$HYPR_HOME/hyprland.lua" | grep -Ev '^[0-9]+:[[:space:]]*--' | grep -E -- "$CONFLICT_PATTERN"; then
         found=1
     fi
     if (( found == 0 )); then printf '  no common conflicts detected.\n'; fi
@@ -196,24 +244,51 @@ scan_conflicts() {
 if (( REPLACE_CONFLICTS )); then
     for file in "$HYPR_HOME/hyprland.conf" "$HYPR_HOME/hyprland.lua"; do
         [[ -f "$file" ]] || continue
-        if grep -Eq '(waybar|eww|ags|quickshell|hyprpanel|dunst|swaync|swww|swaybg|wofi|fuzzel|tofi|bemenu)' "$file"; then
-            backup_file "$file" "config/hypr/$(basename -- "$file")"
-            tmp="$(mktemp)"
-            comment='--'
-            [[ "$file" == *.conf ]] && comment='#'
-            awk -v comment="$comment" '
-                /waybar|eww|ags|quickshell|hyprpanel|dunst|swaync|swww|swaybg|wofi|fuzzel|tofi|bemenu/ {
-                    if ($0 ~ /^[[:space:]]*#/ || $0 ~ /^[[:space:]]*--/) { print; next }
-                    if ($0 ~ /^[[:space:]]*(exec(-once)?|bind[a-z]*)[[:space:]]*=/ || $0 ~ /hl\.(exec_cmd|bind)/) {
+        grep -Eq -- "$CONFLICT_PATTERN" "$file" || continue
+        name="$(basename -- "$file")"
+        kind=lua
+        comment='--'
+        if [[ "$file" == *.conf ]]; then
+            kind=conf
+            comment='#'
+        fi
+        tmp="$(mktemp)"
+        # In Lua, commenting out part of a multi-line statement would break the
+        # whole config. Only a line that is a complete call is edited; any other
+        # match is left for the user to check.
+        awk -v comment="$comment" -v kind="$kind" -v pattern="$CONFLICT_PATTERN" -v name="$name" '
+            function complete_call(line,    opened, closed, copy) {
+                if (line !~ /^[[:space:]]*hl\.(exec_cmd|bind|on)\(.*\)[[:space:]]*(--.*)?$/) return 0
+                copy = line; opened = gsub(/\(/, "", copy)
+                copy = line; closed = gsub(/\)/, "", copy)
+                if (opened != closed) return 0
+                copy = line; opened = gsub(/[{]/, "", copy)
+                copy = line; closed = gsub(/[}]/, "", copy)
+                return opened == closed
+            }
+            $0 ~ pattern {
+                if (kind == "conf") {
+                    if ($0 ~ /^[[:space:]]*(exec(-once)?|bind[a-z]*)[[:space:]]*=/) {
                         print comment " disabled by Goad OS installer: " $0
                         next
                     }
+                } else if ($0 !~ /^[[:space:]]*--/) {
+                    if (complete_call($0)) {
+                        print comment " disabled by Goad OS installer: " $0
+                        next
+                    }
+                    printf "  check by hand (left unchanged): %s line %d: %s\n", name, NR, $0 > "/dev/stderr"
                 }
-                { print }
-            ' "$file" >"$tmp"
-            install_file "$tmp" "$file" "config/hypr/$(basename -- "$file")"
-            rm -f -- "$tmp"
+            }
+            { print }
+        ' "$file" >"$tmp"
+        if ! cmp -s -- "$tmp" "$file"; then
+            backup_before_edit "$file" "config/hypr/$name"
+            # Write into the existing file to keep its permissions and any symlink.
+            cat -- "$tmp" >"$file"
+            printf '  disabled competing lines in %s\n' "$file"
         fi
+        rm -f -- "$tmp"
     done
 fi
 scan_conflicts
@@ -229,7 +304,13 @@ if (( SYSTEM_GREETER )); then
     fi
     [[ "$greeter_theme" == ragebait-red ]] || greeter_theme='default-blue'
 
-    sudo cp -a /etc/greetd/config.toml "/etc/greetd/config.toml.goad-os-backup-$(date +%Y%m%d-%H%M%S)"
+    # Skip the backup when nothing would change, so that reinstalling doesn't
+    # leave a copy of this greeter's own config as the newest backup.
+    greetd_backup=''
+    if ! cmp -s -- "$ROOT/greetd/config.toml" /etc/greetd/config.toml; then
+        greetd_backup="/etc/greetd/config.toml.goad-os-backup-$(date +%Y%m%d-%H%M%S)"
+        sudo cp -a /etc/greetd/config.toml "$greetd_backup"
+    fi
     sudo install -D -m 755 "$ROOT/greetd/greeter" /etc/greetd/goad-os/greeter
     sudo install -D -m 644 "$ROOT/greetd/tuigreet.toml" /etc/greetd/goad-os/tuigreet.toml
     printf '%s\n' "$greeter_theme" | sudo tee /etc/greetd/goad-os/theme >/dev/null
@@ -239,12 +320,70 @@ if (( SYSTEM_GREETER )); then
     sudo install -d -o greeter -g "$(id -gn greeter)" -m 755 /var/cache/tuigreet
     # Switch greetd over last, once everything it points to is in place.
     sudo install -m 644 "$ROOT/greetd/config.toml" /etc/greetd/config.toml
-    printf 'Installed the themed greeter (%s). The previous greetd config was backed up in /etc/greetd.\n' "$greeter_theme"
+    printf 'Installed the themed greeter (%s).\n' "$greeter_theme"
+    if [[ -n "$greetd_backup" ]]; then
+        printf 'The previous greetd config was backed up to %s\n' "$greetd_backup"
+    else
+        printf 'The greetd config was already set to this greeter, so no new backup was made.\n'
+    fi
     printf 'Services were not changed. If greetd is not your display manager yet, disable the current one and enable greetd.\n'
 fi
 
+# Report missing tools by what stops working without them. Nothing is installed.
+missing_tools=0
+need_tool() {
+    local command_name="$1" package="$2" use="$3"
+    command -v "$command_name" >/dev/null 2>&1 && return 0
+    if (( missing_tools == 0 )); then
+        printf '\nMissing tools (package names are for Arch/CachyOS):\n'
+        missing_tools=1
+    fi
+    printf '  %-16s package: %-22s %s\n' "$command_name" "$package" "$use"
+}
+
+check_tools() {
+    local rofi_command=''
+    if command -v rofi-wayland >/dev/null 2>&1; then
+        rofi_command=rofi-wayland
+    elif command -v rofi >/dev/null 2>&1; then
+        rofi_command=rofi
+    else
+        need_tool rofi rofi 'all menus'
+    fi
+    need_tool flock util-linux 'all Rofi menus'
+    need_tool jq jq 'wallpaper and monitor menus, weather, notification list'
+    need_tool hyprpaper hyprpaper 'image wallpapers'
+    need_tool mako mako 'notifications'
+    need_tool makoctl mako 'notification list'
+    need_tool notify-send libnotify 'menu messages'
+    need_tool wpctl wireplumber 'audio menu and volume keys'
+    need_tool pw-dump pipewire 'application volume menu'
+    need_tool python3 python 'application volume menu'
+    need_tool xrandr xorg-xrandr 'main monitor menu'
+    need_tool curl curl 'weather'
+    need_tool pkexec polkit 'network link controls'
+    need_tool kitty kitty 'terminal (Super+T)'
+    need_tool hyprfm hyprfm 'file manager (Super+E)'
+    need_tool hyprlock hyprlock 'locking from the power menu'
+    need_tool brightnessctl brightnessctl 'brightness keys'
+    need_tool playerctl playerctl 'media keys'
+    need_tool hyprshot hyprshot 'screenshot shortcut'
+    need_tool powerprofilesctl power-profiles-daemon 'power profiles (optional)'
+    need_tool mpvpaper mpvpaper 'video wallpapers (optional)'
+    need_tool cava cava 'center menu visualizer (optional)'
+
+    if [[ -n "$rofi_command" && "$("$rofi_command" -version 2>/dev/null || true)" =~ (^|[^0-9.])2\.1\.1([^0-9]|$) ]]; then
+        printf '\nNote: this is Rofi 2.1.1, which breaks the menu resize animation. Rofi 2.0.0 works.\n'
+    fi
+}
+check_tools
+
 printf '\nAmane is installed at %s. Log out and back in to load the Hyprland integration.\n' "$BIN_HOME/amane-shell"
-printf 'Backups (when replacements were needed): %s\n' "$BACKUP_ROOT"
-printf 'Install runtime tools such as rofi-wayland, mako, hyprpaper, xorg-xrandr, PipeWire/WirePlumber, and Python 3 if they are missing.\n'
-printf 'Install mpvpaper as well if you want video wallpapers in the wallpaper picker.\n'
-printf 'The center menu uses curl and jq for weather, and cava (optional) for its visualizer.\n'
+if [[ -d "$BACKUP_ROOT" ]]; then
+    printf 'Replaced or edited files were backed up to %s\n' "$BACKUP_ROOT"
+else
+    printf 'No user files needed a backup.\n'
+fi
+if (( ! SYSTEM_GREETER )); then
+    printf 'The login screen was not installed or updated. To do that, run: ./install.sh --system-greeter\n'
+fi

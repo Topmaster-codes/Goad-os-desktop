@@ -21,14 +21,29 @@ parent directory), then run:
 ./install.sh
 ```
 
-The installer builds a release binary and installs it under
-`~/.local/bin/amane-shell`. It installs the app scripts and theme files under
-`~/.config/amane`, installs optional app themes in their XDG config locations,
-installs every bundled file from `hypr/` into `~/.config/hypr` (including
-`input.lua` and `deep-current.lua`), and adds `require("deep-current")` to an
-existing Hyprland Lua config. Log out and back in after installation. If the
-Hyprland config is not Lua, follow the message from the installer and add the
-integration in the appropriate config.
+Run it as your normal user, not with `sudo`. The installer builds a release
+binary and installs it under `~/.local/bin/amane-shell`. It installs the app
+scripts and theme files under `~/.config/amane`, installs app themes in their XDG
+config locations, installs the files from `hypr/` into `~/.config/hypr`, and adds
+`require("deep-current")` to an existing `hyprland.lua` that doesn't have it. Log
+out and back in after installation.
+
+### Your settings are kept
+
+These files are installed only if you don't have them:
+
+- `~/.config/hypr/`: `hyprland.lua`, `input.lua`, `looks.lua`, `monitors.lua`
+  and `hyprlock.conf`
+- `~/.config/qt5ct/qt5ct.conf` and `~/.config/qt6ct/qt6ct.conf`
+- `~/.config/fastfetch/config.jsonc`
+
+Later changes to these files in the project don't reach an existing install. To
+take a new version, move your file aside and run the installer again, then copy
+your own settings back in. `deep-current.lua`, the scripts and the theme files
+are always updated.
+
+If you only have a `hyprland.conf`, the installer adds `hyprland.lua`, and
+Hyprland then uses that instead. Move over any settings you need.
 
 Press `Super+W` to open the wallpaper and theme picker. It can apply one image
 or video to all monitors or choose a monitor and assign it its own image or
@@ -51,11 +66,14 @@ again. Output goes to `mpvpaper.log` in the runtime directory
 (`$XDG_RUNTIME_DIR`).
 
 Rust/Cargo and a working Hyprland Lua setup are required to build and use the
-bar. The first build downloads Rust crate dependencies, so it needs an internet
-connection and the system development libraries for Fontconfig, PulseAudio,
-Wayland, and Vulkan. Menus and services use Rofi (preferably `rofi-wayland`), Mako, Hyprpaper,
+bar. The build uses the exact versions in `Cargo.lock`. The first build downloads
+Rust crate dependencies, so it needs an internet connection and the system
+development libraries for Fontconfig, PulseAudio, Wayland, libxkbcommon, and
+Vulkan. Menus and services use Rofi, Mako, Hyprpaper,
 Hyprland utilities, PipeWire/WirePlumber (`wpctl` and `pw-dump`), Python 3,
-`flock`, and standard shell utilities. `mpvpaper` is optional and only needed
+`flock`, `jq`, `notify-send`, and standard shell utilities. Use Rofi 2.0.0 if you
+want the menu resize animation; 2.1.1 breaks it. The installer lists any tools it
+can't find, with what each is for. `mpvpaper` is optional and only needed
 for video wallpapers. Optional themes are for Fastfetch,
 Qt5CT/Qt6CT, and HyprFM. The main-monitor picker also uses `xrandr` from
 `xorg-xrandr`.
@@ -88,11 +106,8 @@ marks its matching XRandR output as primary for X11/XWayland apps. It also
 moves workspace 1 there, reloads the saved workspace rule, and restores that
 monitor as the default at the next Hyprland login.
 
-On CachyOS/Arch, the main runtime packages are commonly available as `rofi`
-(or `rofi-wayland` where packaged), `mako`, `hyprpaper`, `pipewire`,
-`wireplumber`, `python`, and `util-linux`; install the matching Hyprland and
-Rust toolchain packages for the laptop. Package names can vary by enabled
-repositories.
+On CachyOS/Arch, the installer's list of missing tools names the package for
+each. Package names can vary by enabled repositories.
 
 ## Existing tools and backups
 
@@ -100,13 +115,12 @@ The installer reports common competing bars, launchers, notification daemons,
 wallpaper daemons, and NetworkManager. It leaves installed packages and system
 services alone. Pass `--replace-conflicts` to comment out recognized competing
 startup lines and Wofi/Tofi/Fuzzel/Bemenu bindings in `hyprland.conf` or
-`hyprland.lua`; each edited file is backed up first. Running processes are
-reported but not killed.
+`hyprland.lua`; each edited file is backed up first. In Lua, only a complete
+one-line call is changed. Other matching lines are listed for you to check.
+Other config files aren't edited, and running processes aren't killed.
 
-Every replaced user config file is backed up under
-`~/.local/state/goad-os-backups/<timestamp>/`. An existing
-`~/.config/hypr/monitors.lua` is never replaced, because monitor settings differ
-between machines. The bundled one is installed only if you don't have one.
+Every user config file the installer replaces or edits is backed up under
+`~/.local/state/goad-os-backups/<timestamp>/`.
 
 ```sh
 ./install.sh --replace-conflicts
@@ -155,8 +169,9 @@ To skip the intro, run `sudo touch /etc/greetd/goad-os/no-intro`.
 Switch to another console with `Ctrl+Alt+F2` and log in. Either of these helps:
 
 - Unthemed greeter: `sudo touch /etc/greetd/goad-os/plain`
-- Previous setup: copy the newest `/etc/greetd/config.toml.goad-os-backup-*`
-  over `/etc/greetd/config.toml`
+- Previous setup: list the backups that don't use this greeter with
+  `grep -L goad-os/greeter /etc/greetd/config.toml.goad-os-backup-*`, check the
+  one you want, and copy it over `/etc/greetd/config.toml` with `sudo cp`
 
 Then run `sudo systemctl restart greetd` (this ends the session greetd started),
 or reboot.

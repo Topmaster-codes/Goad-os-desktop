@@ -67,6 +67,12 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   plain tuigreet; deliberately no `set -e`).
 - `install.sh` (builds, then installs `scripts/ rofi/ kitty/` to `~/.config/amane`
   and `hypr/` to `~/.config/hypr`), `bundle.sh`, `.github/workflows/ci.yml`.
+  `install.sh` only installs personal settings when missing: `hypr/{hyprland,input,
+  looks,monitors}.lua`, `hypr/hyprlock.conf`, the qt5ct/qt6ct `.conf` files and
+  fastfetch `config.jsonc`. So a fix in those never reaches existing installs; put
+  integration changes in `deep-current.lua` or the scripts. It refuses to run as
+  root, builds with `--locked`, and its `check_tools` list needs updating when a
+  script starts using a new command.
 
 ## State and runtime files
 
