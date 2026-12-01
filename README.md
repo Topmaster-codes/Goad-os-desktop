@@ -84,7 +84,7 @@ The interface, menus, system configurations, utilities, and planned assistant ar
 | Display protocol | Wayland |
 | Desktop shell framework | Amane |
 | Desktop shell language | Rust |
-| Menu system | Rofi |
+| Menu system | Rofi/Amane |
 | Package management | Pacman/Paru |
 | Software ecosystem | Arch-compatible Linux packages |
 
