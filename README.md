@@ -42,7 +42,7 @@ The custom desktop interface is an important part of the project's identity. Rat
 
 [Hyprland](https://hypr.land/) serves as the underlying Wayland compositor.
 
-Its dynamic tiling, animations, and extensive customization capabilities provide the foundation for the GoaDOS desktop experience.
+Its dynamic tiling, animations, and extensive customization capabilities provide the foundation for the Goad-OS desktop experience.
 
 ### Rofi Integration
 
@@ -52,13 +52,13 @@ It complements the Amane desktop shell and helps create a flexible, keyboard-fri
 
 ### CachyOS Foundation
 
-GoaDOS is built on the CachyOS ecosystem and its Arch Linux foundation.
+Goad-OS is built on the CachyOS ecosystem and its Arch Linux foundation.
 
 This provides a flexible starting point with access to the broader Arch Linux software ecosystem, pacman package management, and a highly customizable Linux environment.
 
 ### AI Assistant — A Smarter Desktop
 
-One of the longer-term goals for GoaDOS is to introduce a custom **LOCAL** AI-powered assistant because Sam Altman wants your data and ram.
+One of the longer-term goals for Goad-OS is to introduce a custom **LOCAL** AI-powered assistant because Sam Altman wants your data and ram.
 
 Inspired by conversational assistants such as Siri, the idea is to make interacting with Linux feel more natural through voice and intelligent assistance.
 
@@ -129,11 +129,11 @@ Screenshots and demonstrations will be added as the project develops (and when I
 
 <!-- Add screenshots here when available.
 
-![GoaDOS Desktop Overview](docs/screenshots/desktop.png)
+![Goad-OS Desktop Overview](docs/screenshots/desktop.png)
 
-![GoaDOS Desktop Shell](docs/screenshots/shell.png)
+![Goad-OS Desktop Shell](docs/screenshots/shell.png)
 
-![GoaDOS Rofi Menus](docs/screenshots/menus.png)
+![Goad-OS Rofi Menus](docs/screenshots/menus.png)
 
 -->
 
