@@ -1,5 +1,5 @@
 <div align="center">
-Goad-OS Linux©
+# Goad-OS Linux©
 <div>
 
 <p align="center">
