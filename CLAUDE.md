@@ -46,7 +46,8 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   - `wallpaper-menu`: Super+W. Wallpaper picker (images via Hyprpaper, videos via
     mpvpaper) plus the theme picker.
   - `wallpaper-lib`: sourced helpers: `read_state`, `wallpaper_is_video`, `mpvpaper_*`.
-  - `apply-theme`: applies the saved theme to Mako and Kitty, restarts `amane-shell`.
+  - `apply-theme`: applies the saved theme to Mako and Kitty, copies it to the
+    greeter's theme file if that is writable, restarts `amane-shell`.
   - `start-amane-services`: run on `hyprland.start`. Applies theme, restores main
     monitor, starts the bar and Hyprpaper, restores saved wallpapers.
   - `monitor-manager-menu` (main monitor via xrandr + workspace 1; `--apply-saved` at
@@ -60,8 +61,28 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
 - Themes: `rofi/amane*.rasi`, `mako*.conf`, `kitty/themes/*`, each in a blue and a red
   variant. `hyprfm/`, `qt5ct/`, `qt6ct/`, `fastfetch/` and `hypr/hyprlock.conf` are
   teal/static and do not follow the theme switch.
+- `greetd/`: themed login screen, installed by `install.sh --system-greeter`.
+  `config.toml` (greetd), `tuigreet.toml` (needs tuigreet 0.11+; ANSI color names
+  only), `greeter` (launcher: console palette, katakana unimap, intro, fallback to a
+  plain tuigreet; deliberately no `set -e`).
 - `install.sh` (builds, then installs `scripts/ rofi/ kitty/` to `~/.config/amane`
   and `hypr/` to `~/.config/hypr`), `bundle.sh`, `.github/workflows/ci.yml`.
+  `install.sh` only installs personal settings when missing: `hypr/{hyprland,input,
+  looks,monitors}.lua`, `hypr/hyprlock.conf`, the qt5ct/qt6ct `.conf` files and
+  fastfetch `config.jsonc`. So a fix in those never reaches existing installs; put
+  integration changes in `deep-current.lua` or the scripts. It refuses to run as
+  root, builds with `--locked`, and its `check_tools` list needs updating when a
+  script starts using a new command.
+
+The main logo (gradient ASCII art plus "DEEP CURRENT") has four copies to keep in
+step: the greeting in `greetd/tuigreet.toml`, the intro art in `greetd/greeter`,
+`fastfetch/goad-os.txt` and `assets/goad-os-logo.svg` (letters stored as paths, used
+by the README). `goad-os.txt` holds raw ANSI color codes (slots 97/96/94/34/95), so
+it follows the Kitty theme and needs no `logo.color` in the Fastfetch config.
+
+`branding/` holds the angular "G" logo: SVGs (blue, red, white, black, blue and red
+app icons), a transparent 1024px PNG and a preview sheet. The README footer uses
+`goad-g-icon-blue.svg`. `install.sh` doesn't install any of it.
 
 ## State and runtime files
 
@@ -76,12 +97,12 @@ Runtime, in `RUNTIME_DIR=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-~/.cache}/amane}`.
 `mako.conf`, `*.log`, `amane-mpvpaper/<monitor>.pid`. The rofi lock is
 `$XDG_RUNTIME_DIR/deep-current/rofi.lock`.
 
-## Themes are hardcoded in four code files
+## Themes are hardcoded in five code files
 
 Ids are `default-blue` and `ragebait-red`. A new theme must touch `palette()` in
 `src/main.rs`, `scripts/rofi-single`, both `case` blocks in `scripts/apply-theme`, and
 the theme labels and `case` arms in `scripts/wallpaper-menu`, plus the paired
-rofi/mako/kitty files. The bar reads its palette once at startup, which is why
+rofi/mako/kitty files, plus the palette `case` in `greetd/greeter`. The bar reads its palette once at startup, which is why
 `apply-theme` restarts it.
 
 ## Script conventions
@@ -105,8 +126,8 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
    755 vs 644, so sourced libraries stay non-executable and new executables need
    `chmod +x` before commit.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
-   a release build, plus `bash -n install.sh bundle.sh` and `py_compile
-   scripts/audio-applications` only. Run `bash -n` on any script you touch.
+   a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
+   and `py_compile scripts/audio-applications` only. Run `bash -n` on any script you touch.
 4. **Rofi:** the user runs plain `rofi` 2.0.0. Rofi 2.1.1 broke the squash/stretch
    resize animation when the number of listed items changes.
 5. **Video wallpapers:** one mpvpaper process per monitor, tracked by PID file.

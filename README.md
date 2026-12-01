@@ -1,8 +1,8 @@
 # Goad-OS Linux©
 
-<img width="1920" height="1080" alt="Aura" src="https://github.com/user-attachments/assets/477a67a4-7980-4d59-8e80-c17c04e1e3a8" />
-
-## PLEASE if you have any ideas for new logo designs that you would like to donate TELL ME, I whipped ts up in canva in like three seconds (and now it wont load in github)
+<p align="center">
+  <img src="assets/goad-os-logo.svg" alt="Goad-OS, Deep Current" width="100%">
+</p>
 
 ### A Rust-powered desktop. Built on Hyprland. Powered by CachyOS. 
 
@@ -18,7 +18,7 @@ Currently in **BETA**, Goad-OS will be actively evolving.
 
 ## What Is Goad-OS?
 
-Goad-OS to me is fixing everything I don't like about hyprland configurations today, and how I hate how slow quickshell can be.
+Goad-OS to me is fixing everything I don't like about hyprland configurations today, and how I hate how slow quickshell can be (even though I capable machine!).
 
 Its foundation consists of three primary projects:
 
@@ -26,7 +26,7 @@ Its foundation consists of three primary projects:
 - **Amane** — Powers the custom Rust-based desktop shell and interface.
 - **Rofi** — Provides application launching, menus, and additional desktop interactions.
 
-I aim to create an OS as a sort of Omarchy alternet without all the bloat, and most importantly RUST
+I aim to create an OS as a sort of Omarchy and Cachy-OS (even though the guts of this project are made by them) alternative without all the bloat, and most importantly RUST
 
 My main goal is simple: create a Linux desktop that feels like a cohesive operating system rather than a collection of independently configured applications like ive seen most hyprland setups do.
 
@@ -42,7 +42,7 @@ The custom desktop interface is an important part of the project's identity. Rat
 
 [Hyprland](https://hypr.land/) serves as the underlying Wayland compositor.
 
-Its dynamic tiling, animations, and extensive customization capabilities provide the foundation for the GoaDOS desktop experience.
+Its dynamic tiling, animations, and extensive customization capabilities provide the foundation for the Goad-OS desktop experience.
 
 ### Rofi Integration
 
@@ -52,13 +52,13 @@ It complements the Amane desktop shell and helps create a flexible, keyboard-fri
 
 ### CachyOS Foundation
 
-GoaDOS is built on the CachyOS ecosystem and its Arch Linux foundation.
+Goad-OS is built on the CachyOS ecosystem and its Arch Linux foundation.
 
 This provides a flexible starting point with access to the broader Arch Linux software ecosystem, pacman package management, and a highly customizable Linux environment.
 
 ### AI Assistant — A Smarter Desktop
 
-One of the longer-term goals for GoaDOS is to introduce a custom **LOCAL** AI-powered assistant because Sam Altman wants your data and ram.
+One of the longer-term goals for Goad-OS is to introduce a custom **LOCAL** AI-powered assistant because Sam Altman wants your data and ram.
 
 Inspired by conversational assistants such as Siri, the idea is to make interacting with Linux feel more natural through voice and intelligent assistance.
 
@@ -84,8 +84,8 @@ The interface, menus, system configurations, utilities, and planned assistant ar
 | Display protocol | Wayland |
 | Desktop shell framework | Amane |
 | Desktop shell language | Rust |
-| Menu system | Rofi |
-| Package management | Pacman |
+| Menu system | Rofi/Amane |
+| Package management | Pacman/Paru |
 | Software ecosystem | Arch-compatible Linux packages |
 
 ### Core Technologies & Projects
@@ -129,11 +129,11 @@ Screenshots and demonstrations will be added as the project develops (and when I
 
 <!-- Add screenshots here when available.
 
-![GoaDOS Desktop Overview](docs/screenshots/desktop.png)
+![Goad-OS Desktop Overview](docs/screenshots/desktop.png)
 
-![GoaDOS Desktop Shell](docs/screenshots/shell.png)
+![Goad-OS Desktop Shell](docs/screenshots/shell.png)
 
-![GoaDOS Rofi Menus](docs/screenshots/menus.png)
+![Goad-OS Rofi Menus](docs/screenshots/menus.png)
 
 -->
 
@@ -279,6 +279,9 @@ Open-source software does not automatically grant permission to use another proj
 
 <div align="center">
 
+<img src="branding/goad-g-icon-blue.svg" alt="Goad-OS G logo" width="160">
+
+
 # GOAD-OS©
 
 ### Built with Rust. Powered by CachyOS. Driven by Hyprland.
@@ -287,6 +290,7 @@ Open-source software does not automatically grant permission to use another proj
 
 *Goad-OS Linux — Currently in Beta.*
 *(copywrite pending)*
+
 
 </div>
 *PS NOT VIBECODED MACHINE ASSISTED FOR I DO NOT OWN A CLAUDE SUBSCRIPTION TO USE CLAUDE CODE SO I UPLOAD MY CODE TO CLAUDE TO HELP DEBUG PLEASE BELIEVE ME PLEASE PLEASE PLEASE

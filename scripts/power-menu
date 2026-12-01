@@ -18,6 +18,18 @@ if ! [[ -x "$ROFI_SINGLE" ]]; then
     exit 1
 fi
 
+# The same logout as Super+M in hypr/input.lua. With a Lua config, hyprctl reads
+# the dispatch argument as Lua, so the old "dispatch exit" form only errors.
+log_out() {
+    if command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown; then
+        return 0
+    fi
+    local reply
+    reply="$(hyprctl dispatch 'hl.dsp.exit()' 2>&1)" || return 1
+    # Don't rely on the exit status alone to spot a rejected command.
+    [[ "$reply" != error* ]]
+}
+
 actions=("Lock screen" "Suspend" "Log out" "Restart" "Power off")
 choice="$(printf '%s\n' "${actions[@]}" | "$ROFI_SINGLE" -dmenu -p "Power" -l "${#actions[@]}" || true)"
 [[ -n "$choice" ]] || exit 0
@@ -35,7 +47,7 @@ case "$choice" in
         fi
         ;;
     "Suspend") action_cmd=(systemctl suspend) ;;
-    "Log out") action_cmd=(hyprctl dispatch exit) ;;
+    "Log out") action_cmd=(log_out) ;;
     "Restart") action_cmd=(systemctl reboot) ;;
     "Power off") action_cmd=(systemctl poweroff) ;;
     *) exit 1 ;;
