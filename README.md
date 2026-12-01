@@ -18,7 +18,7 @@ Currently in **BETA**, Goad-OS will be actively evolving.
 
 ## What Is Goad-OS?
 
-Goad-OS to me is fixing everything I don't like about hyprland configurations today, and how I hate how slow quickshell can be.
+Goad-OS to me is fixing everything I don't like about hyprland configurations today, and how I hate how slow quickshell can be (even though I capable machine!).
 
 Its foundation consists of three primary projects:
 
@@ -26,7 +26,7 @@ Its foundation consists of three primary projects:
 - **Amane** — Powers the custom Rust-based desktop shell and interface.
 - **Rofi** — Provides application launching, menus, and additional desktop interactions.
 
-I aim to create an OS as a sort of Omarchy alternet without all the bloat, and most importantly RUST
+I aim to create an OS as a sort of Omarchy and Cachy-OS (even though the guts of this project are made by them) alternative without all the bloat, and most importantly RUST
 
 My main goal is simple: create a Linux desktop that feels like a cohesive operating system rather than a collection of independently configured applications like ive seen most hyprland setups do.
 
@@ -85,7 +85,7 @@ The interface, menus, system configurations, utilities, and planned assistant ar
 | Desktop shell framework | Amane |
 | Desktop shell language | Rust |
 | Menu system | Rofi |
-| Package management | Pacman |
+| Package management | Pacman/Paru |
 | Software ecosystem | Arch-compatible Linux packages |
 
 ### Core Technologies & Projects
