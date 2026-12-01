@@ -280,6 +280,8 @@ Open-source software does not automatically grant permission to use another proj
 <div align="center">
 
 <img src="branding/goad-g-icon-blue.svg" alt="Goad-OS G logo" width="160">
+
+
 # GOAD-OS©
 
 ### Built with Rust. Powered by CachyOS. Driven by Hyprland.
