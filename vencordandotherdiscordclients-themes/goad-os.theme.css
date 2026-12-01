@@ -1,0 +1,930 @@
+/**
+ * @name Goad-OS Deep Current
+ * @description Goad-OS for Discord: abyssal teal glass, layered depth, and the desktop's own spring physics.
+ * @author Topmaster-codes
+ * @version 1.3.0
+ * @source https://github.com/Topmaster-codes/Goad-os-desktop
+ *
+ * Goad-OS name and logo: see BRANDING.md in the repository above.
+ *
+ * The window is solid. Transparency is only between layers inside Discord,
+ * so no Vesktop or compositor transparency setting is needed.
+ */
+
+/* =====================================================================
+   1. KNOBS  (edit these)
+   ===================================================================== */
+:root {
+    /* 0 = invisible, 1 = solid */
+    --goad-panel-alpha: 0.60;    /* sidebar, chat, member list */
+    --goad-chatbox-alpha: 0.34;  /* message box: lower = more see-through */
+    --goad-float-alpha: 0.88;    /* menus, popouts, modals */
+
+    --goad-blur: 22px;           /* in-window frosted glass on floating layers */
+    --goad-gap: 8px;             /* space between floating panels */
+    --goad-radius: 12px;         /* matches Rofi */
+    --goad-radius-sm: 8px;
+    --goad-home-size: 48px;      /* the G square, also the width of the server rail */
+    --goad-rail-delay: .28s;     /* wait before the server rail closes */
+    --goad-glow: 1;              /* 0 disables the ambient current glow */
+
+    --goad-font-ui: "gg sans", "Noto Sans", sans-serif;
+    --goad-font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono", "gg mono", monospace;
+}
+
+/* =====================================================================
+   2. PALETTE  (kitty, hyprfm, rofi, amane shell, logo)
+   ===================================================================== */
+:root {
+    --goad-void: 2, 11, 14;
+    --goad-abyss: 4, 18, 23;
+    --goad-crust: 6, 26, 32;       /* #061a20 */
+    --goad-deep: 7, 28, 35;        /* #071c23 */
+    --goad-base: 10, 40, 50;       /* #0a2832 */
+    --goad-mantle: 16, 60, 72;     /* #103c48 */
+    --goad-surface: 22, 76, 88;    /* #164c58 */
+    --goad-accent-rgb: 30, 122, 152;
+    --goad-bright-rgb: 98, 183, 201;
+
+    --goad-accent: #1e7a98;
+    --goad-bright: #62b7c9;
+    --goad-foam: #91dce3;
+    --goad-ice: #eff9fb;
+    --goad-ink: #d8edf1;
+    --goad-subtext: #b1d3da;
+    --goad-muted: #84b1bc;
+    --goad-faint: #56808b;
+    --goad-success: #7fc6a4;
+    --goad-warning: #e6b86c;
+    --goad-error: #e58b74;
+    --goad-violet: #8f9cc7;
+
+    --goad-edge: rgba(var(--goad-accent-rgb), .36);
+    --goad-edge-lit: rgba(var(--goad-bright-rgb), .55);
+
+    --goad-grad: linear-gradient(135deg, #62b7c9 0%, #1e7a98 100%);
+    --goad-grad-ice: linear-gradient(135deg, #eff9fb 0%, #91dce3 100%);
+    --goad-grad-btn: linear-gradient(160deg, #2791b3 0%, #1e7a98 45%, #145a72 100%);
+
+    /* depth: contact, mid and ambient layers, plus a lit top edge */
+    --goad-lip: inset 0 1px 0 rgba(145, 220, 227, .09);
+    --goad-shadow-1:
+        0 1px 2px rgba(0, 0, 0, .55),
+        0 3px 8px rgba(0, 0, 0, .35);
+    --goad-shadow-2:
+        0 2px 4px rgba(0, 0, 0, .55),
+        0 8px 18px rgba(0, 0, 0, .45),
+        0 18px 36px -8px rgba(0, 0, 0, .55);
+    --goad-shadow-3:
+        0 3px 6px rgba(0, 0, 0, .6),
+        0 14px 28px rgba(0, 0, 0, .55),
+        0 36px 72px -12px rgba(0, 0, 0, .75),
+        0 0 40px -10px rgba(var(--goad-accent-rgb), .35);
+    --goad-well:
+        inset 0 2px 6px rgba(0, 0, 0, .55),
+        inset 0 -1px 0 rgba(145, 220, 227, .06);
+}
+
+/* =====================================================================
+   3. SPRINGS  (sampled from the Goad-OS shell's real spring constants)
+   ===================================================================== */
+:root {
+    /* bar drop-in: stiffness 220, damping 13 */
+    --goad-spring-bounce: linear(0, 0.041, 0.148, 0.298, 0.467, 0.64, 0.801, 0.94, 1.053, 1.134, 1.186, 1.212, 1.215, 1.2, 1.173, 1.139, 1.102, 1.065, 1.032, 1.004, 0.982, 0.966, 0.957, 0.954, 0.954, 0.959, 0.965, 0.973, 0.981, 0.989, 0.995, 1.001, 1.005, 1.008, 1.01, 1.01, 1.01, 1.008, 1.007, 1.005, 1.004, 1.002, 1.001, 0.999, 0.999, 0.998, 0.998, 0.998, 1);
+    --goad-bounce-time: 0.97s;
+    /* menu width: stiffness 380, damping 28 */
+    --goad-spring-wide: linear(0, 0.014, 0.052, 0.107, 0.174, 0.248, 0.326, 0.405, 0.48, 0.555, 0.624, 0.689, 0.747, 0.799, 0.845, 0.885, 0.92, 0.948, 0.972, 0.991, 1.006, 1.018, 1.027, 1.033, 1.036, 1.038, 1.039, 1.038, 1.036, 1.034, 1.032, 1.029, 1.026, 1.023, 1.02, 1.017, 1.014, 1.012, 1.01, 1.008, 1.006, 1.004, 1.003, 1.002, 1.001, 1, 1, 0.999, 1);
+    --goad-wide-time: 0.43s;
+    /* menu height: stiffness 230, damping 20 */
+    --goad-spring-pour: linear(0, 0.019, 0.07, 0.141, 0.227, 0.32, 0.417, 0.512, 0.601, 0.685, 0.76, 0.826, 0.882, 0.93, 0.969, 1, 1.024, 1.041, 1.053, 1.06, 1.063, 1.063, 1.061, 1.057, 1.052, 1.046, 1.04, 1.034, 1.028, 1.023, 1.018, 1.013, 1.009, 1.006, 1.003, 1.001, 0.999, 0.998, 0.997, 0.996, 0.996, 0.996, 0.996, 0.996, 0.997, 0.997, 0.997, 0.998, 1);
+    --goad-pour-time: 0.64s;
+    --goad-ease: cubic-bezier(.23, 1, .32, 1);  /* easeOutQuint, from looks.lua */
+}
+
+@property --goad-sx { syntax: "<number>"; inherits: false; initial-value: 1; }
+@property --goad-sy { syntax: "<number>"; inherits: false; initial-value: 1; }
+
+/* =====================================================================
+   4. DISCORD VARIABLES
+   ===================================================================== */
+:root:root,
+:root body,
+:root :is(.theme-dark, .theme-darker, .theme-midnight, .theme-light):not(.custom-user-profile-theme) {
+    --font-primary: var(--goad-font-ui);
+    --font-display: var(--goad-font-ui);
+    --font-headline: var(--goad-font-mono);
+    --font-code: var(--goad-font-mono);
+
+    /* surfaces */
+    --background-base-lowest: rgba(var(--goad-abyss), var(--goad-panel-alpha));
+    --background-base-lower: rgba(var(--goad-crust), var(--goad-panel-alpha));
+    --background-base-low: rgba(var(--goad-deep), var(--goad-panel-alpha));
+    --background-surface-high: rgba(var(--goad-deep), var(--goad-float-alpha));
+    --background-surface-higher: rgba(var(--goad-base), var(--goad-float-alpha));
+    --background-surface-highest: rgba(var(--goad-mantle), var(--goad-float-alpha));
+    --background-primary: rgba(var(--goad-crust), var(--goad-panel-alpha));
+    --background-secondary: rgba(var(--goad-abyss), var(--goad-panel-alpha));
+    --background-secondary-alt: rgba(var(--goad-void), var(--goad-panel-alpha));
+    --background-tertiary: rgba(var(--goad-void), var(--goad-panel-alpha));
+    --background-floating: rgba(var(--goad-deep), var(--goad-float-alpha));
+    --background-accent: var(--goad-accent);
+    --background-brand: var(--goad-accent);
+    --app-frame-background: transparent;
+    --app-frame-border: transparent;
+    --bg-surface-raised: rgba(var(--goad-base), var(--goad-float-alpha));
+    --bg-surface-overlay-tmp: rgba(var(--goad-deep), var(--goad-float-alpha));
+    --home-background: transparent;
+    --chat-background-default: rgba(var(--goad-void), .62);
+    --channeltextarea-background: rgba(var(--goad-void), .62);
+    --modal-background: rgba(var(--goad-crust), var(--goad-float-alpha));
+    --modal-footer-background: rgba(var(--goad-void), .6);
+    --card-background-default: rgba(var(--goad-base), .55);
+    --card-secondary-bg: rgba(var(--goad-mantle), .5);
+    --background-code: rgba(var(--goad-void), .78);
+    --background-scrim: rgba(var(--goad-void), .72);
+    --background-scrim-lightbox: rgba(var(--goad-void), .92);
+    --background-mod-subtle: rgba(var(--goad-accent-rgb), .10);
+    --background-mod-muted: rgba(var(--goad-accent-rgb), .08);
+    --background-mod-normal: rgba(var(--goad-accent-rgb), .18);
+    --background-mod-strong: rgba(var(--goad-accent-rgb), .28);
+
+    /* borders */
+    --border-subtle: rgba(var(--goad-accent-rgb), .22);
+    --border-muted: rgba(var(--goad-accent-rgb), .14);
+    --border-normal: var(--goad-edge);
+    --border-strong: var(--goad-edge-lit);
+    --border-focus: var(--goad-bright);
+
+    /* text */
+    --text-default: var(--goad-ink);
+    --text-normal: var(--goad-ink);
+    --text-strong: var(--goad-ice);
+    --text-subtle: var(--goad-subtext);
+    --text-muted: var(--goad-muted);
+    --header-primary: var(--goad-ice);
+    --header-secondary: var(--goad-subtext);
+    --text-link: var(--goad-foam);
+    --text-brand: var(--goad-foam);
+    --channels-default: var(--goad-muted);
+    --channel-icon: var(--goad-faint);
+    --channel-text-area-placeholder: var(--goad-faint);
+    --input-text-default: var(--goad-ink);
+    --input-placeholder-text-default: var(--goad-faint);
+
+    /* icons and interaction */
+    --icon-default: var(--goad-subtext);
+    --icon-strong: var(--goad-ice);
+    --icon-subtle: var(--goad-muted);
+    --icon-muted: var(--goad-faint);
+    --interactive-normal: var(--goad-muted);
+    --interactive-hover: var(--goad-ice);
+    --interactive-active: #fff;
+    --interactive-muted: var(--goad-faint);
+    --interactive-text-default: var(--goad-muted);
+    --interactive-text-hover: var(--goad-ice);
+    --interactive-text-active: #fff;
+    --interactive-icon-default: var(--goad-muted);
+    --interactive-icon-hover: var(--goad-foam);
+    --interactive-icon-active: #fff;
+    --interactive-background-hover: rgba(var(--goad-accent-rgb), .18);
+    --interactive-background-selected: rgba(var(--goad-accent-rgb), .40);
+    --interactive-background-active: rgba(var(--goad-accent-rgb), .48);
+    --background-modifier-hover: rgba(var(--goad-accent-rgb), .18);
+    --background-modifier-selected: rgba(var(--goad-accent-rgb), .40);
+    --background-modifier-active: rgba(var(--goad-accent-rgb), .48);
+    --background-modifier-accent: rgba(var(--goad-accent-rgb), .22);
+
+    /* controls */
+    --control-primary-background-default: #1e7a98;
+    --control-primary-background-hover: #248bac;
+    --control-primary-background-active: #17647d;
+    --control-primary-text-default: #fff;
+    --control-secondary-background-default: rgba(var(--goad-surface), .72);
+    --control-secondary-background-hover: rgba(var(--goad-surface), .95);
+    --control-secondary-background-active: rgb(var(--goad-mantle));
+    --control-secondary-text-default: var(--goad-ink);
+    --brand-360: var(--goad-bright);
+    --brand-500: var(--goad-accent);
+    --brand-560: #176580;
+    --blurple-50: var(--goad-accent);
+    --control-brand-foreground: var(--goad-bright);
+    --input-background-default: rgba(var(--goad-void), .66);
+    --input-border-default: var(--goad-edge);
+    --input-border-active: var(--goad-bright);
+    --checkbox-background-selected-default: var(--goad-accent);
+    --radio-background-selected-default: var(--goad-accent);
+    --switch-background-selected-default: var(--goad-accent);
+    --switch-background-selected-hover: #248bac;
+    --progressbar-indicator-background: var(--goad-bright);
+
+    /* messages */
+    --message-background-hover: rgba(var(--goad-accent-rgb), .09);
+    --message-mentioned-background-default: rgba(var(--goad-bright-rgb), .13);
+    --message-mentioned-background-hover: rgba(var(--goad-bright-rgb), .18);
+    --message-highlight-background-default: rgba(var(--goad-accent-rgb), .14);
+    --message-highlight-background-hover: rgba(var(--goad-accent-rgb), .20);
+    --mention-background: rgba(var(--goad-bright-rgb), .18);
+    --mention-foreground: var(--goad-foam);
+    --reaction-background-default: rgba(var(--goad-mantle), .55);
+    --reaction-background-reacted-default: rgba(var(--goad-accent-rgb), .42);
+    --reaction-border-reacted-default: var(--goad-bright);
+    --reaction-text-reacted-default: var(--goad-ice);
+
+    /* status */
+    --status-online: var(--goad-success);
+    --status-positive: var(--goad-success);
+    --status-speaking: var(--goad-success);
+    --status-warning: var(--goad-warning);
+    --status-danger: var(--goad-error);
+    --text-feedback-positive: var(--goad-success);
+    --text-feedback-warning: var(--goad-warning);
+    --text-feedback-critical: var(--goad-error);
+    --badge-notification-background: #c9604b;
+    --background-feedback-notification: #c9604b;
+
+    --scrollbar-thin-thumb: rgba(var(--goad-accent-rgb), .5);
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: rgba(var(--goad-accent-rgb), .55);
+    --scrollbar-auto-track: transparent;
+
+    --elevation-low: var(--goad-shadow-1);
+    --elevation-medium: var(--goad-shadow-2);
+    --elevation-high: var(--goad-shadow-3);
+    --shadow-low: var(--goad-shadow-1);
+    --shadow-medium: var(--goad-shadow-2);
+    --shadow-high: var(--goad-shadow-3);
+}
+
+/* =====================================================================
+   5. WINDOW BACKDROP
+   ===================================================================== */
+[class*="appMount_"],
+[class*="app_"],
+[class*="bg_"],
+[class*="layers_"],
+[class*="layer_"][class*="baseLayer_"],
+[class*="base_"]:has(> [class*="content_"]),
+[class*="content_"] > [class*="page_"],
+[class*="chat_"][class*="threadSidebar"],
+[class*="container_"] > [class*="chat_"] {
+    background-color: transparent !important;
+}
+
+/* The window itself is solid. These currents of light sit behind every
+   panel, so the see-through layers have something to reveal. */
+html, body { background-color: rgb(var(--goad-void)) !important; }
+#app-mount {
+    background:
+        radial-gradient(900px 520px at 8% -8%, rgba(var(--goad-bright-rgb), calc(.24 * var(--goad-glow))), transparent 70%),
+        radial-gradient(1000px 640px at 105% 108%, rgba(var(--goad-accent-rgb), calc(.34 * var(--goad-glow))), transparent 70%),
+        radial-gradient(760px 300px at 48% 102%, rgba(var(--goad-bright-rgb), calc(.30 * var(--goad-glow))), transparent 72%),
+        radial-gradient(520px 420px at 22% 78%, rgba(var(--goad-accent-rgb), calc(.22 * var(--goad-glow))), transparent 70%),
+        linear-gradient(160deg, rgb(var(--goad-deep)), rgb(var(--goad-void))) !important;
+}
+
+/* =====================================================================
+   6. FLOATING PANELS
+   ===================================================================== */
+[class*="sidebarList_"],
+section[class*="panels_"],
+[class*="chatContent_"],
+[class*="membersWrap_"],
+[class*="peopleColumn_"],
+[class*="nowPlayingColumn_"],
+[class*="searchResultsWrap_"] {
+    background-color: rgba(var(--goad-crust), var(--goad-panel-alpha)) !important;
+    border: 1px solid var(--goad-edge);
+    border-radius: var(--goad-radius);
+    box-shadow: var(--goad-shadow-2), var(--goad-lip);
+    box-sizing: border-box;
+    transition: border-color .3s var(--goad-ease), box-shadow .3s var(--goad-ease);
+}
+
+[class*="sidebarList_"]:hover,
+section[class*="panels_"]:hover,
+[class*="membersWrap_"]:hover {
+    border-color: rgba(var(--goad-bright-rgb), .5);
+    box-shadow: var(--goad-shadow-2), var(--goad-lip), 0 0 22px -6px rgba(var(--goad-bright-rgb), .35);
+}
+
+[class*="sidebarList_"] { margin: 0 var(--goad-gap) var(--goad-gap) 0; }
+[class*="chatContent_"] { margin: var(--goad-gap) var(--goad-gap) var(--goad-gap) 0; overflow: hidden; }
+[class*="membersWrap_"] { margin: var(--goad-gap) var(--goad-gap) var(--goad-gap) 0; overflow: hidden; }
+
+/* the user panel hovers in front of the sidebar */
+section[class*="panels_"] {
+    background: linear-gradient(180deg,
+        rgba(var(--goad-mantle), .86),
+        rgba(var(--goad-deep), .94)) !important;
+    box-shadow: var(--goad-shadow-3), var(--goad-lip);
+}
+
+/* clear duplicate paint inside panels so the glass stays see-through */
+[class*="guilds_"] [class*="scroller_"],
+[class*="guilds_"] [class*="tree_"],
+[class*="sidebarList_"] [class*="container_"],
+[class*="sidebarList_"] [class*="privateChannels_"],
+[class*="sidebarList_"] [class*="scroller_"],
+[class*="membersWrap_"] [class*="members_"],
+[class*="membersWrap_"] [class*="member_"],
+[class*="chatContent_"] [class*="messagesWrapper_"],
+[class*="chat_"] > [class*="content_"],
+[class*="container_"] > [class*="members_"] {
+    background-color: transparent !important;
+}
+[class*="sidebar_"]::after { display: none; }
+
+/* channel header + top bar */
+[class*="subtitleContainer_"] > section,
+section[class*="title_"][class*="container_"] {
+    background: linear-gradient(180deg,
+        rgba(var(--goad-mantle), .62),
+        rgba(var(--goad-deep), .68)) !important;
+    border: 1px solid var(--goad-edge);
+    border-radius: var(--goad-radius);
+    margin: 0 var(--goad-gap) 0 0;
+    box-shadow: var(--goad-shadow-2), var(--goad-lip);
+}
+section[class*="title_"] [class*="children_"]::after { display: none; }
+[class*="searchBar_"] {
+    background-color: rgba(var(--goad-void), .7) !important;
+    border: 1px solid var(--goad-edge);
+    border-radius: var(--goad-radius-sm);
+    box-shadow: var(--goad-well);
+}
+
+/* =====================================================================
+   7. SERVER RAIL + GOAD-OS HOME MARK
+   ===================================================================== */
+[class*="listItem_"] [class*="blobContainer_"] {
+    transition: scale .65s var(--goad-spring-bounce), translate .65s var(--goad-spring-bounce), filter .25s;
+}
+[class*="listItem_"]:hover [class*="blobContainer_"] {
+    scale: 1.14;
+    translate: 2px -1px;
+    filter: drop-shadow(0 8px 8px rgba(0, 0, 0, .65)) drop-shadow(0 0 8px rgba(98, 183, 201, .45));
+}
+[class*="listItem_"]:active [class*="blobContainer_"] {
+    scale: .9;
+    transition-duration: .08s;
+    transition-timing-function: ease-out;
+}
+[class*="pill_"] [class*="item_"] {
+    background: var(--goad-grad-ice) !important;
+    box-shadow: 0 0 10px rgba(145, 220, 227, .75);
+}
+
+/* ---------------------------------------------------------------------
+   COLLAPSING RAIL
+   At rest only the G shows, in its own square. Hover it and the rest of
+   the rail pours out into a second box below.
+   --------------------------------------------------------------------- */
+:root:root body {
+    --custom-guild-list-width: calc(var(--goad-home-size) + var(--goad-gap) * 1.5);
+}
+nav[class*="guilds_"] {
+    width: var(--goad-home-size) !important;
+    min-width: var(--goad-home-size) !important;
+    contain: layout;              /* lets the square stay pinned while servers scroll */
+    box-sizing: border-box;
+    padding-top: calc(var(--goad-home-size) + var(--goad-gap));
+    margin: 0 calc(var(--goad-gap) / 2) var(--goad-gap) var(--goad-gap);
+    background: transparent !important;
+    border: 0;
+    pointer-events: none;         /* empty space below the square does nothing */
+}
+nav[class*="guilds_"]:hover { pointer-events: auto; }
+nav[class*="guilds_"] > *,
+nav[class*="guilds_"] [class*="tree_"] { -webkit-mask: none !important; mask: none !important; }
+
+/* fit rows to the narrow rail */
+nav[class*="guilds_"] [class*="tree_"],
+nav[class*="guilds_"] [class*="scroller_"],
+nav[class*="guilds_"] [class*="itemsContainer_"],
+nav[class*="guilds_"] [class*="stack_"],
+nav[class*="guilds_"] [class*="listItem_"],
+nav[class*="guilds_"] [class*="folderGroup_"] {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+nav[class*="guilds_"] [class*="scroller_"] { scrollbar-width: none; }
+nav[class*="guilds_"] [class*="scroller_"]::-webkit-scrollbar { display: none; }
+
+/* a tighter hover pop so icons are not clipped by the narrow rail */
+nav[class*="guilds_"] [class*="listItem_"]:hover [class*="blobContainer_"] {
+    scale: 1.08;
+    translate: 0 -1px;
+}
+
+/* the logo square */
+nav[class*="guilds_"] [class*="listItem_"]:has([data-list-item-id="guildsnav___home"]) {
+    position: fixed;              /* relative to the rail, because of contain above */
+    z-index: 5;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: var(--goad-home-size) !important;
+    height: var(--goad-home-size);
+    margin: 0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    background: linear-gradient(180deg, rgba(var(--goad-mantle), .62), rgba(var(--goad-void), .72));
+    border: 1px solid var(--goad-edge);
+    border-radius: var(--goad-radius);
+    box-sizing: border-box;
+    box-shadow: var(--goad-shadow-2), var(--goad-lip);
+    transition: border-color .3s var(--goad-ease), box-shadow .3s var(--goad-ease);
+}
+nav[class*="guilds_"]:hover [class*="listItem_"]:has([data-list-item-id="guildsnav___home"]) {
+    border-color: var(--goad-edge-lit);
+    box-shadow: var(--goad-shadow-3), var(--goad-lip);
+}
+nav[class*="guilds_"] [class*="listItem_"]:has([data-list-item-id="guildsnav___home"]):hover [class*="blobContainer_"] {
+    translate: 0 0;
+}
+
+/* no indicator bar over the G; the square lights up when DMs are open instead */
+nav[class*="guilds_"] [class*="listItem_"]:has([data-list-item-id="guildsnav___home"]) [class*="pill_"] {
+    display: none !important;
+}
+nav[class*="guilds_"] [class*="listItem_"]:has([data-list-item-id="guildsnav___home"][class*="selected"]) {
+    border-color: var(--goad-bright);
+}
+
+/* centre expanded-folder backgrounds in the narrow rail */
+nav[class*="guilds_"] [class*="folderGroupBackground_"],
+nav[class*="guilds_"] [class*="expandedFolderBackground_"],
+nav[class*="guilds_"] [class*="folderGroup_"] > span[class*="Background"] {
+    left: 3px !important;
+    right: 3px !important;
+    width: auto !important;
+    margin: 0 !important;
+}
+
+/* a coral pip on the square when something hidden is pinging you */
+nav[class*="guilds_"]:not(:hover):has([class*="numberBadge_"]) [class*="listItem_"]:has([data-list-item-id="guildsnav___home"])::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px !important;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--goad-error);
+    box-shadow: 0 0 9px 1px rgba(229, 139, 116, .8);
+    animation: goad-pop .7s var(--goad-spring-bounce) backwards;
+}
+
+/* the second box, behind the servers */
+nav[class*="guilds_"]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: calc(var(--goad-home-size) + var(--goad-gap));
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: rgba(var(--goad-void), var(--goad-panel-alpha));
+    border: 1px solid var(--goad-edge);
+    border-radius: var(--goad-radius);
+    box-sizing: border-box;
+    box-shadow: var(--goad-shadow-2), var(--goad-lip);
+    opacity: 0;
+    scale: 1 0;
+    transform-origin: top;
+    transition:
+        scale .3s var(--goad-ease) var(--goad-rail-delay),
+        opacity .22s ease var(--goad-rail-delay);
+}
+nav[class*="guilds_"]:hover::before {
+    opacity: 1;
+    scale: 1 1;
+    transition: scale var(--goad-pour-time) var(--goad-spring-wide), opacity .12s;
+}
+
+/* everything that follows the G, however deeply Discord nests it */
+nav[class*="guilds_"] :is(div, span, ul):has([data-list-item-id="guildsnav___home"]) ~ * {
+    transition:
+        opacity .2s ease var(--goad-rail-delay),
+        translate .25s var(--goad-ease) var(--goad-rail-delay),
+        display 0s linear calc(var(--goad-rail-delay) + .25s);
+    transition-behavior: allow-discrete;
+}
+nav[class*="guilds_"]:not(:hover) :is(div, span, ul):has([data-list-item-id="guildsnav___home"]) ~ * {
+    display: none !important;     /* also rewinds the scroll position */
+    opacity: 0;
+    translate: 0 -18px;
+}
+nav[class*="guilds_"]:hover :is(div, span, ul):has([data-list-item-id="guildsnav___home"]) ~ * {
+    transition:
+        opacity .18s ease,
+        translate var(--goad-bounce-time) var(--goad-spring-bounce),
+        display 0s;
+    transition-behavior: allow-discrete;
+}
+@starting-style {
+    nav[class*="guilds_"]:hover :is(div, span, ul):has([data-list-item-id="guildsnav___home"]) ~ * {
+        opacity: 0;
+        translate: 0 -28px;
+    }
+}
+
+/* the angular G */
+[data-list-item-id="guildsnav___home"] {
+    position: relative;
+    background: transparent !important;
+}
+[data-list-item-id="guildsnav___home"] > * { opacity: 0; }
+[data-list-item-id="guildsnav___home"]::after {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221000%22%20height%3D%221000%22%20viewBox%3D%220%200%201000%201000%22%20role%3D%22img%22%20aria-label%3D%22Goad-OS%20G%20logo%22%3E%3Ctitle%3EGoad-OS%20G%20logo%3C%2Ftitle%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22ga%22%20gradientUnits%3D%22userSpaceOnUse%22%20x1%3D%22250%22%20y1%3D%22150%22%20x2%3D%22550%22%20y2%3D%22850%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23eff9fb%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2391dce3%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22gb%22%20gradientUnits%3D%22userSpaceOnUse%22%20x1%3D%22800%22%20y1%3D%22430%22%20x2%3D%22600%22%20y2%3D%22860%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2362b7c9%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231e7a98%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url%28%23ga%29%22%20d%3D%22M356%20150%20L936%20150%20L756%20300%20L396%20300%20L288%20390%20L244%20610%20L316%20700%20L610%20700%20L430%20850%20L216%20850%20L64%20660%20L128%20340Z%22%2F%3E%3Cpath%20fill%3D%22url%28%23gb%29%22%20d%3D%22M583%20440%20L848%20440%20L802%20670%20L586%20850%20L486%20850%20L618%20740%20L651%20575%20L421%20575Z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+    filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .7));
+    pointer-events: none;
+}
+
+/* =====================================================================
+   8. LISTS  (channels, DMs, members)
+   ===================================================================== */
+li[class*="containerDefault_"] [class*="link_"],
+[class*="privateChannels_"] li [class*="interactive_"],
+[class*="membersWrap_"] [class*="member_"] [class*="layout_"],
+[class*="sidebar"] [role="tab"] {
+    border-radius: var(--goad-radius-sm);
+}
+
+li[class*="containerDefault_"] [class*="wrapper_"],
+[class*="privateChannels_"] li [class*="interactive_"],
+[class*="membersWrap_"] [class*="member_"] {
+    transition: translate .55s var(--goad-spring-bounce), scale .45s var(--goad-spring-wide),
+                background-color .18s, box-shadow .25s var(--goad-ease);
+}
+li[class*="containerDefault_"] [class*="wrapper_"]:hover,
+[class*="privateChannels_"] li [class*="interactive_"]:hover,
+[class*="membersWrap_"] [class*="member_"]:hover {
+    translate: 5px 0;
+}
+li[class*="containerDefault_"] [class*="wrapper_"]:active,
+[class*="privateChannels_"] li [class*="interactive_"]:active {
+    scale: .965;
+    transition-duration: .08s;
+}
+
+/* selected: same treatment as the selected Rofi entry */
+li[class*="containerDefault_"] [class*="modeSelected_"] [class*="link_"],
+li[class*="containerDefault_"] [class*="selected_"] [class*="link_"],
+[class*="privateChannels_"] li [class*="interactiveSelected_"],
+[class*="privateChannels_"] li [class*="selected_"][class*="interactive_"] {
+    background: linear-gradient(90deg, rgba(30, 122, 152, .62), rgba(30, 122, 152, .24)) !important;
+    box-shadow:
+        inset 0 0 0 1px rgba(98, 183, 201, .55),
+        inset 3px 0 0 var(--goad-foam),
+        var(--goad-shadow-1),
+        0 0 18px -6px rgba(98, 183, 201, .7);
+}
+
+/* avatars pop */
+[class*="member_"]:hover [class*="avatar_"],
+[class*="privateChannels_"] li:hover [class*="avatar_"] {
+    animation: goad-pop .7s var(--goad-spring-bounce);
+}
+
+/* =====================================================================
+   9. MESSAGES
+   ===================================================================== */
+[class*="messageListItem_"] > [class*="message_"] {
+    border-radius: var(--goad-radius-sm);
+    margin-right: 8px;
+    transition: background-color .15s, box-shadow .25s var(--goad-ease);
+}
+[class*="messageListItem_"] > [class*="message_"]:hover {
+    box-shadow: inset 2px 0 0 rgba(98, 183, 201, .75), inset 0 0 0 1px rgba(30, 122, 152, .18);
+}
+
+/* only the newest rows animate, so scrolling through history stays still */
+[class*="messageListItem_"]:nth-last-of-type(-n+2) {
+    animation: goad-rise .6s var(--goad-spring-bounce) backwards;
+}
+
+[class*="messageListItem_"] img[class*="avatar_"] {
+    box-shadow: 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 1px rgba(98, 183, 201, .28);
+    transition: scale .6s var(--goad-spring-bounce);
+}
+[class*="messageListItem_"] img[class*="avatar_"]:hover { scale: 1.12; }
+
+[class*="markup_"] code {
+    border: 1px solid rgba(30, 122, 152, .35);
+    border-radius: 5px;
+    background: rgba(var(--goad-void), .78) !important;
+}
+[class*="markup_"] pre code {
+    border-radius: var(--goad-radius-sm);
+    border-left: 3px solid var(--goad-accent);
+    box-shadow: var(--goad-well), var(--goad-shadow-1);
+}
+article[class*="embed"],
+[class*="embedWrapper_"],
+[class*="fileWrapper_"] > div {
+    border-radius: var(--goad-radius-sm);
+    box-shadow: var(--goad-shadow-2), var(--goad-lip);
+}
+[class*="imageWrapper_"] { border-radius: var(--goad-radius-sm); }
+[class*="visualMediaItemContainer_"] {
+    border-radius: var(--goad-radius-sm);
+    box-shadow: var(--goad-shadow-2);
+}
+
+[class*="reaction_"] > [class*="reactionInner_"] { border-radius: var(--goad-radius-sm); }
+[class*="reactions_"] [class*="reaction_"] {
+    border-radius: var(--goad-radius-sm);
+    box-shadow: var(--goad-shadow-1);
+    transition: scale .55s var(--goad-spring-bounce), translate .55s var(--goad-spring-bounce);
+}
+[class*="reactions_"] [class*="reaction_"]:hover { scale: 1.1; translate: 0 -2px; }
+[class*="reactions_"] [class*="reaction_"]:active { scale: .88; transition-duration: .08s; }
+[class*="reactionMe_"] { box-shadow: 0 0 14px -3px rgba(98, 183, 201, .75) !important; }
+
+/* message hover toolbar */
+[class*="buttonsInner_"], [class*="buttonContainer_"] > [class*="buttons_"] > [class*="wrapper_"] {
+    background: rgb(var(--goad-base)) !important;
+    border: 1px solid var(--goad-edge);
+    border-radius: var(--goad-radius-sm);
+    box-shadow: var(--goad-shadow-2), var(--goad-lip);
+}
+
+/* =====================================================================
+   10. CHAT INPUT  (a pane of tinted glass that lights up on focus)
+   ===================================================================== */
+div[class*="channelTextArea_"] {
+    background:
+        linear-gradient(180deg, rgba(145, 220, 227, .075), rgba(145, 220, 227, .015) 55%),
+        rgba(var(--goad-mantle), var(--goad-chatbox-alpha)) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(1.25);
+    backdrop-filter: blur(10px) saturate(1.25);
+    border: 1px solid var(--goad-edge);
+    border-radius: var(--goad-radius);
+    box-shadow: var(--goad-shadow-2), var(--goad-lip);
+    transition: border-color .25s, box-shadow .35s var(--goad-ease);
+}
+div[class*="channelTextArea_"] [class*="scrollableContainer_"],
+div[class*="channelTextArea_"] [class*="themedBackground_"],
+div[class*="channelTextArea_"] [class*="inner_"],
+[class*="form_"] [class*="themedBackground_"] {
+    background: transparent !important;
+}
+/* no solid strip under the box: drop Discord's bottom fade and form backings */
+[class*="chatGradient_"] { display: none !important; }
+form[class*="form_"],
+[class*="channelBottomBarArea_"],
+[class*="stackedBars_"] {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+form[class*="form_"]::before,
+form[class*="form_"]::after {
+    display: none !important;
+}
+div[class*="channelTextArea_"]:focus-within {
+    border-color: var(--goad-bright);
+    box-shadow:
+        var(--goad-shadow-2),
+        var(--goad-lip),
+        0 0 0 3px rgba(30, 122, 152, .28),
+        0 0 26px -4px rgba(98, 183, 201, .5);
+}
+[class*="channelTextArea_"] [class*="buttons_"] > * {
+    transition: scale .55s var(--goad-spring-bounce);
+}
+[class*="channelTextArea_"] [class*="buttons_"] > *:hover { scale: 1.18; }
+[class*="channelTextArea_"] [class*="buttons_"] > *:active { scale: .86; transition-duration: .08s; }
+
+/* =====================================================================
+   11. BUTTONS + FIELDS
+   ===================================================================== */
+button[class*="lookFilled_"][class*="colorBrand_"],
+button[class*="button_"][class*="primary_"] {
+    background: var(--goad-grad-btn) !important;
+    border: 1px solid rgba(145, 220, 227, .32) !important;
+    box-shadow: 0 5px 14px -3px rgba(0, 0, 0, .7), 0 0 16px -6px rgba(98, 183, 201, .7),
+                inset 0 1px 0 rgba(239, 249, 251, .2);
+}
+button[class*="lookFilled_"],
+button[class*="button_"][class*="primary_"],
+button[class*="button_"][class*="secondary_"] {
+    border-radius: var(--goad-radius-sm);
+    transition: scale .55s var(--goad-spring-bounce), translate .55s var(--goad-spring-bounce),
+                filter .2s, box-shadow .25s var(--goad-ease);
+}
+button[class*="lookFilled_"]:not(:disabled):hover,
+button[class*="button_"][class*="primary_"]:not(:disabled):hover,
+button[class*="button_"][class*="secondary_"]:not(:disabled):hover {
+    translate: 0 -2px;
+    filter: brightness(1.14);
+}
+button[class*="lookFilled_"]:not(:disabled):active,
+button[class*="button_"][class*="primary_"]:not(:disabled):active,
+button[class*="button_"][class*="secondary_"]:not(:disabled):active {
+    scale: .94;
+    translate: 0 1px;
+    transition-duration: .07s;
+}
+section[class*="panels_"] button {
+    transition: scale .55s var(--goad-spring-bounce), background-color .15s;
+}
+section[class*="panels_"] button:hover { scale: 1.14; }
+section[class*="panels_"] button:active { scale: .88; transition-duration: .08s; }
+
+[class*="inputWrapper_"] input,
+input[class*="inputDefault_"] {
+    box-shadow: var(--goad-well);
+}
+:focus-visible {
+    outline: 2px solid var(--goad-bright);
+    outline-offset: 1px;
+}
+
+/* =====================================================================
+   12. FLOATING LAYERS  (frosted, deepest shadows, spring entrances)
+   ===================================================================== */
+div[role="menu"][class*="menu_"],
+[class*="autocomplete_"][class*="autocomplete"],
+[class*="positionContainer_"] > [role="dialog"],
+[class*="quickswitcher_"],
+[class*="messagesPopoutWrap_"],
+[class*="recentMentionsPopout_"],
+[class*="layerContainer_"] [class*="user-profile-popout"],
+[role="dialog"] [class*="modal_"],
+[class*="focusLock_"] > [class*="root_"] {
+    background-color: rgba(var(--goad-deep), var(--goad-float-alpha));
+    -webkit-backdrop-filter: blur(var(--goad-blur)) saturate(1.35);
+    backdrop-filter: blur(var(--goad-blur)) saturate(1.35);
+    border: 1px solid var(--goad-edge);
+    border-radius: var(--goad-radius);
+    box-shadow: var(--goad-shadow-3), var(--goad-lip);
+}
+
+/* Like the center menu: width springs first, height pours after.
+   "backwards" fill leaves no transform behind, so submenus still position correctly. */
+div[role="menu"][class*="menu_"],
+[class*="positionContainer_"] > [role="dialog"],
+[class*="messagesPopoutWrap_"],
+[class*="recentMentionsPopout_"],
+[class*="layerContainer_"] [class*="user-profile-popout"] {
+    transform-origin: top center;
+    animation:
+        goad-fade .16s ease-out backwards,
+        goad-widen var(--goad-wide-time) var(--goad-spring-wide) backwards,
+        goad-pour var(--goad-pour-time) var(--goad-spring-pour) backwards,
+        goad-stretch var(--goad-pour-time) linear backwards;
+}
+
+[role="dialog"] [class*="modal_"],
+[class*="focusLock_"] > [class*="root_"],
+[class*="quickswitcher_"] {
+    animation: goad-fade .18s ease-out backwards, goad-surface .8s var(--goad-spring-bounce) backwards;
+}
+[class*="autocomplete_"][class*="autocomplete"] {
+    animation: goad-rise .5s var(--goad-spring-bounce) backwards;
+}
+
+div[role="menu"] [role^="menuitem"] {
+    border-radius: 6px;
+    transition: translate .45s var(--goad-spring-bounce), background-color .1s;
+}
+div[role="menu"] [role^="menuitem"]:hover,
+div[role="menu"] [role^="menuitem"][class*="focused_"] {
+    translate: 3px 0;
+}
+
+[class*="tooltip_"][class*="tooltipPrimary_"],
+[class*="tooltip_"][class*="tooltipBlack_"] {
+    background: rgb(var(--goad-mantle)) !important;
+    color: var(--goad-ice);
+    border: 1px solid var(--goad-edge-lit);
+    border-radius: var(--goad-radius-sm);
+    box-shadow: var(--goad-shadow-2);
+    animation: goad-tip .55s var(--goad-spring-bounce) backwards;
+}
+[class*="tooltipPointer_"] { border-top-color: rgb(var(--goad-mantle)) !important; }
+
+[class*="backdrop_"][class*="backdrop"] {
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+}
+
+/* =====================================================================
+   13. SETTINGS, BADGES, DETAILS
+   ===================================================================== */
+[class*="standardSidebarView_"],
+[class*="contentRegion_"],
+[class*="contentRegionScroller_"] { background: transparent !important; }
+[class*="standardSidebarView_"] { background: rgba(var(--goad-crust), .9) !important; }
+[class*="sidebarRegion_"] { background: rgba(var(--goad-void), .62) !important; }
+
+.vc-addon-card {
+    background: linear-gradient(160deg, rgba(16, 60, 72, .6), rgba(6, 26, 32, .75)) !important;
+    border: 1px solid var(--goad-edge);
+    border-radius: var(--goad-radius);
+    box-shadow: var(--goad-shadow-2), var(--goad-lip);
+    transition: translate .55s var(--goad-spring-bounce), border-color .2s;
+}
+.vc-addon-card:hover { translate: 0 -4px; border-color: var(--goad-edge-lit); }
+
+[class*="numberBadge_"] {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .65), 0 0 9px -1px rgba(229, 139, 116, .75);
+    animation: goad-pop .7s var(--goad-spring-bounce) backwards;
+}
+[class*="divider_"][class*="isUnread_"] { border-color: var(--goad-error); }
+
+::-webkit-scrollbar-thumb {
+    background-color: rgba(var(--goad-accent-rgb), .55) !important;
+    background-clip: padding-box !important;
+    border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--goad-bright) !important; }
+::-webkit-scrollbar-track { background-color: transparent !important; border-color: transparent !important; }
+
+::selection { background: #1e7a98; color: #f0fbfd; }
+[class*="slateTextArea_"], input, textarea { caret-color: var(--goad-bright); }
+
+/* =====================================================================
+   14. LAYOUT FIT
+   ===================================================================== */
+/* user panel: inset to line up, with the lists ending above it */
+section[class*="panels_"] {
+    left: var(--goad-gap) !important;
+    bottom: var(--goad-gap) !important;
+    width: calc(100% - var(--goad-gap) * 2) !important;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+nav[class*="guilds_"],
+[class*="sidebarList_"] {
+    margin-bottom: calc(var(--custom-app-panels-height, 56px) + var(--goad-gap) * 2) !important;
+}
+[class*="sidebarList_"] [class*="scroller_"] { margin-bottom: 0 !important; }
+
+/* tiled windows: let the chat column shrink so nothing runs off the right edge */
+[class*="page_"],
+[class*="chat_"],
+[class*="chat_"] > [class*="content_"],
+[class*="chatContent_"],
+[class*="subtitleContainer_"],
+section[class*="title_"],
+section[class*="title_"] [class*="children_"],
+section[class*="title_"] [class*="toolbar_"],
+section[class*="title_"] [class*="search"] {
+    min-width: 0 !important;
+}
+section[class*="title_"] [class*="children_"] { overflow: hidden; }
+section[class*="title_"] [class*="toolbar_"],
+section[class*="title_"] [class*="search_"] { flex-shrink: 1 !important; }
+[class*="chatContent_"] { flex: 1 1 0 !important; width: auto !important; }
+[class*="subtitleContainer_"] { box-sizing: border-box; max-width: 100%; }
+section[class*="title_"][class*="container_"] { box-sizing: border-box; width: auto !important; }
+
+@media (max-width: 1100px) {
+    :root { --goad-members-width: 200px; }
+    [class*="chat_"] > [class*="content_"] > div:has(> [class*="membersWrap_"]) {
+        width: calc(var(--goad-members-width) + var(--goad-gap)) !important;
+        min-width: 0 !important;
+        flex: 0 0 auto !important;
+    }
+    [class*="membersWrap_"] {
+        width: var(--goad-members-width) !important;
+        min-width: 0 !important;
+        max-width: var(--goad-members-width) !important;
+    }
+    [class*="membersWrap_"] [class*="members_"] {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+    section[class*="title_"] [class*="searchBar_"] { width: 130px !important; }
+}
+
+/* =====================================================================
+   15. KEYFRAMES
+   ===================================================================== */
+@keyframes goad-fade { from { opacity: 0; } }
+@keyframes goad-widen { from { --goad-sx: .72; } to { --goad-sx: 1; } }
+@keyframes goad-pour { from { --goad-sy: .35; } to { --goad-sy: 1; } }
+@keyframes goad-stretch { from, to { scale: var(--goad-sx) var(--goad-sy); } }
+@keyframes goad-surface { from { scale: .86; translate: 0 26px; } }
+@keyframes goad-rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes goad-pop { from { scale: .7; } }
+@keyframes goad-tip { from { opacity: 0; scale: .6; } }
+
+/* =====================================================================
+   16. REDUCED MOTION
+   ===================================================================== */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+    }
+}
