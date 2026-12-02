@@ -1,6 +1,6 @@
 /**
- * @name Goad-OS Deep Current
- * @description Goad-OS for Discord: abyssal teal glass, layered depth, and the desktop's own spring physics.
+ * @name Goad-OS Ragebait Red
+ * @description Goad-OS for Discord: deep crimson glass, layered depth, and the desktop's own spring physics.
  * @author Topmaster-codes
  * @version 1.3.0
  * @source https://github.com/Topmaster-codes/Goad-os-desktop
@@ -33,41 +33,41 @@
 }
 
 /* =====================================================================
-   2. PALETTE  (kitty, hyprfm, rofi, amane shell, logo)
+   2. PALETTE  (ragebait-red kitty, rofi, mako, amane shell, red logo)
    ===================================================================== */
 :root {
-    --goad-void: 2, 11, 14;
-    --goad-abyss: 4, 18, 23;
-    --goad-crust: 6, 26, 32;       /* #061a20 */
-    --goad-deep: 7, 28, 35;        /* #071c23 */
-    --goad-base: 10, 40, 50;       /* #0a2832 */
-    --goad-mantle: 16, 60, 72;     /* #103c48 */
-    --goad-surface: 22, 76, 88;    /* #164c58 */
-    --goad-accent-rgb: 30, 122, 152;
-    --goad-bright-rgb: 98, 183, 201;
+    --goad-void: 11, 2, 4;
+    --goad-abyss: 18, 4, 7;
+    --goad-crust: 24, 6, 9;
+    --goad-deep: 28, 7, 11;
+    --goad-base: 38, 11, 15;
+    --goad-mantle: 72, 21, 32;
+    --goad-surface: 88, 26, 40;
+    --goad-accent-rgb: 196, 35, 69;
+    --goad-bright-rgb: 255, 128, 148;
 
-    --goad-accent: #1e7a98;
-    --goad-bright: #62b7c9;
-    --goad-foam: #91dce3;
-    --goad-ice: #eff9fb;
-    --goad-ink: #d8edf1;
-    --goad-subtext: #b1d3da;
-    --goad-muted: #84b1bc;
-    --goad-faint: #56808b;
-    --goad-success: #7fc6a4;
-    --goad-warning: #e6b86c;
-    --goad-error: #e58b74;
-    --goad-violet: #8f9cc7;
+    --goad-accent: #c42345;
+    --goad-bright: #ff8094;
+    --goad-foam: #ff9aaa;
+    --goad-ice: #fff3f4;
+    --goad-ink: #f5e1e4;
+    --goad-subtext: #ead1d4;
+    --goad-muted: #d9909c;
+    --goad-faint: #a8636f;
+    --goad-success: #8eb89a;
+    --goad-warning: #e0aa66;
+    --goad-error: #f04462;
+    --goad-violet: #b05a78;
 
     --goad-edge: rgba(var(--goad-accent-rgb), .36);
     --goad-edge-lit: rgba(var(--goad-bright-rgb), .55);
 
-    --goad-grad: linear-gradient(135deg, #62b7c9 0%, #1e7a98 100%);
-    --goad-grad-ice: linear-gradient(135deg, #eff9fb 0%, #91dce3 100%);
-    --goad-grad-btn: linear-gradient(160deg, #2791b3 0%, #1e7a98 45%, #145a72 100%);
+    --goad-grad: linear-gradient(135deg, #ff8094 0%, #c42345 100%);
+    --goad-grad-ice: linear-gradient(135deg, #fff3f4 0%, #ff9aaa 100%);
+    --goad-grad-btn: linear-gradient(160deg, #de2b52 0%, #c42345 45%, #8a1830 100%);
 
     /* depth: contact, mid and ambient layers, plus a lit top edge */
-    --goad-lip: inset 0 1px 0 rgba(145, 220, 227, .09);
+    --goad-lip: inset 0 1px 0 rgba(255, 154, 170, .09);
     --goad-shadow-1:
         0 1px 2px rgba(0, 0, 0, .55),
         0 3px 8px rgba(0, 0, 0, .35);
@@ -82,7 +82,7 @@
         0 0 40px -10px rgba(var(--goad-accent-rgb), .35);
     --goad-well:
         inset 0 2px 6px rgba(0, 0, 0, .55),
-        inset 0 -1px 0 rgba(145, 220, 227, .06);
+        inset 0 -1px 0 rgba(255, 154, 170, .06);
 }
 
 /* =====================================================================
@@ -195,9 +195,9 @@
     --background-modifier-accent: rgba(var(--goad-accent-rgb), .22);
 
     /* controls */
-    --control-primary-background-default: #1e7a98;
-    --control-primary-background-hover: #248bac;
-    --control-primary-background-active: #17647d;
+    --control-primary-background-default: #c42345;
+    --control-primary-background-hover: #d92a4e;
+    --control-primary-background-active: #9d1c37;
     --control-primary-text-default: #fff;
     --control-secondary-background-default: rgba(var(--goad-surface), .72);
     --control-secondary-background-hover: rgba(var(--goad-surface), .95);
@@ -205,7 +205,7 @@
     --control-secondary-text-default: var(--goad-ink);
     --brand-360: var(--goad-bright);
     --brand-500: var(--goad-accent);
-    --brand-560: #176580;
+    --brand-560: #9e1c37;
     --blurple-50: var(--goad-accent);
     --control-brand-foreground: var(--goad-bright);
     --input-background-default: rgba(var(--goad-void), .66);
@@ -214,7 +214,7 @@
     --checkbox-background-selected-default: var(--goad-accent);
     --radio-background-selected-default: var(--goad-accent);
     --switch-background-selected-default: var(--goad-accent);
-    --switch-background-selected-hover: #248bac;
+    --switch-background-selected-hover: #d92a4e;
     --progressbar-indicator-background: var(--goad-bright);
 
     /* messages */
@@ -239,8 +239,8 @@
     --text-feedback-positive: var(--goad-success);
     --text-feedback-warning: var(--goad-warning);
     --text-feedback-critical: var(--goad-error);
-    --badge-notification-background: #c9604b;
-    --background-feedback-notification: #c9604b;
+    --badge-notification-background: #d9304f;
+    --background-feedback-notification: #d9304f;
 
     --scrollbar-thin-thumb: rgba(var(--goad-accent-rgb), .5);
     --scrollbar-thin-track: transparent;
@@ -362,7 +362,7 @@ section[class*="title_"] [class*="children_"]::after { display: none; }
 [class*="listItem_"]:hover [class*="blobContainer_"] {
     scale: 1.14;
     translate: 2px -1px;
-    filter: drop-shadow(0 8px 8px rgba(0, 0, 0, .65)) drop-shadow(0 0 8px rgba(98, 183, 201, .45));
+    filter: drop-shadow(0 8px 8px rgba(0, 0, 0, .65)) drop-shadow(0 0 8px rgba(255, 128, 148, .45));
 }
 [class*="listItem_"]:active [class*="blobContainer_"] {
     scale: .9;
@@ -371,7 +371,7 @@ section[class*="title_"] [class*="children_"]::after { display: none; }
 }
 [class*="pill_"] [class*="item_"] {
     background: var(--goad-grad-ice) !important;
-    box-shadow: 0 0 10px rgba(145, 220, 227, .75);
+    box-shadow: 0 0 10px rgba(255, 154, 170, .75);
 }
 
 /* ---------------------------------------------------------------------
@@ -474,8 +474,8 @@ nav[class*="guilds_"]:not(:hover):has([class*="numberBadge_"]) [class*="listItem
     width: 8px !important;
     height: 8px;
     border-radius: 50%;
-    background: var(--goad-error);
-    box-shadow: 0 0 9px 1px rgba(229, 139, 116, .8);
+    background: #f4cb8a;
+    box-shadow: 0 0 9px 1px rgba(244, 203, 138, .8);
     animation: goad-pop .7s var(--goad-spring-bounce) backwards;
 }
 
@@ -543,7 +543,7 @@ nav[class*="guilds_"]:hover :is(div, span, ul):has([data-list-item-id="guildsnav
     content: "";
     position: absolute;
     inset: 1px;
-    background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221000%22%20height%3D%221000%22%20viewBox%3D%220%200%201000%201000%22%20role%3D%22img%22%20aria-label%3D%22Goad-OS%20G%20logo%22%3E%3Ctitle%3EGoad-OS%20G%20logo%3C%2Ftitle%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22ga%22%20gradientUnits%3D%22userSpaceOnUse%22%20x1%3D%22250%22%20y1%3D%22150%22%20x2%3D%22550%22%20y2%3D%22850%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23eff9fb%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2391dce3%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22gb%22%20gradientUnits%3D%22userSpaceOnUse%22%20x1%3D%22800%22%20y1%3D%22430%22%20x2%3D%22600%22%20y2%3D%22860%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2362b7c9%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231e7a98%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url%28%23ga%29%22%20d%3D%22M356%20150%20L936%20150%20L756%20300%20L396%20300%20L288%20390%20L244%20610%20L316%20700%20L610%20700%20L430%20850%20L216%20850%20L64%20660%20L128%20340Z%22%2F%3E%3Cpath%20fill%3D%22url%28%23gb%29%22%20d%3D%22M583%20440%20L848%20440%20L802%20670%20L586%20850%20L486%20850%20L618%20740%20L651%20575%20L421%20575Z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+    background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221000%22%20height%3D%221000%22%20viewBox%3D%220%200%201000%201000%22%20role%3D%22img%22%20aria-label%3D%22Goad-OS%20G%20logo%22%3E%3Ctitle%3EGoad-OS%20G%20logo%3C%2Ftitle%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22ga%22%20gradientUnits%3D%22userSpaceOnUse%22%20x1%3D%22250%22%20y1%3D%22150%22%20x2%3D%22550%22%20y2%3D%22850%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23fff3f4%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ff9aaa%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22gb%22%20gradientUnits%3D%22userSpaceOnUse%22%20x1%3D%22800%22%20y1%3D%22430%22%20x2%3D%22600%22%20y2%3D%22860%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23ff8094%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23c42345%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url%28%23ga%29%22%20d%3D%22M356%20150%20L936%20150%20L756%20300%20L396%20300%20L288%20390%20L244%20610%20L316%20700%20L610%20700%20L430%20850%20L216%20850%20L64%20660%20L128%20340Z%22%2F%3E%3Cpath%20fill%3D%22url%28%23gb%29%22%20d%3D%22M583%20440%20L848%20440%20L802%20670%20L586%20850%20L486%20850%20L618%20740%20L651%20575%20L421%20575Z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
     filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .7));
     pointer-events: none;
 }
@@ -580,12 +580,12 @@ li[class*="containerDefault_"] [class*="modeSelected_"] [class*="link_"],
 li[class*="containerDefault_"] [class*="selected_"] [class*="link_"],
 [class*="privateChannels_"] li [class*="interactiveSelected_"],
 [class*="privateChannels_"] li [class*="selected_"][class*="interactive_"] {
-    background: linear-gradient(90deg, rgba(30, 122, 152, .62), rgba(30, 122, 152, .24)) !important;
+    background: linear-gradient(90deg, rgba(196, 35, 69, .62), rgba(196, 35, 69, .24)) !important;
     box-shadow:
-        inset 0 0 0 1px rgba(98, 183, 201, .55),
+        inset 0 0 0 1px rgba(255, 128, 148, .55),
         inset 3px 0 0 var(--goad-foam),
         var(--goad-shadow-1),
-        0 0 18px -6px rgba(98, 183, 201, .7);
+        0 0 18px -6px rgba(255, 128, 148, .7);
 }
 
 /* avatars pop */
@@ -603,7 +603,7 @@ li[class*="containerDefault_"] [class*="selected_"] [class*="link_"],
     transition: background-color .15s, box-shadow .25s var(--goad-ease);
 }
 [class*="messageListItem_"] > [class*="message_"]:hover {
-    box-shadow: inset 2px 0 0 rgba(98, 183, 201, .75), inset 0 0 0 1px rgba(30, 122, 152, .18);
+    box-shadow: inset 2px 0 0 rgba(255, 128, 148, .75), inset 0 0 0 1px rgba(196, 35, 69, .18);
 }
 
 /* only the newest rows animate, so scrolling through history stays still */
@@ -612,13 +612,13 @@ li[class*="containerDefault_"] [class*="selected_"] [class*="link_"],
 }
 
 [class*="messageListItem_"] img[class*="avatar_"] {
-    box-shadow: 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 1px rgba(98, 183, 201, .28);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 128, 148, .28);
     transition: scale .6s var(--goad-spring-bounce);
 }
 [class*="messageListItem_"] img[class*="avatar_"]:hover { scale: 1.12; }
 
 [class*="markup_"] code {
-    border: 1px solid rgba(30, 122, 152, .35);
+    border: 1px solid rgba(196, 35, 69, .35);
     border-radius: 5px;
     background: rgba(var(--goad-void), .78) !important;
 }
@@ -647,7 +647,7 @@ article[class*="embed"],
 }
 [class*="reactions_"] [class*="reaction_"]:hover { scale: 1.1; translate: 0 -2px; }
 [class*="reactions_"] [class*="reaction_"]:active { scale: .88; transition-duration: .08s; }
-[class*="reactionMe_"] { box-shadow: 0 0 14px -3px rgba(98, 183, 201, .75) !important; }
+[class*="reactionMe_"] { box-shadow: 0 0 14px -3px rgba(255, 128, 148, .75) !important; }
 
 /* message hover toolbar */
 [class*="buttonsInner_"], [class*="buttonContainer_"] > [class*="buttons_"] > [class*="wrapper_"] {
@@ -662,7 +662,7 @@ article[class*="embed"],
    ===================================================================== */
 div[class*="channelTextArea_"] {
     background:
-        linear-gradient(180deg, rgba(145, 220, 227, .075), rgba(145, 220, 227, .015) 55%),
+        linear-gradient(180deg, rgba(255, 154, 170, .075), rgba(255, 154, 170, .015) 55%),
         rgba(var(--goad-mantle), var(--goad-chatbox-alpha)) !important;
     -webkit-backdrop-filter: blur(10px) saturate(1.25);
     backdrop-filter: blur(10px) saturate(1.25);
@@ -694,8 +694,8 @@ div[class*="channelTextArea_"]:focus-within {
     box-shadow:
         var(--goad-shadow-2),
         var(--goad-lip),
-        0 0 0 3px rgba(30, 122, 152, .28),
-        0 0 26px -4px rgba(98, 183, 201, .5);
+        0 0 0 3px rgba(196, 35, 69, .28),
+        0 0 26px -4px rgba(255, 128, 148, .5);
 }
 [class*="channelTextArea_"] [class*="buttons_"] > * {
     transition: scale .55s var(--goad-spring-bounce);
@@ -709,9 +709,9 @@ div[class*="channelTextArea_"]:focus-within {
 button[class*="lookFilled_"][class*="colorBrand_"],
 button[class*="button_"][class*="primary_"] {
     background: var(--goad-grad-btn) !important;
-    border: 1px solid rgba(145, 220, 227, .32) !important;
-    box-shadow: 0 5px 14px -3px rgba(0, 0, 0, .7), 0 0 16px -6px rgba(98, 183, 201, .7),
-                inset 0 1px 0 rgba(239, 249, 251, .2);
+    border: 1px solid rgba(255, 154, 170, .32) !important;
+    box-shadow: 0 5px 14px -3px rgba(0, 0, 0, .7), 0 0 16px -6px rgba(255, 128, 148, .7),
+                inset 0 1px 0 rgba(255, 243, 244, .2);
 }
 button[class*="lookFilled_"],
 button[class*="button_"][class*="primary_"],
@@ -827,7 +827,7 @@ div[role="menu"] [role^="menuitem"][class*="focused_"] {
 [class*="sidebarRegion_"] { background: rgba(var(--goad-void), .62) !important; }
 
 .vc-addon-card {
-    background: linear-gradient(160deg, rgba(16, 60, 72, .6), rgba(6, 26, 32, .75)) !important;
+    background: linear-gradient(160deg, rgba(72, 21, 32, .6), rgba(38, 11, 15, .75)) !important;
     border: 1px solid var(--goad-edge);
     border-radius: var(--goad-radius);
     box-shadow: var(--goad-shadow-2), var(--goad-lip);
@@ -836,7 +836,7 @@ div[role="menu"] [role^="menuitem"][class*="focused_"] {
 .vc-addon-card:hover { translate: 0 -4px; border-color: var(--goad-edge-lit); }
 
 [class*="numberBadge_"] {
-    box-shadow: 0 2px 6px rgba(0, 0, 0, .65), 0 0 9px -1px rgba(229, 139, 116, .75);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .65), 0 0 9px -1px rgba(240, 68, 98, .75);
     animation: goad-pop .7s var(--goad-spring-bounce) backwards;
 }
 [class*="divider_"][class*="isUnread_"] { border-color: var(--goad-error); }
@@ -849,7 +849,7 @@ div[role="menu"] [role^="menuitem"][class*="focused_"] {
 ::-webkit-scrollbar-thumb:hover { background-color: var(--goad-bright) !important; }
 ::-webkit-scrollbar-track { background-color: transparent !important; border-color: transparent !important; }
 
-::selection { background: #1e7a98; color: #f0fbfd; }
+::selection { background: #c42345; color: #ffffff; }
 [class*="slateTextArea_"], input, textarea { caret-color: var(--goad-bright); }
 
 /* =====================================================================
@@ -863,8 +863,10 @@ section[class*="panels_"] {
     box-sizing: border-box;
     overflow: hidden;
 }
-nav[class*="guilds_"],
-[class*="sidebarList_"] {
+/* Discord already accounts for the app-panel height in the channel sidebar.
+   Reserve extra room only for the server rail; doing it on sidebarList_ too
+   shortens the channel scroller a second time and hides lower channels. */
+nav[class*="guilds_"] {
     margin-bottom: calc(var(--custom-app-panels-height, 56px) + var(--goad-gap) * 2) !important;
 }
 [class*="sidebarList_"] [class*="scroller_"] { margin-bottom: 0 !important; }
