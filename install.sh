@@ -119,6 +119,25 @@ install_if_missing() {
     install_file "$source" "$target" "$key"
 }
 
+# For a settings file that an older release shipped: replace it only if the
+# user never changed it, meaning it matches one of the given SHA-256 sums.
+# "installed_path" is a path the installer wrote into the file, and "repo_path"
+# is what the repository has there; it is swapped back before comparing.
+upgrade_if_unmodified() {
+    local source="$1" target="$2" key="$3" installed_path="$4" repo_path="$5" sum known
+    shift 5
+    if [[ -f "$target" && ! -L "$target" ]]; then
+        sum="$(sed "s#$installed_path#$repo_path#" "$target" | sha256sum)"
+        for known in "$@"; do
+            if [[ "${sum%% *}" == "$known" ]]; then
+                install_file "$source" "$target" "$key"
+                return 0
+            fi
+        done
+    fi
+    install_if_missing "$source" "$target" "$key"
+}
+
 # Arguments after the third name files, relative to the tree, that are handled
 # with install_if_missing.
 install_tree() {
@@ -143,7 +162,7 @@ cargo build --release --locked --manifest-path "$ROOT/Cargo.toml" --target-dir "
 install_file "$TARGET_DIR/release/amane-shell" "$BIN_HOME/amane-shell" 'local-bin/amane-shell'
 
 printf 'Installing Amane user configuration...\n'
-for dir in scripts rofi kitty; do
+for dir in scripts rofi kitty qt hyprlock hyprfm/variants; do
     install_tree "$ROOT/$dir" "$AMANE_HOME/$dir" "config/amane/$dir"
 done
 for file in mako.conf mako-red.conf; do
@@ -169,11 +188,25 @@ fi
 install_file "$ROOT/fastfetch/goad-os.txt" "$CONFIG_HOME/fastfetch/goad-os.txt" 'config/fastfetch/goad-os.txt'
 tmp="$(mktemp)"
 sed "s#~/.config/fastfetch/goad-os.txt#$CONFIG_HOME/fastfetch/goad-os.txt#" "$ROOT/fastfetch/config.jsonc" >"$tmp"
-install_if_missing "$tmp" "$CONFIG_HOME/fastfetch/config.jsonc" 'config/fastfetch/config.jsonc'
+upgrade_if_unmodified "$tmp" "$CONFIG_HOME/fastfetch/config.jsonc" 'config/fastfetch/config.jsonc' \
+    "$CONFIG_HOME/fastfetch/goad-os.txt" '~/.config/fastfetch/goad-os.txt' \
+    4d75ad1039764995ff6d1c1998e87e65ef735b3a36cb594f1fdf3b8c53d91fe6 \
+    d8612c3f04fbf92dc2b99be741cffca756375768f2f633703ff63e5b727fbf3b
 rm -f -- "$tmp"
-install_tree "$ROOT/hyprfm/themes" "$CONFIG_HOME/hyprfm/themes" 'config/hyprfm/themes'
-install_tree "$ROOT/qt5ct/colors" "$CONFIG_HOME/qt5ct/colors" 'config/qt5ct/colors'
-install_tree "$ROOT/qt6ct/colors" "$CONFIG_HOME/qt6ct/colors" 'config/qt6ct/colors'
+
+# App colors that follow the theme picker, installed in the saved theme so that
+# reinstalling doesn't switch them back to blue. apply-theme updates them later.
+ACTIVE_THEME='default-blue'
+if [[ -r "$STATE_HOME/amane/theme" ]]; then
+    IFS= read -r ACTIVE_THEME <"$STATE_HOME/amane/theme" || true
+fi
+[[ "$ACTIVE_THEME" == ragebait-red ]] || ACTIVE_THEME='default-blue'
+install_file "$ROOT/hyprfm/variants/$ACTIVE_THEME.toml" "$CONFIG_HOME/hyprfm/themes/amane-teal.toml" 'config/hyprfm/themes/amane-teal.toml'
+install_file "$ROOT/hyprfm/variants/$ACTIVE_THEME-light.toml" "$CONFIG_HOME/hyprfm/themes/amane-teal-light.toml" 'config/hyprfm/themes/amane-teal-light.toml'
+for version in 5 6; do
+    install_file "$ROOT/qt/$ACTIVE_THEME.conf" "$CONFIG_HOME/qt${version}ct/colors/amane-teal.conf" "config/qt${version}ct/colors/amane-teal.conf"
+done
+install_file "$ROOT/hyprlock/$ACTIVE_THEME.conf" "$HYPR_HOME/amane-lock-theme.conf" 'config/hypr/amane-lock-theme.conf'
 for version in 5 6; do
     qt_file="$CONFIG_HOME/qt${version}ct/qt${version}ct.conf"
     tmp="$(mktemp)"
@@ -186,6 +219,16 @@ mkdir -p "$HYPR_HOME"
 # Hyprland reads hyprland.lua in preference to hyprland.conf.
 had_hyprland_lua=0
 [[ -e "$HYPR_HOME/hyprland.lua" || -L "$HYPR_HOME/hyprland.lua" ]] && had_hyprland_lua=1
+tmp="$(mktemp)"
+sed "s#~/.config/hypr/amane-lock-theme.conf#$HYPR_HOME/amane-lock-theme.conf#" "$ROOT/hypr/hyprlock.conf" >"$tmp"
+chmod 644 "$tmp"
+upgrade_if_unmodified "$tmp" "$HYPR_HOME/hyprlock.conf" 'config/hypr/hyprlock.conf' \
+    "$HYPR_HOME/amane-lock-theme.conf" '~/.config/hypr/amane-lock-theme.conf' \
+    9c0ae8c9d9354dbdd555930537fb84ba3062caef9014bd40f9ea3212f099e95c
+rm -f -- "$tmp"
+if ! grep -Fq 'amane-lock-theme.conf' "$HYPR_HOME/hyprlock.conf" 2>/dev/null; then
+    printf '  note: your hyprlock.conf was left as it is, so the lock screen will not follow the theme picker. See hypr/hyprlock.conf in this checkout.\n'
+fi
 # These hold per-user and per-machine settings, so an existing one is never
 # replaced. deep-current.lua, the Amane integration, is always updated.
 install_tree "$ROOT/hypr" "$HYPR_HOME" 'config/hypr' \
@@ -298,11 +341,7 @@ if (( SYSTEM_GREETER )); then
     # The greeter runs as its own user and cannot read your home directory, so
     # it keeps a copy of the theme choice. You own that one file, which lets the
     # theme picker (scripts/apply-theme) update it without sudo.
-    greeter_theme='default-blue'
-    if [[ -r "$STATE_HOME/amane/theme" ]]; then
-        IFS= read -r greeter_theme <"$STATE_HOME/amane/theme" || true
-    fi
-    [[ "$greeter_theme" == ragebait-red ]] || greeter_theme='default-blue'
+    greeter_theme="$ACTIVE_THEME"
 
     # Skip the backup when nothing would change, so that reinstalling doesn't
     # leave a copy of this greeter's own config as the newest backup.

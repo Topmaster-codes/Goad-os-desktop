@@ -37,6 +37,10 @@ These files are installed only if you don't have them:
 - `~/.config/qt5ct/qt5ct.conf` and `~/.config/qt6ct/qt6ct.conf`
 - `~/.config/fastfetch/config.jsonc`
 
+The one exception: a `hyprlock.conf` or Fastfetch `config.jsonc` that you never
+edited (it matches an earlier Goad-OS version exactly) is updated, after a
+backup, so it picks up the theme colors.
+
 Later changes to these files in the project don't reach an existing install. To
 take a new version, move your file aside and run the installer again, then copy
 your own settings back in. `deep-current.lua`, the scripts and the theme files
@@ -50,7 +54,13 @@ or video to all monitors or choose a monitor and assign it its own image or
 video from `~/Pictures/wallpapers`. Per-monitor assignments and the all-monitor
 fallback are restored at login. The picker also switches the Rofi menus between
 Default Blue and Ragebait Red; the theme updates the Amane bar, Mako
-notifications, and Kitty colors. Wallpaper and theme selections are saved under
+notifications, Kitty, HyprFM, Qt apps, the lock screen and window borders.
+Fastfetch follows the Kitty colors. Qt apps that are already open change when
+you restart them. HyprFM and Qt keep the theme file names `amane-teal` and
+`amane-teal-light`, so existing settings still work; the picker overwrites those
+files, so save your own color changes under another name. If you edited your
+`hyprlock.conf`, copy the `source` line and the `$goad_` colors from
+`hypr/hyprlock.conf` into it. Wallpaper and theme selections are saved under
 `~/.local/state/amane`.
 
 Videos (MP4, MKV, WebM, MOV, AVI, M4V, and GIF) appear in the same list as

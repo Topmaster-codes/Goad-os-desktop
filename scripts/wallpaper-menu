@@ -53,6 +53,8 @@ case "$choice" in
     "Theme: Default Blue"|"Theme: Default Blue (current)")
         if save_state "$THEME_STATE" "default-blue"; then
             if "$SCRIPT_DIR/apply-theme"; then
+                # Reload so deep-current.lua picks up the new border colors.
+                hyprctl reload >/dev/null 2>&1 || true
                 notify "Switched to the default blue theme."
             else
                 notify "The blue theme was saved, but Mako could not be updated."
@@ -67,6 +69,8 @@ case "$choice" in
     "Theme: Ragebait Red"|"Theme: Ragebait Red (current)")
         if save_state "$THEME_STATE" "ragebait-red"; then
             if "$SCRIPT_DIR/apply-theme"; then
+                # Reload so deep-current.lua picks up the new border colors.
+                hyprctl reload >/dev/null 2>&1 || true
                 notify "Switched to the ragebait red theme."
             else
                 notify "The ragebait red theme was saved, but Mako could not be updated."

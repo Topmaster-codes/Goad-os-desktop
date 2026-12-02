@@ -34,7 +34,7 @@ struct Palette {
 
 const BLUE_PALETTE: Palette = Palette {
     accent: Color::rgba(30, 122, 152, 255),
-    ink: Color::rgba(220, 241, 245, 255),
+    ink: Color::rgba(216, 237, 241, 255),
     muted: Color::rgba(132, 177, 188, 255),
     panel: Color::rgba(10, 40, 50, 224),
     panel_soft: Color::rgba(16, 60, 72, 205),

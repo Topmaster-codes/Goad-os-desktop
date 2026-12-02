@@ -17,6 +17,27 @@ if monitor_state then
 end
 
 
+-- Window borders follow the theme picker. This loads after looks.lua, so these
+-- override its border colors. Delete this block to use your own.
+local border_active = { "rgba(1e7a98ff)", "rgba(0a2832ff)" }
+local border_inactive = "rgba(103c48aa)"
+local theme_state = io.open(state_home .. "/amane/theme", "r")
+if theme_state then
+    if theme_state:read("*l") == "ragebait-red" then
+        border_active = { "rgba(c42345ff)", "rgba(260b0fff)" }
+        border_inactive = "rgba(481520aa)"
+    end
+    theme_state:close()
+end
+hl.config({
+    general = {
+        col = {
+            active_border = { colors = border_active, angle = 45 },
+            inactive_border = border_inactive,
+        },
+    },
+})
+
 -- Use the Qt 6 configuration tool for Qt applications.
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 

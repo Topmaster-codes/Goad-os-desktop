@@ -1,0 +1,20 @@
+# Goad-OS Ragebait Red. Terminal colors match kitty/themes/ragebait-red.conf.
+[colors]
+base    = "#260b0f"
+mantle  = "#481520"
+crust   = "#180609"
+surface = "#581a28"
+overlay = "#c42345"
+text    = "#f5e1e4"
+subtext = "#ead1d4"
+muted   = "#d9909c"
+accent  = "#c42345"
+success = "#8eb89a"
+warning = "#e0aa66"
+error   = "#f04462"
+
+[terminal]
+palette = [
+    "#1c070b", "#f04462", "#8eb89a", "#e0aa66", "#c42345", "#b05a78", "#b05f67", "#ead1d4",
+    "#65303c", "#ff8094", "#b7ddb2", "#f4cb8a", "#ff8094", "#da86a5", "#dc9299", "#fff3f4",
+]

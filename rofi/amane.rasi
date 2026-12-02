@@ -65,7 +65,7 @@ element {
     padding: 8px 10px;
     border-radius: 8px;
     background-color: transparent;
-    text-color: @foreground;
+    text-color: #d8edf1ff;
 }
 
 element selected {

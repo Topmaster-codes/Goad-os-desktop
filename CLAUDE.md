@@ -58,19 +58,28 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   monitor, layer blur and animation rules, keybinds (Super+Space drun, Super+O power
   profile, Super+W wallpaper), starts `start-amane-services`. Uses the Hyprland 0.55+
   Lua API (`hl.*`).
-- Themes: `rofi/amane*.rasi`, `mako*.conf`, `kitty/themes/*`, each in a blue and a red
-  variant. `hyprfm/`, `qt5ct/`, `qt6ct/`, `fastfetch/` and `hypr/hyprlock.conf` are
-  teal/static and do not follow the theme switch.
+- Themes: `rofi/amane*.rasi`, `mako*.conf`, `kitty/themes/*`, `hyprfm/variants/*`
+  (dark and light), `qt/*` (Qt 5 and 6 share one file) and `hyprlock/*`, each in a blue
+  and a red variant. `apply-theme` copies the HyprFM, Qt and hyprlock ones over fixed
+  names (`amane-teal*`, `~/.config/hypr/amane-lock-theme.conf`). Window borders are set
+  in `deep-current.lua`; `wallpaper-menu` runs `hyprctl reload` to apply them.
+  Fastfetch uses ANSI slots, so it follows Kitty.
+- Palette (blue / red): base `0a2832`/`260b0f`, mantle `103c48`/`481520`, surface
+  `164c58`/`581a28`, accent `1e7a98`/`c42345`, bright `62b7c9`/`ff8094`, ink
+  `d8edf1`/`f5e1e4`, muted `84b1bc`/`d9909c`. The full set is at the top of the Discord
+  themes in `vencordandotherdiscordclients-themes/`.
 - `greetd/`: themed login screen, installed by `install.sh --system-greeter`.
   `config.toml` (greetd), `tuigreet.toml` (needs tuigreet 0.11+; ANSI color names
   only), `greeter` (launcher: console palette, katakana unimap, intro, fallback to a
   plain tuigreet; deliberately no `set -e`).
 - `install.sh` (builds, then installs `scripts/ rofi/ kitty/` to `~/.config/amane`
-  and `hypr/` to `~/.config/hypr`), `bundle.sh`, `.github/workflows/ci.yml`.
+  and `hypr/` to `~/.config/hypr`; theme variants also go under `~/.config/amane`), `bundle.sh`, `.github/workflows/ci.yml`.
   `install.sh` only installs personal settings when missing: `hypr/{hyprland,input,
   looks,monitors}.lua`, `hypr/hyprlock.conf`, the qt5ct/qt6ct `.conf` files and
   fastfetch `config.jsonc`. So a fix in those never reaches existing installs; put
-  integration changes in `deep-current.lua` or the scripts. It refuses to run as
+  integration changes in `deep-current.lua` or the scripts. `hyprlock.conf` and
+  `config.jsonc` are also replaced when unmodified: if you change either, add the
+  previously shipped file's SHA-256 to its `upgrade_if_unmodified` call. It refuses to run as
   root, builds with `--locked`, and its `check_tools` list needs updating when a
   script starts using a new command.
 
@@ -97,12 +106,13 @@ Runtime, in `RUNTIME_DIR=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-~/.cache}/amane}`.
 `mako.conf`, `*.log`, `amane-mpvpaper/<monitor>.pid`. The rofi lock is
 `$XDG_RUNTIME_DIR/deep-current/rofi.lock`.
 
-## Themes are hardcoded in five code files
+## Themes are hardcoded in several code files
 
 Ids are `default-blue` and `ragebait-red`. A new theme must touch `palette()` in
-`src/main.rs`, `scripts/rofi-single`, both `case` blocks in `scripts/apply-theme`, and
+`src/main.rs`, `scripts/rofi-single`, the `case` blocks in `scripts/apply-theme`, and
 the theme labels and `case` arms in `scripts/wallpaper-menu`, plus the paired
-rofi/mako/kitty files, plus the palette `case` in `greetd/greeter`. The bar reads its palette once at startup, which is why
+rofi/mako/kitty/hyprfm/qt/hyprlock files, plus the palette `case` in `greetd/greeter`,
+the border colors in `hypr/deep-current.lua` and the theme check in `install.sh`. The bar reads its palette once at startup, which is why
 `apply-theme` restarts it.
 
 ## Script conventions

@@ -42,6 +42,34 @@ if [[ -f "$GREETER_THEME" && -w "$GREETER_THEME" ]]; then
     fi
 fi
 
+# HyprFM, Qt and hyprlock each read a fixed file name that the user's own
+# settings point to, so the selected colors are copied over that file. HyprFM
+# reloads its theme live; Qt apps pick it up when they next start. A failure
+# here doesn't stop the rest.
+case "$theme" in
+    ragebait-red) theme_id='ragebait-red' ;;
+    *) theme_id='default-blue' ;;
+esac
+
+copy_theme_file() {
+    local source="$1" target="$2" temporary="$2.tmp.$$"
+    [[ -r "$source" ]] || return 0
+    cmp -s -- "$source" "$target" && return 0
+    if ! mkdir -p -- "$(dirname -- "$target")" \
+        || ! install -m 644 -- "$source" "$temporary" \
+        || ! mv -f -- "$temporary" "$target"; then
+        rm -f -- "$temporary"
+        printf 'Could not write theme file: %s\n' "$target" >&2
+    fi
+}
+
+copy_theme_file "$AMANE_DIR/hyprfm/variants/$theme_id.toml" "$CONFIG_HOME/hyprfm/themes/amane-teal.toml"
+copy_theme_file "$AMANE_DIR/hyprfm/variants/$theme_id-light.toml" "$CONFIG_HOME/hyprfm/themes/amane-teal-light.toml"
+for qt_version in 5 6; do
+    copy_theme_file "$AMANE_DIR/qt/$theme_id.conf" "$CONFIG_HOME/qt${qt_version}ct/colors/amane-teal.conf"
+done
+copy_theme_file "$AMANE_DIR/hyprlock/$theme_id.conf" "$CONFIG_HOME/hypr/amane-lock-theme.conf"
+
 if command -v mako >/dev/null 2>&1 && [[ -r "$source_config" ]]; then
     mkdir -p -- "$RUNTIME_DIR"
     temporary="$ACTIVE_MAKO_CONFIG.tmp.$$"

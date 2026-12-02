@@ -1,0 +1,20 @@
+# Goad-OS Default Blue. Terminal colors match kitty/themes/default-blue.conf.
+[colors]
+base    = "#0a2832"
+mantle  = "#103c48"
+crust   = "#061a20"
+surface = "#164c58"
+overlay = "#1e7a98"
+text    = "#d8edf1"
+subtext = "#b1d3da"
+muted   = "#84b1bc"
+accent  = "#1e7a98"
+success = "#7fc6a4"
+warning = "#e6b86c"
+error   = "#e58b74"
+
+[terminal]
+palette = [
+    "#071c23", "#d06f78", "#71b7a2", "#c4a86b", "#1e7a98", "#8f9cc7", "#61b9c3", "#c2d9de",
+    "#31545d", "#ed8990", "#9ad9bd", "#e6c98b", "#62b7c9", "#b0bee8", "#91dce3", "#eff9fb",
+]
