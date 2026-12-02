@@ -1,0 +1,20 @@
+# Goad-OS Ragebait Red, light mode for HyprFM's Dark Mode switch.
+[colors]
+base    = "#fbeef0"
+mantle  = "#f5e1e4"
+crust   = "#ead1d4"
+surface = "#fff8f9"
+overlay = "#d9909c"
+text    = "#3c1219"
+subtext = "#65303c"
+muted   = "#8c4a57"
+accent  = "#a81d3b"
+success = "#37684a"
+warning = "#805010"
+error   = "#b01c37"
+
+[terminal]
+palette = [
+    "#65303c", "#b01c37", "#37684a", "#805010", "#a81d3b", "#8a3a5c", "#99414d", "#3c1219",
+    "#8c4a57", "#c42345", "#427b58", "#945f18", "#c42345", "#a14a70", "#ad505c", "#1c070b",
+]
