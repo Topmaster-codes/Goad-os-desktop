@@ -14,9 +14,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use amane::{
-    Align, App, Battery, Center, Color, End, Full, Horizontal, InputArea, Layer, LayerWindow,
-    Margin, Padding, Parent, Rectangle, Row, Scroll, Service, SpaceBetween, Stack, Start, Text,
-    Vertical, Widget, Workspaces, Zone, request_frame,
+    Align, App, Battery, Center, Color, End, Full, Horizontal, InputArea, Key, Keyboard, Layer,
+    LayerWindow, Margin, Padding, Parent, Rectangle, Row, Scroll, Service, SpaceBetween, Stack,
+    Start, Text, Vertical, Widget, Workspaces, Zone, request_frame,
 };
 
 use crate::center_menu::NowPlaying;
@@ -931,6 +931,13 @@ fn bar() -> LayerWindow {
     let visible = shown || progress > 0.001;
     let menu_open = center_menu::is_open();
     let notices = notifications::advance();
+    // keys only reach the bar while it has keyboard focus, so it takes it just
+    // while a menu is open, and gives it back the moment that menu closes
+    let keyboard = if menu_open || notifications::is_open() {
+        Keyboard::Exclusive
+    } else {
+        Keyboard::None
+    };
     let status = status_panel().opacity(notices.status_opacity());
     let side_panels = Row::new(vec![Box::new(workspace_panel()), Box::new(status)])
         .width(Parent)
@@ -971,6 +978,13 @@ fn bar() -> LayerWindow {
         .layer(Layer::Top)
         .space(Zone::Respect)
         .namespace("amane-bar")
+        .keyboard(keyboard)
+        .on_key(|key| {
+            if matches!(key, Key::Escape) {
+                center_menu::close();
+                notifications::close();
+            }
+        })
         .input_region(input_region(menu_open))
         .visible(visible)
         .child(
