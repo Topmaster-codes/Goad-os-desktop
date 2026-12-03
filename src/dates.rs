@@ -199,21 +199,38 @@ pub fn plan(date_input: &str, time_input: &str, now: &str) -> Result<String, &'s
     Ok(moment)
 }
 
-// "Tue, Dec 1 at 11:16 PM"
-pub fn describe(moment: &str) -> String {
-    let Some(((year, month, day), (hour, minute))) = parse_stamp(moment) else {
-        return moment.to_owned();
-    };
+// "11:16 PM"
+pub fn clock((hour, minute): Time) -> String {
     let (hour, meridiem) = match hour {
         0 => (12, "AM"),
         1..=11 => (hour, "AM"),
         12 => (12, "PM"),
         _ => (hour - 12, "PM"),
     };
+    format!("{hour}:{minute:02} {meridiem}")
+}
+
+fn short_weekday((year, month, day): Date) -> &'static str {
+    WEEKDAYS[weekday(year, month, day) as usize]
+}
+
+// "Fri, December 25"
+pub fn day_title(date: Date) -> String {
+    let (_, month, day) = date;
+    format!("{}, {} {day}", short_weekday(date), month_name(month))
+}
+
+// "Tue, Dec 1 at 11:16 PM"
+pub fn describe(moment: &str) -> String {
+    let Some((date, time)) = parse_stamp(moment) else {
+        return moment.to_owned();
+    };
+    let (_, month, day) = date;
     format!(
-        "{}, {} {day} at {hour}:{minute:02} {meridiem}",
-        WEEKDAYS[weekday(year, month, day) as usize],
+        "{}, {} {day} at {}",
+        short_weekday(date),
         &month_name(month)[..3],
+        clock(time),
     )
 }
 
@@ -357,5 +374,8 @@ mod tests {
         assert_eq!(describe("2026-12-25 00:05"), "Fri, Dec 25 at 12:05 AM");
         assert_eq!(describe("2027-01-02 12:00"), "Sat, Jan 2 at 12:00 PM");
         assert_eq!(describe("garbled"), "garbled");
+        assert_eq!(clock((0, 0)), "12:00 AM");
+        assert_eq!(clock((14, 5)), "2:05 PM");
+        assert_eq!(day_title((2026, 12, 25)), "Fri, December 25");
     }
 }

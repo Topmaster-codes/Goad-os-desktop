@@ -93,8 +93,11 @@ date, weather, media controls, a small visualizer, volume, microphone mute, the
 audio device menu, and a calendar. Click the top of the menu to fold it back, or
 just move the pointer away. Escape closes it too. The visualizer needs `cava`
 (optional; it only runs while the menu is open). The Calendar button swaps the
-controls for a month view, with a dot on each day that has a reminder; use the
-arrows to change month and Back to return to the controls. Weather needs `curl` and `jq` and comes from
+controls for a month view. A day with reminders is boxed and badged with how
+many it has. Click any day to list its reminders with their times (scroll if
+there are many), and **‹ Month** to go back. Use the arrows to change month and
+Back to return to the controls. A reminder leaves the calendar once it has gone
+off. Weather needs `curl` and `jq` and comes from
 [wttr.in](https://wttr.in), refreshed every 15 minutes while the bar runs. By
 default wttr.in guesses the location from your IP address, and the locale picks
 the units. To set either, create `~/.config/amane/weather.conf`, then restart

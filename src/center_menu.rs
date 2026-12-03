@@ -12,6 +12,7 @@ use amane::{
     Row, Service, Stack, Start, Widget, window_size,
 };
 
+use crate::bounce::pressable;
 use crate::calendar;
 use crate::morph::{Morph, mix, ramp};
 use crate::visualizer::{self, Visualizer};
@@ -599,8 +600,12 @@ fn device_row() -> Row {
         close();
         crate::launch_audio_device_menu();
     });
-    let calendar_button =
-        button(third, 24.0, "\u{f00ed}  Calendar", 9.0, false).on_click(|_| calendar::show());
+    let calendar_button = pressable(
+        button(third, 24.0, "\u{f00ed}  Calendar", 9.0, false),
+        ("calendar-open", 0),
+        0.08,
+        calendar::show,
+    );
 
     Row::new(vec![
         Box::new(microphone),

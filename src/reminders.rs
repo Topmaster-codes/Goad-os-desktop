@@ -130,10 +130,10 @@ impl Reminders {
         save(&reminders.items);
     }
 
-    // which days of a month have a reminder, indexed by the day of the month
-    pub fn marked_days(&self, year: i32, month: u32) -> [bool; 32] {
+    // how many reminders each day of a month has, indexed by the day of the month
+    pub fn day_counts(&self, year: i32, month: u32) -> [usize; 32] {
         let prefix = format!("{year:04}-{month:02}-");
-        let mut marked = [false; 32];
+        let mut counts = [0; 32];
         for item in &self.items {
             let day = item
                 .when
@@ -141,10 +141,20 @@ impl Reminders {
                 .and_then(|rest| rest.get(..2))
                 .and_then(|day| day.parse::<usize>().ok());
             if let Some(day) = day.filter(|day| (1..=31).contains(day)) {
-                marked[day] = true;
+                counts[day] += 1;
             }
         }
-        marked
+        counts
+    }
+
+    // the moment and the text of every reminder on a day, earliest first
+    pub fn on_day(&self, (year, month, day): dates::Date) -> Vec<(String, String)> {
+        let date = format!("{year:04}-{month:02}-{day:02}");
+        self.items
+            .iter()
+            .filter(|item| dates::date_part(&item.when) == date)
+            .map(|item| (item.when.clone(), item.text.clone()))
+            .collect()
     }
 }
 
@@ -334,34 +344,36 @@ mod tests {
     }
 
     #[test]
-    fn days_with_reminders_are_marked() {
+    fn reminders_are_counted_and_listed_by_day() {
         let reminders = Reminders {
             items: vec![
-                Reminder {
-                    when: String::from("2026-12-05 09:00"),
-                    text: String::from("a"),
-                    google_id: None,
-                },
-                Reminder {
-                    when: String::from("2026-12-25 14:30"),
-                    text: String::from("b"),
-                    google_id: None,
-                },
-                Reminder {
-                    when: String::from("2027-01-05 08:00"),
-                    text: String::from("c"),
-                    google_id: None,
-                },
+                reminder("2026-12-05 09:00", "a", None),
+                reminder("2026-12-05 17:00", "b", Some("ev1")),
+                reminder("2026-12-25 14:30", "c", None),
+                reminder("2027-01-05 08:00", "d", None),
             ],
             now: String::new(),
         };
-        let december = reminders.marked_days(2026, 12);
-        assert!(december[5] && december[25]);
-        assert_eq!(december.iter().filter(|marked| **marked).count(), 2);
-        let january = reminders.marked_days(2027, 1);
-        assert!(january[5]);
-        assert_eq!(january.iter().filter(|marked| **marked).count(), 1);
-        assert!(reminders.marked_days(2026, 11).iter().all(|marked| !marked));
+        let december = reminders.day_counts(2026, 12);
+        assert_eq!((december[5], december[25]), (2, 1));
+        assert_eq!(december.iter().sum::<usize>(), 3);
+        let january = reminders.day_counts(2027, 1);
+        assert_eq!(january[5], 1);
+        assert_eq!(january.iter().sum::<usize>(), 1);
+        assert!(
+            reminders
+                .day_counts(2026, 11)
+                .iter()
+                .all(|&count| count == 0)
+        );
+
+        let texts: Vec<String> = reminders
+            .on_day((2026, 12, 5))
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+        assert_eq!(texts, ["a", "b"]);
+        assert!(reminders.on_day((2026, 12, 6)).is_empty());
     }
 
     fn reminder(when: &str, text: &str, id: Option<&str>) -> Reminder {

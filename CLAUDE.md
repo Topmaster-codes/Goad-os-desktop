@@ -24,12 +24,16 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
 
 ## Layout
 
-- `src/morph.rs` (springs shared by the bar's menus), `src/notifications.rs` (the
-  NTF chip that morphs into the history list; `status_panel` leaves a gap for it),
-  `src/center_menu.rs` (the clock pill that morphs into the center menu),
-  `src/weather.rs` (wttr.in via curl and jq), `src/visualizer.rs` (cava). The bar
-  window is taller than the bar and limits clicks with `input_region`, so the
-  `amane-bar` layer rule needs `no_anim` and the bar animates its own slides.
+- `src/morph.rs` (springs shared by the bar's menus), `src/bounce.rs` (pop-in,
+  shake and bouncy-button helpers for the calendar and reminders; a half-faded
+  rectangle costs a GPU layer, so don't fade crowds of them), `src/notifications.rs`
+  (the NTF chip that morphs into the history list and reminder form; `status_panel`
+  leaves a gap for it), `src/center_menu.rs` (the clock pill that morphs into the
+  center menu), `src/calendar.rs` (month view and a day's reminders),
+  `src/reminders.rs`, `src/dates.rs`, `src/weather.rs` (wttr.in via curl and jq),
+  `src/visualizer.rs` (cava). The bar window is taller than the bar and limits clicks
+  with `input_region`, so the `amane-bar` layer rule needs `no_anim` and the bar
+  animates its own slides.
   Don't run processes inside a view or while holding a service's write lock.
 - `src/main.rs`: the rest of the bar. `Palette` (blue/red), `Service` structs (clock,
   CPU/RAM, networkd, power daemon), chips and panels, `bar()`,

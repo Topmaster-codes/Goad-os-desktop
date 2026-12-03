@@ -13,6 +13,7 @@ use amane::{
     Size, Stack, Start, TextInput, Widget, request_frame, window_size,
 };
 
+use crate::bounce::{self, Entrance, Since, arriving, pressable};
 use crate::center_menu::button;
 use crate::dates;
 use crate::morph::{Morph, Spring, mix, ramp};
@@ -82,6 +83,31 @@ fn draft() -> MutexGuard<'static, Draft> {
     DRAFT.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+// when the list or the form last came in, and when the form last said no
+#[derive(Clone, Copy)]
+struct Moments {
+    page: Since,
+    refused: Since,
+}
+
+static MOMENTS: Mutex<Moments> = Mutex::new(Moments {
+    page: Since::NEVER,
+    refused: Since::NEVER,
+});
+
+fn moments() -> Moments {
+    *MOMENTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+// a page comes in afresh, and whatever was being shaken or hovered is gone
+fn turn_page() {
+    *MOMENTS.lock().unwrap_or_else(PoisonError::into_inner) = Moments {
+        page: Since::now(),
+        refused: Since::NEVER,
+    };
+    bounce::let_go();
+}
+
 pub struct NotificationHistory {
     open: bool,
     entries: Vec<String>,
@@ -146,6 +172,7 @@ pub fn pins_bar() -> bool {
 fn open() {
     PINS_BAR.store(true, Ordering::Relaxed);
     crate::center_menu::close();
+    turn_page();
     let mut history = NotificationHistory::write();
     history.open = true;
     // every opening starts on the list
@@ -177,18 +204,25 @@ fn open_form() {
     TextInput::set_text(TIME_ID, &time);
     FOCUS_TEXT.store(true, Ordering::Relaxed);
 
+    turn_page();
     let mut history = NotificationHistory::write();
     history.form = true;
     history.notice.clear();
 }
 
 fn close_form() {
+    turn_page();
     let mut history = NotificationHistory::write();
     history.form = false;
     history.notice.clear();
 }
 
-fn set_notice(message: &str) {
+// says what is wrong with the form, with a shake of the line that says it
+fn refuse(message: &str) {
+    MOMENTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .refused = Since::now();
     NotificationHistory::write().notice = message.to_owned();
 }
 
@@ -204,18 +238,19 @@ fn save_reminder() {
         )
     };
     if text.is_empty() {
-        set_notice("Write what to be reminded of");
+        refuse("Write what to be reminded of");
         return;
     }
     let now = Reminders::read().now().to_owned();
     match dates::plan(&date, &time, &now) {
         Ok(when) => {
             Reminders::add(&when, &text);
+            turn_page();
             let mut history = NotificationHistory::write();
             history.form = false;
             history.notice = format!("Reminder set for {}", dates::describe(&when));
         }
-        Err(message) => set_notice(message),
+        Err(message) => refuse(message),
     }
 }
 
@@ -285,7 +320,7 @@ pub fn advance() -> Frame {
         animation.height.value = target;
     } else if animation
         .height
-        .advance(target, 260.0, 28.0, Instant::now())
+        .advance(target, 260.0, 22.0, Instant::now())
     {
         request_frame();
     }
@@ -426,7 +461,7 @@ fn header(
         .child(label(title, size, palette().ink));
     let action = button(ACTION_WIDTH, 22.0, action, 8.5, false);
     let action = if frame.open {
-        action.on_click(move |_| on_action())
+        pressable(action, ("notifications-action", 0), 0.1, on_action)
     } else {
         action
     };
@@ -452,6 +487,27 @@ fn header(
     } else {
         header
     }
+}
+
+// the header drops in from above when its page comes in
+fn bouncing_header(header: Rectangle, width: f32) -> Rectangle {
+    let from = Entrance {
+        x: 0.0,
+        y: -18.0,
+        shrink: 0.06,
+    };
+    arriving(width, HEADER_HEIGHT, moments().page, 0.0, from, header)
+}
+
+// one part of the form, bouncing up into place after the ones above it
+fn bouncing_field(width: f32, height: f32, order: usize, part: impl Widget + 'static) -> Rectangle {
+    let from = Entrance {
+        x: 0.0,
+        y: 22.0,
+        shrink: 0.14,
+    };
+    let delay = 0.04 + order as f32 * 0.055;
+    arriving(width, height, moments().page, delay, from, part)
 }
 
 // one field of the form: a rounded box around its text input
@@ -547,9 +603,16 @@ fn form_face(notice: &str, frame: Frame, width: f32, reveal: f32) -> Rectangle {
         .clip()
         .child(label(hint, 8.5, palette().muted));
 
+    let notice = Rectangle::new()
+        .width(inner)
+        .height(NOTICE_HEIGHT)
+        .translate(moments().refused.shake() * 12.0, 0.0)
+        .child(notice);
+
     let save = button(inner, FIELD_HEIGHT, "Set reminder", 9.0, true);
     let save = if frame.open {
-        save.on_click(|_| save_reminder())
+        // it is wide, so a little growth goes a long way
+        pressable(save, ("reminder-save", 0), 0.03, save_reminder)
     } else {
         save
     };
@@ -560,10 +623,15 @@ fn form_face(notice: &str, frame: Frame, width: f32, reveal: f32) -> Rectangle {
         .align_child(Center, Start)
         .child(
             Column::new(vec![
-                Box::new(field_box(inner, what)),
-                Box::new(when),
-                Box::new(notice),
-                Box::new(save),
+                Box::new(bouncing_field(
+                    inner,
+                    FIELD_HEIGHT,
+                    0,
+                    field_box(inner, what),
+                )),
+                Box::new(bouncing_field(inner, FIELD_HEIGHT, 1, when)),
+                Box::new(bouncing_field(inner, NOTICE_HEIGHT, 2, notice)),
+                Box::new(bouncing_field(inner, FIELD_HEIGHT, 3, save)),
             ])
             .width(inner)
             .gap(FIELD_GAP),
@@ -574,7 +642,10 @@ fn form_face(notice: &str, frame: Frame, width: f32, reveal: f32) -> Rectangle {
         .height(frame.height)
         .child(Column::new(vec![
             Box::new(revealed(
-                header(frame, width, "New reminder", 10.0, "Cancel", close_form),
+                bouncing_header(
+                    header(frame, width, "New reminder", 10.0, "Cancel", close_form),
+                    width,
+                ),
                 reveal,
                 0.12,
             )),
@@ -605,6 +676,12 @@ fn list_face(
         header(frame, width, notice, 9.0, "+ Reminder", open_form)
     };
 
+    let since = moments().page;
+    let slide_in = Entrance {
+        x: 44.0,
+        y: 0.0,
+        shrink: 0.08,
+    };
     let mut rows: Vec<Box<dyn Widget>> = Vec::new();
     if entries.is_empty() {
         let empty = Rectangle::new()
@@ -612,12 +689,28 @@ fn list_face(
             .height(EMPTY_HEIGHT)
             .align_child(Start, Center)
             .child(label("No recent notifications", 9.0, palette().muted));
-        rows.push(Box::new(revealed(empty, reveal, 0.2)));
+        let empty = revealed(empty, reveal, 0.2);
+        rows.push(Box::new(arriving(
+            inner,
+            EMPTY_HEIGHT,
+            since,
+            0.08,
+            slide_in,
+            empty,
+        )));
     } else {
         for (index, entry) in entries.into_iter().take(MAX_ENTRIES).enumerate() {
             let row = notification_row(entry, index, inner, frame.open);
             let start = 0.15 + index as f32 * 0.04;
-            rows.push(Box::new(revealed(row, reveal, start)));
+            let delay = 0.06 + index as f32 * 0.04;
+            rows.push(Box::new(arriving(
+                inner,
+                ROW_HEIGHT,
+                since,
+                delay,
+                slide_in,
+                revealed(row, reveal, start),
+            )));
         }
     }
     let list = Rectangle::new()
@@ -630,7 +723,7 @@ fn list_face(
         .width(width)
         .height(frame.height)
         .child(Column::new(vec![
-            Box::new(revealed(header, reveal, 0.12)),
+            Box::new(revealed(bouncing_header(header, width), reveal, 0.12)),
             Box::new(list),
         ]))
 }
