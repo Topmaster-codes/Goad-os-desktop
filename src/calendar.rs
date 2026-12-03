@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The month calendar. It takes the place of the player, visualizer, volume and
 //! device rows inside the open center menu, and days that have a reminder carry
-//! a small dot.
+//! a small dot. The Sync button brings Google Calendar in and sends it the
+//! reminders made here; it works only when pressed.
 
+use std::process::Stdio;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread;
 
 use amane::{Center, Color, Column, Rectangle, Row, Service, Widget, request_frame};
 
 use crate::center_menu::{CONTENT_WIDTH, button};
 use crate::dates;
-use crate::reminders::Reminders;
+use crate::reminders::{self, Reminders};
 use crate::{label, palette};
 
 // as tall as the four rows it replaces (34 + 36 + 24 + 24 and three gaps of 8),
@@ -18,7 +21,8 @@ pub const HEIGHT: f32 = 142.0;
 
 const NAV_HEIGHT: f32 = 22.0;
 const NAV_BUTTON: f32 = 28.0;
-const BACK_BUTTON: f32 = 62.0;
+const SYNC_BUTTON: f32 = 64.0;
+const BACK_BUTTON: f32 = 54.0;
 const NAV_GAP: f32 = 6.0;
 const WEEKDAY_HEIGHT: f32 = 12.0;
 const WEEK_HEIGHT: f32 = 16.0;
@@ -62,6 +66,78 @@ pub fn hide() {
 // menu opens and redraws anyway.
 pub fn reset() {
     view().shown = false;
+    // the Sync button forgets how the last sync went; one still running is kept
+    let state = CalendarSync::read().state;
+    if matches!(state, SyncState::Done | SyncState::Failed) {
+        CalendarSync::write().state = SyncState::Idle;
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum SyncState {
+    Idle,
+    Running,
+    Done,
+    Failed,
+}
+
+// A service only so that a change made from the sync's thread redraws the button;
+// it never polls, since nothing syncs unless the button is pressed.
+pub struct CalendarSync {
+    state: SyncState,
+}
+
+impl Service for CalendarSync {
+    fn new() -> Self {
+        Self {
+            state: SyncState::Idle,
+        }
+    }
+
+    fn listen() {}
+}
+
+// Runs google-calendar-sync once, on its own thread: it may wait for the person to
+// sign in to Google, and no process runs inside the view or under a service's lock.
+fn sync() {
+    {
+        let mut service = CalendarSync::write();
+        if service.state == SyncState::Running {
+            return;
+        }
+        service.state = SyncState::Running;
+    }
+    thread::spawn(|| {
+        let succeeded = run_sync();
+        CalendarSync::write().state = if succeeded {
+            SyncState::Done
+        } else {
+            SyncState::Failed
+        };
+    });
+}
+
+fn run_sync() -> bool {
+    let Some(mut script) = crate::amane_script("google-calendar-sync") else {
+        return false;
+    };
+    let output = script
+        .arg("sync")
+        .stdin(Stdio::null())
+        .stderr(Stdio::inherit())
+        .output();
+    let output = match output {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("amane-shell: cannot run google-calendar-sync: {error}");
+            return false;
+        }
+    };
+    // what a sync did before a failure still counts
+    Reminders::apply(&reminders::parse_changes(&String::from_utf8_lossy(
+        &output.stdout,
+    )));
+    output.status.success()
 }
 
 fn today() -> Option<dates::Date> {
@@ -120,8 +196,19 @@ pub fn page() -> Column {
     .gap(4.0)
 }
 
+fn sync_button() -> Rectangle {
+    let state = CalendarSync::read().state;
+    let (text, active) = match state {
+        SyncState::Idle => ("Sync", false),
+        SyncState::Running => ("Syncing\u{2026}", true),
+        SyncState::Done => ("Synced", false),
+        SyncState::Failed => ("Failed", false),
+    };
+    button(SYNC_BUTTON, NAV_HEIGHT, text, 9.0, active).on_click(|_| sync())
+}
+
 fn navigation(year: i32, month: u32) -> Row {
-    let title_width = CONTENT_WIDTH - NAV_BUTTON * 2.0 - BACK_BUTTON - NAV_GAP * 3.0;
+    let title_width = CONTENT_WIDTH - NAV_BUTTON * 2.0 - SYNC_BUTTON - BACK_BUTTON - NAV_GAP * 4.0;
     let previous = button(NAV_BUTTON, NAV_HEIGHT, "‹", 12.0, false).on_click(|_| shift_month(-1));
     let next = button(NAV_BUTTON, NAV_HEIGHT, "›", 12.0, false).on_click(|_| shift_month(1));
     let back = button(BACK_BUTTON, NAV_HEIGHT, "Back", 9.0, false).on_click(|_| hide());
@@ -139,6 +226,7 @@ fn navigation(year: i32, month: u32) -> Row {
         Box::new(previous),
         Box::new(title),
         Box::new(next),
+        Box::new(sync_button()),
         Box::new(back),
     ])
     .gap(NAV_GAP)
