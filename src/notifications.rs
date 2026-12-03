@@ -4,16 +4,19 @@
 
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use amane::{
-    Blend, Center, Color, Column, Cursor, End, InputArea, Padding, Parent, Rectangle, Service,
-    Size, Stack, Start, Widget, request_frame, window_size,
+    Blend, Center, Color, Column, Cursor, End, InputArea, Padding, Parent, Rectangle, Row, Service,
+    Size, Stack, Start, TextInput, Widget, request_frame, window_size,
 };
 
+use crate::center_menu::button;
+use crate::dates;
 use crate::morph::{Morph, Spring, mix, ramp};
+use crate::reminders::{self, Reminders};
 use crate::{BAR_HEIGHT, PANEL_HEIGHT, accent, label, palette};
 
 // The NTF chip's place in the bar. status_panel leaves a gap exactly there.
@@ -41,15 +44,51 @@ const ROW_GAP: f32 = 5.0;
 const EMPTY_HEIGHT: f32 = 24.0;
 const MAX_ENTRIES: usize = 10;
 
+// the new-reminder form, which takes the list's place while it is open
+const ACTION_WIDTH: f32 = 72.0;
+const FIELD_HEIGHT: f32 = 24.0;
+const FIELD_GAP: f32 = 5.0;
+const NOTICE_HEIGHT: f32 = 14.0;
+const CAPTION_WIDTH: f32 = 30.0;
+const FORM_BODY: f32 = FIELD_HEIGHT * 3.0 + NOTICE_HEIGHT + FIELD_GAP * 3.0;
+const FORM_HEIGHT: f32 = HEADER_HEIGHT + FORM_BODY + BOTTOM;
+const TEXT_ID: &str = "reminder-text";
+const DATE_ID: &str = "reminder-date";
+const TIME_ID: &str = "reminder-time";
+
 const LEAVE_GRACE: Duration = Duration::from_millis(600);
 const INPUT_SLOP: f32 = 8.0;
 
 // set while the list is open or still moving, which keeps the bar from hiding
 static PINS_BAR: AtomicBool = AtomicBool::new(false);
 
+// set when the form opens: its first field takes the keyboard when it is drawn
+static FOCUS_TEXT: AtomicBool = AtomicBool::new(false);
+
+// what the form's fields hold, kept up to date as they are typed into
+struct Draft {
+    text: String,
+    date: String,
+    time: String,
+}
+
+static DRAFT: Mutex<Draft> = Mutex::new(Draft {
+    text: String::new(),
+    date: String::new(),
+    time: String::new(),
+});
+
+fn draft() -> MutexGuard<'static, Draft> {
+    DRAFT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub struct NotificationHistory {
     open: bool,
     entries: Vec<String>,
+    // the new-reminder form is showing instead of the list
+    form: bool,
+    // a line for the person: what is wrong with the form, or that a reminder was set
+    notice: String,
 }
 
 impl Service for NotificationHistory {
@@ -57,6 +96,8 @@ impl Service for NotificationHistory {
         Self {
             open: false,
             entries: read_notification_history(),
+            form: false,
+            notice: String::new(),
         }
     }
 
@@ -69,7 +110,13 @@ impl Service for NotificationHistory {
         loop {
             thread::sleep(Duration::from_millis(100));
 
-            if !is_open() || crate::bar_hovered() {
+            let (open, form) = {
+                let history = Self::read();
+                (history.open, history.form)
+            };
+            // a form being typed into stays up however the pointer wanders; Escape,
+            // Cancel or the header close it
+            if !open || form || crate::bar_hovered() {
                 outside_since = None;
             } else if outside_since.get_or_insert_with(Instant::now).elapsed() >= LEAVE_GRACE {
                 outside_since = None;
@@ -99,7 +146,11 @@ pub fn pins_bar() -> bool {
 fn open() {
     PINS_BAR.store(true, Ordering::Relaxed);
     crate::center_menu::close();
-    NotificationHistory::write().open = true;
+    let mut history = NotificationHistory::write();
+    history.open = true;
+    // every opening starts on the list
+    history.form = false;
+    history.notice.clear();
 }
 
 // the read ends before the write begins, and a closed list causes no redraw
@@ -109,7 +160,70 @@ pub fn close() {
     }
 }
 
-fn open_height(entries: usize) -> f32 {
+// Fills the form in with today and the next full hour, and gives its first field
+// the keyboard. Runs from a click, which is where the fields' text lives.
+fn open_form() {
+    let now = Reminders::read().now().to_owned();
+    let date = dates::date_part(&now).to_owned();
+    let time = dates::default_time(&now);
+    {
+        let mut draft = draft();
+        draft.text.clear();
+        draft.date.clone_from(&date);
+        draft.time.clone_from(&time);
+    }
+    TextInput::set_text(TEXT_ID, "");
+    TextInput::set_text(DATE_ID, &date);
+    TextInput::set_text(TIME_ID, &time);
+    FOCUS_TEXT.store(true, Ordering::Relaxed);
+
+    let mut history = NotificationHistory::write();
+    history.form = true;
+    history.notice.clear();
+}
+
+fn close_form() {
+    let mut history = NotificationHistory::write();
+    history.form = false;
+    history.notice.clear();
+}
+
+fn set_notice(message: &str) {
+    NotificationHistory::write().notice = message.to_owned();
+}
+
+// Checks the form and, if it is in order, saves the reminder and returns to the
+// list; otherwise says what to fix and keeps what was typed.
+fn save_reminder() {
+    let (text, date, time) = {
+        let draft = draft();
+        (
+            reminders::clean(&draft.text),
+            draft.date.clone(),
+            draft.time.clone(),
+        )
+    };
+    if text.is_empty() {
+        set_notice("Write what to be reminded of");
+        return;
+    }
+    let now = Reminders::read().now().to_owned();
+    match dates::plan(&date, &time, &now) {
+        Ok(when) => {
+            Reminders::add(&when, &text);
+            let mut history = NotificationHistory::write();
+            history.form = false;
+            history.notice = format!("Reminder set for {}", dates::describe(&when));
+        }
+        Err(message) => set_notice(message),
+    }
+}
+
+// The list is as tall as its entries; the form has one fixed height.
+fn open_height(entries: usize, form: bool) -> f32 {
+    if form {
+        return FORM_HEIGHT;
+    }
     let body = match entries.min(MAX_ENTRIES) {
         0 => EMPTY_HEIGHT,
         count => count as f32 * ROW_HEIGHT + (count - 1) as f32 * ROW_GAP,
@@ -154,7 +268,10 @@ pub fn advance() -> Frame {
     static ANIMATION: OnceLock<Mutex<Animation>> = OnceLock::new();
     let (open, target) = {
         let history = NotificationHistory::read();
-        (history.open, open_height(history.entries.len()))
+        (
+            history.open,
+            open_height(history.entries.len(), history.open && history.form),
+        )
     };
 
     let mut animation = ANIMATION
@@ -185,9 +302,9 @@ pub fn advance() -> Frame {
 
 // the part of the open list that takes the pointer
 pub fn input_area() -> Option<InputArea> {
-    let (open, entries) = {
+    let (open, entries, form) = {
         let history = NotificationHistory::read();
-        (history.open, history.entries.len())
+        (history.open, history.entries.len(), history.form)
     };
     let (window_width, _) = window_size();
     let width = open_width(window_width);
@@ -195,7 +312,7 @@ pub fn input_area() -> Option<InputArea> {
         x: (window_width - width - INPUT_SLOP).floor() as i32,
         y: 0,
         width: (width + INPUT_SLOP).ceil() as i32,
-        height: (OPEN_TOP + open_height(entries) + INPUT_SLOP).ceil() as i32,
+        height: (OPEN_TOP + open_height(entries, form) + INPUT_SLOP).ceil() as i32,
     })
 }
 
@@ -213,14 +330,26 @@ pub fn view(frame: Frame) -> Rectangle {
     let height = mix(CHIP_HEIGHT, frame.height, frame.down).max(CHIP_HEIGHT - 4.0);
     let shape = frame.down.clamp(0.0, 1.0);
     let reveal = shape;
-    let entries = NotificationHistory::read().entries.clone();
+    let (entries, form, notice) = {
+        let history = NotificationHistory::read();
+        (
+            history.entries.clone(),
+            history.form,
+            history.notice.clone(),
+        )
+    };
 
     let mut faces: Vec<Box<dyn Widget>> = Vec::new();
     // also keeps the stack as wide as the list, so both faces stay put
     let chip_opacity = 1.0 - ramp(reveal, 0.0, 0.2);
     faces.push(Box::new(chip_face(entries.len(), list_width, chip_opacity)));
     if frame.open || reveal > 0.001 {
-        faces.push(Box::new(list_face(entries, frame, list_width, reveal)));
+        let face = if form {
+            form_face(&notice, frame, list_width, reveal)
+        } else {
+            list_face(entries, &notice, frame, list_width, reveal)
+        };
+        faces.push(Box::new(face));
     }
 
     let chip = Rectangle::new()
@@ -278,9 +407,30 @@ fn revealed(part: Rectangle, reveal: f32, start: f32) -> Rectangle {
     part.opacity(amount).translate(0.0, -8.0 * (1.0 - amount))
 }
 
-// laid out at its final size, so nothing reflows while the chip stretches
-fn list_face(entries: Vec<String>, frame: Frame, width: f32, reveal: f32) -> Rectangle {
+// The title on the left and one button on the right. Anywhere else on it, a click
+// closes the whole list.
+fn header(
+    frame: Frame,
+    width: f32,
+    title: &str,
+    size: f32,
+    action: &'static str,
+    on_action: fn(),
+) -> Rectangle {
     let inner = width - SIDE * 2.0;
+    let title = Rectangle::new()
+        .width(inner - ACTION_WIDTH)
+        .height(HEADER_HEIGHT)
+        .align_child(Start, Center)
+        .clip()
+        .child(label(title, size, palette().ink));
+    let action = button(ACTION_WIDTH, 22.0, action, 8.5, false);
+    let action = if frame.open {
+        action.on_click(move |_| on_action())
+    } else {
+        action
+    };
+
     let header = Rectangle::new()
         .width(width)
         .height(HEADER_HEIGHT)
@@ -291,8 +441,8 @@ fn list_face(entries: Vec<String>, frame: Frame, width: f32, reveal: f32) -> Rec
             left: SIDE,
         })
         .align_child(Start, Center)
-        .child(label("Recent notifications", 10.0, palette().ink));
-    let header = if frame.open {
+        .child(Row::new(vec![Box::new(title), Box::new(action)]).align(Center));
+    if frame.open {
         header
             .on_click(|_| {
                 crate::dismiss_rofi();
@@ -301,6 +451,158 @@ fn list_face(entries: Vec<String>, frame: Frame, width: f32, reveal: f32) -> Rec
             .cursor(Cursor::Pointer)
     } else {
         header
+    }
+}
+
+// one field of the form: a rounded box around its text input
+fn field_box(width: f32, child: impl Widget + 'static) -> Rectangle {
+    Rectangle::new()
+        .width(width)
+        .height(FIELD_HEIGHT)
+        .fill(palette().panel_soft)
+        .radius(5.0)
+        .border(1.0, accent(70))
+        .padding(Padding {
+            top: 0.0,
+            right: 6.0,
+            bottom: 0.0,
+            left: 6.0,
+        })
+        .align_child(Start, Center)
+        .child(child)
+}
+
+// What each field does is the same: remember what was typed, and Enter saves.
+fn input(
+    id: &'static str,
+    width: f32,
+    placeholder: &str,
+    on_change: impl Fn(String) + 'static,
+) -> TextInput {
+    TextInput::new(id)
+        .width(width)
+        .size(9.0)
+        .color(palette().ink)
+        .placeholder(placeholder)
+        .on_change(on_change)
+        .on_submit(|_| save_reminder())
+}
+
+// a caption in front of an input, inside one box: "Date  2026-12-25"
+fn captioned(width: f32, caption: &'static str, input: TextInput) -> Rectangle {
+    let caption = Rectangle::new()
+        .width(CAPTION_WIDTH)
+        .height(FIELD_HEIGHT)
+        .align_child(Start, Center)
+        .child(label(caption, 8.0, palette().muted));
+    field_box(
+        width,
+        Row::new(vec![Box::new(caption), Box::new(input)]).align(Center),
+    )
+}
+
+// laid out at its final size, so nothing reflows while the chip stretches
+fn form_face(notice: &str, frame: Frame, width: f32, reveal: f32) -> Rectangle {
+    let inner = width - SIDE * 2.0;
+    let half = (inner - FIELD_GAP) / 2.0;
+    // the box less its padding on both sides
+    let inside = |box_width: f32| box_width - 12.0;
+
+    let mut what = input(
+        TEXT_ID,
+        inside(inner),
+        "What should I remind you of?",
+        |text| {
+            draft().text = text;
+        },
+    );
+    // the first field takes the keyboard once; later redraws leave focus where it is
+    if FOCUS_TEXT.swap(false, Ordering::Relaxed) {
+        what = what.focused();
+    }
+    let date = input(
+        DATE_ID,
+        inside(half) - CAPTION_WIDTH,
+        "YYYY-MM-DD",
+        |text| draft().date = text,
+    );
+    let time = input(TIME_ID, inside(half) - CAPTION_WIDTH, "2:30 pm", |text| {
+        draft().time = text
+    });
+    let when = Row::new(vec![
+        Box::new(captioned(half, "Date", date)),
+        Box::new(captioned(half, "Time", time)),
+    ])
+    .gap(FIELD_GAP);
+
+    let hint = if notice.is_empty() {
+        "Date: YYYY-MM-DD or tomorrow · Time: 14:30 or 2:30 pm"
+    } else {
+        notice
+    };
+    let notice = Rectangle::new()
+        .width(inner)
+        .height(NOTICE_HEIGHT)
+        .align_child(Start, Center)
+        .clip()
+        .child(label(hint, 8.5, palette().muted));
+
+    let save = button(inner, FIELD_HEIGHT, "Set reminder", 9.0, true);
+    let save = if frame.open {
+        save.on_click(|_| save_reminder())
+    } else {
+        save
+    };
+
+    let body = Rectangle::new()
+        .width(width)
+        .height((frame.height - HEADER_HEIGHT).max(0.0))
+        .align_child(Center, Start)
+        .child(
+            Column::new(vec![
+                Box::new(field_box(inner, what)),
+                Box::new(when),
+                Box::new(notice),
+                Box::new(save),
+            ])
+            .width(inner)
+            .gap(FIELD_GAP),
+        );
+
+    Rectangle::new()
+        .width(width)
+        .height(frame.height)
+        .child(Column::new(vec![
+            Box::new(revealed(
+                header(frame, width, "New reminder", 10.0, "Cancel", close_form),
+                reveal,
+                0.12,
+            )),
+            Box::new(revealed(body, reveal, 0.2)),
+        ]))
+}
+
+// laid out at its final size, so nothing reflows while the chip stretches
+fn list_face(
+    entries: Vec<String>,
+    notice: &str,
+    frame: Frame,
+    width: f32,
+    reveal: f32,
+) -> Rectangle {
+    let inner = width - SIDE * 2.0;
+    // after a reminder is saved the title says so, until the list is opened again
+    let header = if notice.is_empty() {
+        header(
+            frame,
+            width,
+            "Recent notifications",
+            10.0,
+            "+ Reminder",
+            open_form,
+        )
+    } else {
+        header(frame, width, notice, 9.0, "+ Reminder", open_form)
     };
 
     let mut rows: Vec<Box<dyn Widget>> = Vec::new();
@@ -455,14 +757,21 @@ mod tests {
 
     #[test]
     fn the_open_height_fits_the_entries() {
-        assert_eq!(open_height(0), 68.0);
-        assert_eq!(open_height(1), 76.0);
-        assert_eq!(open_height(10), 409.0);
-        assert_eq!(open_height(25), open_height(10));
+        assert_eq!(open_height(0, false), 68.0);
+        assert_eq!(open_height(1, false), 76.0);
+        assert_eq!(open_height(10, false), 409.0);
+        assert_eq!(open_height(25, false), open_height(10, false));
+    }
+
+    #[test]
+    fn the_form_has_one_height_whatever_the_list_holds() {
+        assert_eq!(FORM_HEIGHT, 145.0);
+        assert_eq!(open_height(0, true), FORM_HEIGHT);
+        assert_eq!(open_height(10, true), FORM_HEIGHT);
     }
 
     #[test]
     fn the_tallest_list_fits_the_bar_window_with_room_to_bounce() {
-        assert!(OPEN_TOP + open_height(MAX_ENTRIES) * 1.07 < crate::BAR_WINDOW_HEIGHT);
+        assert!(OPEN_TOP + open_height(MAX_ENTRIES, false) * 1.07 < crate::BAR_WINDOW_HEIGHT);
     }
 }

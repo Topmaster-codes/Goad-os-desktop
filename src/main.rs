@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+mod calendar;
 mod center_menu;
+mod dates;
 mod morph;
 mod notifications;
+mod reminders;
 mod visualizer;
 mod weather;
 
@@ -20,6 +23,7 @@ use amane::{
 };
 
 use crate::center_menu::NowPlaying;
+use crate::reminders::Reminders;
 use crate::weather::Weather;
 
 #[derive(Clone, Copy)]
@@ -1003,6 +1007,9 @@ fn main() {
     // start these early, so the first opening of the center menu has them ready
     drop(Weather::read());
     drop(NowPlaying::read());
+    // Reminders go off from this service's own thread, so it has to be running
+    // whether or not a menu is ever opened.
+    drop(Reminders::read());
 
     App::new().font("JetBrainsMono Nerd Font").window(bar).run();
 }

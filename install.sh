@@ -394,7 +394,7 @@ check_tools() {
     need_tool hyprpaper hyprpaper 'image wallpapers'
     need_tool mako mako 'notifications'
     need_tool makoctl mako 'notification list'
-    need_tool notify-send libnotify 'menu messages'
+    need_tool notify-send libnotify 'menu messages and reminders'
     need_tool wpctl wireplumber 'audio menu and volume keys'
     need_tool pw-dump pipewire 'application volume menu'
     need_tool python3 python 'application volume menu'

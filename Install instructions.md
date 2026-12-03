@@ -89,10 +89,12 @@ Qt5CT/Qt6CT, and HyprFM. The main-monitor picker also uses `xrandr` from
 `xorg-xrandr`.
 
 Click the clock in the middle of the bar to stretch it into the center menu:
-date, weather, media controls, a small visualizer, volume, microphone mute, and
-the audio device menu. Click the top of the menu to fold it back, or just move
-the pointer away. The visualizer needs `cava` (optional; it only runs while the
-menu is open). Weather needs `curl` and `jq` and comes from
+date, weather, media controls, a small visualizer, volume, microphone mute, the
+audio device menu, and a calendar. Click the top of the menu to fold it back, or
+just move the pointer away. Escape closes it too. The visualizer needs `cava`
+(optional; it only runs while the menu is open). The Calendar button swaps the
+controls for a month view, with a dot on each day that has a reminder; use the
+arrows to change month and Back to return to the controls. Weather needs `curl` and `jq` and comes from
 [wttr.in](https://wttr.in), refreshed every 15 minutes while the bar runs. By
 default wttr.in guesses the location from your IP address, and the locale picks
 the units. To set either, create `~/.config/amane/weather.conf`, then restart
@@ -102,6 +104,16 @@ the bar:
 location=Chicago
 units=F
 ```
+
+Click NTF in the bar to open the notification list, then **+ Reminder** to set
+a reminder. Type what to be reminded of, then the date (`2026-12-25`,
+`12/25/2026`, `today` or `tomorrow`) and the time (`14:30`, `2:30 pm` or `2pm`),
+and press Enter or **Set reminder**. The date starts as today and the time as
+the next full hour. When the moment comes, the reminder appears as a normal
+notification through `notify-send` (so Mako shows it and it lands in the list)
+and stays until you dismiss it. Reminders are saved in
+`~/.local/state/amane/reminders`, one per line, and one that came due while the
+bar was not running goes off the next time it starts.
 
 The `NTF` button stretches into the recent notification list the same way. Click
 the top of the list or move the pointer away to fold it back. Only one of the two
