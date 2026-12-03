@@ -21,6 +21,30 @@ struct Reminder {
     // local time as "YYYY-MM-DD HH:MM", see dates
     when: String,
     text: String,
+    // the Google Calendar event this reminder is tied to, once it has been synced
+    google_id: Option<String>,
+}
+
+// What a Google Calendar sync found to change, as the google-calendar-sync script
+// reports it: one change to a line, the fields apart by tabs.
+#[derive(Debug, PartialEq)]
+pub enum Change {
+    // a reminder made here now has an event in Google Calendar
+    Link {
+        when: String,
+        text: String,
+        id: String,
+    },
+    // an event in Google Calendar: added here, or updated if it is already known
+    Put {
+        id: String,
+        when: String,
+        text: String,
+    },
+    // an event that is gone from Google Calendar
+    Drop {
+        id: String,
+    },
 }
 
 pub struct Reminders {
@@ -89,8 +113,20 @@ impl Reminders {
         reminders.items.push(Reminder {
             when: when.to_owned(),
             text: clean(text),
+            google_id: None,
         });
         reminders.items.sort_by(|a, b| a.when.cmp(&b.when));
+        save(&reminders.items);
+    }
+
+    // Takes in what a sync reported. The shell is the only writer of the reminders
+    // file, so a reminder typed in while the sync waited on Google is never lost.
+    pub fn apply(changes: &[Change]) {
+        if changes.is_empty() {
+            return;
+        }
+        let mut reminders = Self::write();
+        apply_changes(&mut reminders.items, changes);
         save(&reminders.items);
     }
 
@@ -121,6 +157,79 @@ pub fn clean(text: &str) -> String {
         .chars()
         .take(MAX_TEXT)
         .collect()
+}
+
+// the lines a sync printed, without the ones that make no sense
+pub fn parse_changes(output: &str) -> Vec<Change> {
+    output.lines().filter_map(parse_change).collect()
+}
+
+fn parse_change(line: &str) -> Option<Change> {
+    let fields: Vec<&str> = line.split('\t').collect();
+    match fields.as_slice() {
+        ["link", when, text, id] if valid_when(when) && valid_id(id) => Some(Change::Link {
+            when: String::from(*when),
+            text: clean(text),
+            id: String::from(*id),
+        }),
+        ["put", id, when, text] if valid_when(when) && valid_id(id) => Some(Change::Put {
+            id: String::from(*id),
+            when: String::from(*when),
+            text: clean(text),
+        }),
+        ["drop", id] if valid_id(id) => Some(Change::Drop {
+            id: String::from(*id),
+        }),
+        _ => None,
+    }
+}
+
+fn valid_when(when: &str) -> bool {
+    dates::parse_stamp(when).is_some()
+}
+
+// Google's event ids are plain letters and digits; the file and the lines above
+// keep fields apart by tabs, so nothing else is let through.
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 1024
+        && id
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '_' || letter == '-')
+}
+
+fn apply_changes(items: &mut Vec<Reminder>, changes: &[Change]) {
+    for change in changes {
+        match change {
+            Change::Link { when, text, id } => {
+                let twin = items.iter_mut().find(|item| {
+                    item.google_id.is_none() && item.when == *when && item.text == *text
+                });
+                if let Some(item) = twin {
+                    item.google_id = Some(id.clone());
+                }
+            }
+            Change::Put { id, when, text } => {
+                let known = items
+                    .iter_mut()
+                    .find(|item| item.google_id.as_deref() == Some(id.as_str()));
+                if let Some(item) = known {
+                    item.when.clone_from(when);
+                    item.text.clone_from(text);
+                } else {
+                    items.push(Reminder {
+                        when: when.clone(),
+                        text: text.clone(),
+                        google_id: Some(id.clone()),
+                    });
+                }
+            }
+            Change::Drop { id } => {
+                items.retain(|item| item.google_id.as_deref() != Some(id.as_str()));
+            }
+        }
+    }
+    items.sort_by(|a, b| a.when.cmp(&b.when));
 }
 
 fn local_now() -> String {
@@ -157,7 +266,8 @@ fn fire(reminder: &Reminder) {
     }
 }
 
-// one reminder to a line, the moment and the text apart by a tab
+// one reminder to a line, the moment and the text apart by a tab, and after them
+// the id of its Google Calendar event once it has one
 fn state_file() -> Option<PathBuf> {
     let state_home = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
@@ -174,11 +284,14 @@ fn load() -> Vec<Reminder> {
     let mut items: Vec<Reminder> = contents
         .lines()
         .filter_map(|line| {
-            let (when, text) = line.split_once('\t')?;
+            let mut fields = line.splitn(3, '\t');
+            let when = fields.next()?;
+            let text = fields.next()?;
             dates::parse_stamp(when)?;
             Some(Reminder {
                 when: when.to_owned(),
                 text: clean(text),
+                google_id: fields.next().filter(|id| valid_id(id)).map(str::to_owned),
             })
         })
         .collect();
@@ -197,7 +310,10 @@ fn save(items: &[Reminder]) {
     }
     let contents: String = items
         .iter()
-        .map(|item| format!("{}\t{}\n", item.when, item.text))
+        .map(|item| match &item.google_id {
+            Some(id) => format!("{}\t{}\t{id}\n", item.when, item.text),
+            None => format!("{}\t{}\n", item.when, item.text),
+        })
         .collect();
     let temporary = path.with_extension("tmp");
     if let Err(error) = fs::write(&temporary, contents).and_then(|()| fs::rename(&temporary, &path))
@@ -224,14 +340,17 @@ mod tests {
                 Reminder {
                     when: String::from("2026-12-05 09:00"),
                     text: String::from("a"),
+                    google_id: None,
                 },
                 Reminder {
                     when: String::from("2026-12-25 14:30"),
                     text: String::from("b"),
+                    google_id: None,
                 },
                 Reminder {
                     when: String::from("2027-01-05 08:00"),
                     text: String::from("c"),
+                    google_id: None,
                 },
             ],
             now: String::new(),
@@ -243,5 +362,135 @@ mod tests {
         assert!(january[5]);
         assert_eq!(january.iter().filter(|marked| **marked).count(), 1);
         assert!(reminders.marked_days(2026, 11).iter().all(|marked| !marked));
+    }
+
+    fn reminder(when: &str, text: &str, id: Option<&str>) -> Reminder {
+        Reminder {
+            when: when.to_owned(),
+            text: text.to_owned(),
+            google_id: id.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_scripts_lines_become_changes() {
+        let output = "link\t2026-12-05 09:00\tcall Mom\tabc123\n\
+                      put\tev_1-x\t2026-12-06 14:30\tDentist\n\
+                      drop\tabc123\n";
+        assert_eq!(
+            parse_changes(output),
+            vec![
+                Change::Link {
+                    when: String::from("2026-12-05 09:00"),
+                    text: String::from("call Mom"),
+                    id: String::from("abc123"),
+                },
+                Change::Put {
+                    id: String::from("ev_1-x"),
+                    when: String::from("2026-12-06 14:30"),
+                    text: String::from("Dentist"),
+                },
+                Change::Drop {
+                    id: String::from("abc123")
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn lines_that_make_no_sense_are_ignored() {
+        for line in [
+            "",
+            "sync done",
+            "put\tabc\tnot a time\ttext",
+            "put\t\t2026-12-06 14:30\ttext",
+            "put\ta b\t2026-12-06 14:30\ttext",
+            "put\tabc\t2026-12-06 14:30",
+            "put\tabc\t2026-12-06 14:30\ttext\textra",
+            "link\t2026-12-05 09:00\ttext",
+            "drop",
+            "drop\tabc\textra",
+            "drop\tab/../c",
+        ] {
+            assert!(parse_changes(line).is_empty(), "accepted {line:?}");
+        }
+    }
+
+    #[test]
+    fn a_synced_title_is_cut_down_to_one_line() {
+        let changes = parse_changes("put\tabc\t2026-12-06 14:30\t  a\u{7}b  ");
+        assert_eq!(
+            changes,
+            vec![Change::Put {
+                id: String::from("abc"),
+                when: String::from("2026-12-06 14:30"),
+                text: String::from("a b"),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_link_ties_the_matching_unlinked_reminder_to_its_event() {
+        let mut items = vec![
+            reminder("2026-12-05 09:00", "call Mom", None),
+            reminder("2026-12-05 09:00", "call Mom", Some("other")),
+            reminder("2026-12-05 10:00", "call Mom", None),
+        ];
+        apply_changes(
+            &mut items,
+            &[Change::Link {
+                when: String::from("2026-12-05 09:00"),
+                text: String::from("call Mom"),
+                id: String::from("abc"),
+            }],
+        );
+        assert_eq!(items[0].google_id.as_deref(), Some("abc"));
+        assert_eq!(items[1].google_id.as_deref(), Some("other"));
+        assert_eq!(items[2].google_id, None);
+    }
+
+    #[test]
+    fn an_event_is_added_once_and_then_updated() {
+        let mut items = vec![reminder("2026-12-05 09:00", "mine", None)];
+        let put = |when: &str, text: &str| Change::Put {
+            id: String::from("ev1"),
+            when: when.to_owned(),
+            text: text.to_owned(),
+        };
+
+        apply_changes(&mut items, &[put("2026-12-04 08:00", "Dentist")]);
+        assert_eq!(items.len(), 2);
+        // kept in order of time
+        assert_eq!(items[0].text, "Dentist");
+        assert_eq!(items[0].google_id.as_deref(), Some("ev1"));
+
+        apply_changes(&mut items, &[put("2026-12-07 08:00", "Dentist, moved")]);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[1].when, "2026-12-07 08:00");
+        assert_eq!(items[1].text, "Dentist, moved");
+        assert_eq!(items[0].text, "mine");
+        assert_eq!(items[0].google_id, None);
+    }
+
+    #[test]
+    fn a_dropped_event_takes_only_its_own_reminder_with_it() {
+        let mut items = vec![
+            reminder("2026-12-05 09:00", "mine", None),
+            reminder("2026-12-06 09:00", "gone", Some("ev1")),
+            reminder("2026-12-07 09:00", "kept", Some("ev2")),
+        ];
+        apply_changes(
+            &mut items,
+            &[
+                Change::Drop {
+                    id: String::from("ev1"),
+                },
+                Change::Drop {
+                    id: String::from("unknown"),
+                },
+            ],
+        );
+        let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
+        assert_eq!(texts, ["mine", "kept"]);
     }
 }

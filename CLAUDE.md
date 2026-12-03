@@ -36,7 +36,7 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `main()`. Buttons run scripts through `launch_amane_script(name)`: audio-device-menu,
   network-manager-menu, power-profile-menu, power-menu, monitor-manager-menu.
 - `scripts/` (installed to `~/.config/amane/scripts`; bash, except the Python
-  `audio-applications`):
+  `audio-applications` and `google-calendar-sync`):
   - `rofi-single`: every menu goes through it. Picks `rofi-wayland`, else `rofi`;
     flock single-instance lock; chooses `rofi/amane.rasi` or `amane-red.rasi` from the
     saved theme.
@@ -53,6 +53,14 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   - `monitor-manager-menu` (main monitor via xrandr + workspace 1; `--apply-saved` at
     login), `audio-device-menu` + `audio-applications` (PipeWire),
     `network-manager-menu` (systemd-networkd), `power-menu`, `power-profile-menu`.
+  - `google-calendar-sync` (Python, stdlib only): run by the calendar's Sync button
+    through `calendar::sync`, never on a schedule. OAuth loopback sign-in with the
+    user's own client in `~/.config/amane/google-calendar.json`; token in the state
+    dir. It only reads the reminders file and prints `link`/`put`/`drop` lines that
+    `reminders::parse_changes` and `Reminders::apply` take in: the shell stays the
+    only writer of the file. Tested offline against a fake Google server by pointing
+    `AMANE_GCAL_TOKEN_URL` and `AMANE_GCAL_API_URL` at it, with a fake `notify-send`
+    and `BROWSER` that calls the redirect back.
 - `hypr/`: `hyprland.lua` requires `input`, `looks`, `monitors`, `deep-current`.
   `deep-current.lua` is the Amane integration: workspace-1 rule from the saved main
   monitor, layer blur and animation rules, keybinds (Super+Space drun, Super+O power
@@ -99,7 +107,9 @@ State, in `${XDG_STATE_HOME:-~/.local/state}/amane/`, one line each:
 `theme` (`default-blue` or `ragebait-red`; anything else means blue), `wallpaper`
 (global path), `wallpapers-by-monitor/<monitor>` (per-monitor path, overrides the
 global one), `main-monitor`. A wallpaper state file holds a path and the extension
-decides image vs video.
+decides image vs video. Besides those: `reminders` (`when<TAB>text` per line, plus a
+third `<TAB>google event id` column once synced) and `google-calendar-token.json`
+(mode 600).
 
 Runtime, in `RUNTIME_DIR=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-~/.cache}/amane}`. With
 `XDG_RUNTIME_DIR` set that is the bare runtime dir, so files land directly in it:
@@ -137,7 +147,7 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
    `chmod +x` before commit.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
    a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
-   and `py_compile scripts/audio-applications` only. Run `bash -n` on any script you touch.
+   and `py_compile` of the two Python scripts only. Run `bash -n` on any script you touch.
 4. **Rofi:** the user runs plain `rofi` 2.0.0. Rofi 2.1.1 broke the squash/stretch
    resize animation when the number of listed items changes.
 5. **Video wallpapers:** one mpvpaper process per monitor, tracked by PID file.
