@@ -472,11 +472,16 @@ pub fn view(frame: Frame) -> Rectangle {
     let chip = if frame.open {
         chip.on_click(|_| crate::dismiss_rofi())
     } else {
-        chip.on_click(|_| {
-            crate::dismiss_rofi();
-            open();
-        })
-        .cursor(Cursor::Pointer)
+        // the swell fades in as a closing list gets back down to the chip's size
+        pressable(
+            chip,
+            ("notifications-chip", 0),
+            0.12 * (1.0 - shape),
+            || {
+                crate::dismiss_rofi();
+                open();
+            },
+        )
     };
 
     Rectangle::new()
