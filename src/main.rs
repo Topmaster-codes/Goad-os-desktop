@@ -23,6 +23,7 @@ use amane::{
     Start, Text, Vertical, Widget, Workspaces, Zone, request_frame,
 };
 
+use crate::bounce::pressable;
 use crate::center_menu::NowPlaying;
 use crate::reminders::Reminders;
 use crate::weather::Weather;
@@ -520,6 +521,19 @@ fn metric_chip(value: String) -> Rectangle {
         .child(label(value, 8.0, palette().ink))
 }
 
+// A cell that comes or goes moves the buttons after it, and a button moved from
+// under the pointer never hears that it left.
+fn let_go_if_moved(shown: Vec<i64>) {
+    static SHOWN: Mutex<Vec<i64>> = Mutex::new(Vec::new());
+    let mut last = SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if *last != shown {
+        *last = shown;
+        bounce::unhover();
+    }
+}
+
 fn workspace_panel() -> Rectangle {
     let mut cells: Vec<Box<dyn Widget>> = Vec::new();
     let resources = ResourceStats::read();
@@ -533,6 +547,7 @@ fn workspace_panel() -> Rectangle {
     ))));
     drop(resources);
     let workspaces = Workspaces::read();
+    let mut shown = Vec::new();
 
     for workspace in workspaces.list() {
         if !workspace.active() && workspace.windows() == 0 {
@@ -554,11 +569,12 @@ fn workspace_panel() -> Rectangle {
             .radius(5.0)
             .border(1.0, accent(90))
             .align_child(Center, Center)
-            .child(label(format!("{index}"), 10.0, text_color))
-            .on_click(move |_| {
-                dismiss_rofi();
-                Workspaces::focus(id);
-            });
+            .child(label(format!("{index}"), 10.0, text_color));
+        let cell = pressable(cell, ("workspace", id as u32), 0.16, move || {
+            dismiss_rofi();
+            Workspaces::focus(id);
+        });
+        shown.push(id);
 
         cells.push(Box::new(cell));
     }
@@ -568,6 +584,7 @@ fn workspace_panel() -> Rectangle {
         .filter(|workspace| workspace.active() || workspace.windows() > 0)
         .count();
     drop(workspaces);
+    let_go_if_moved(shown);
 
     // CPU/RAM + 19px per actual workspace, gaps, and inner edge padding.
     let width = 97.0 + workspace_count as f32 * 22.0;
@@ -667,7 +684,7 @@ fn networkd_ethernet_in_use() -> bool {
     })
 }
 
-fn network_chip() -> Option<Rectangle> {
+fn network_chip(live: bool) -> Option<Rectangle> {
     let status = NetworkdStatus::read();
     let active = status.active;
     let ethernet_in_use = status.ethernet_in_use;
@@ -676,17 +693,25 @@ fn network_chip() -> Option<Rectangle> {
         return None;
     }
 
-    Some(
-        Rectangle::new()
-            .width(48.0)
-            .height(22.0)
-            .fill(palette().panel_soft)
-            .radius(5.0)
-            .border(1.0, accent(80))
-            .align_child(Center, Center)
-            .child(label("NETD ON", 8.2, palette().accent))
-            .on_click(|_| launch_amane_script("network-manager-menu")),
-    )
+    let chip = Rectangle::new()
+        .width(48.0)
+        .height(22.0)
+        .fill(palette().panel_soft)
+        .radius(5.0)
+        .border(1.0, accent(80))
+        .align_child(Center, Center)
+        .child(label("NETD ON", 8.2, palette().accent));
+    Some(script_button(chip, "network-manager-menu", live))
+}
+
+// Makes a chip of the status panel a bouncy button that opens one of the menus.
+// While the notification list covers the panel it is left inert, or the hidden
+// chip would take the hover from the list's own buttons.
+fn script_button(chip: Rectangle, script: &'static str, live: bool) -> Rectangle {
+    if !live {
+        return chip;
+    }
+    pressable(chip, (script, 0), 0.12, move || launch_amane_script(script))
 }
 
 // Hovering the bar or an open menu keeps the bar shown and the menu open. Only
@@ -695,6 +720,9 @@ static BAR_HOVERED: AtomicBool = AtomicBool::new(false);
 
 fn set_bar_hovered(hovering: bool) {
     BAR_HOVERED.store(hovering, Ordering::Relaxed);
+    if !hovering {
+        bounce::unhover();
+    }
 }
 
 fn bar_hovered() -> bool {
@@ -828,7 +856,7 @@ fn power_profile_name() -> String {
         .unwrap_or_else(|| String::from("unavailable"))
 }
 
-fn power_chip() -> Option<Rectangle> {
+fn power_chip(live: bool) -> Option<Rectangle> {
     let battery_present = Battery::read().present();
     if !battery_present {
         return None;
@@ -849,48 +877,46 @@ fn power_chip() -> Option<Rectangle> {
         _ => ("PWR --", palette().muted),
     };
 
-    Some(
-        Rectangle::new()
-            .width(48.0)
-            .height(22.0)
-            .fill(palette().panel_soft)
-            .radius(7.0)
-            .border(1.0, accent(100))
-            .align_child(Center, Center)
-            .child(label(value, 7.2, color))
-            .on_click(|_| launch_amane_script("power-profile-menu")),
-    )
+    let chip = Rectangle::new()
+        .width(48.0)
+        .height(22.0)
+        .fill(palette().panel_soft)
+        .radius(7.0)
+        .border(1.0, accent(100))
+        .align_child(Center, Center)
+        .child(label(value, 7.2, color));
+    Some(script_button(chip, "power-profile-menu", live))
 }
 
-fn power_menu_button() -> Rectangle {
-    Rectangle::new()
+fn power_menu_button(live: bool) -> Rectangle {
+    let chip = Rectangle::new()
         .width(POWER_WIDTH)
         .height(22.0)
         .fill(palette().panel_soft)
         .radius(5.0)
         .border(1.0, accent(120))
         .align_child(Center, Center)
-        .child(label("⏻", 12.0, palette().accent))
-        .on_click(|_| launch_amane_script("power-menu"))
+        .child(label("⏻", 12.0, palette().accent));
+    script_button(chip, "power-menu", live)
 }
 
-fn monitor_button() -> Rectangle {
-    Rectangle::new()
+fn monitor_button(live: bool) -> Rectangle {
+    let chip = Rectangle::new()
         .width(MONITOR_WIDTH)
         .height(22.0)
         .fill(palette().panel_soft)
         .radius(5.0)
         .border(1.0, accent(100))
         .align_child(Center, Center)
-        .child(label("MON", 7.2, palette().ink))
-        .on_click(|_| launch_amane_script("monitor-manager-menu"))
+        .child(label("MON", 7.2, palette().ink));
+    script_button(chip, "monitor-manager-menu", live)
 }
 
-fn status_panel() -> Rectangle {
+fn status_panel(live: bool) -> Rectangle {
     let mut items: Vec<Box<dyn Widget>> = Vec::new();
     let mut item_widths = Vec::new();
 
-    if let Some(network) = network_chip() {
+    if let Some(network) = network_chip(live) {
         items.push(Box::new(network));
         item_widths.push(48.0);
     }
@@ -898,7 +924,7 @@ fn status_panel() -> Rectangle {
         items.push(Box::new(battery));
         item_widths.push(42.0);
     }
-    if let Some(power) = power_chip() {
+    if let Some(power) = power_chip(live) {
         items.push(Box::new(power));
         item_widths.push(48.0);
     }
@@ -909,9 +935,9 @@ fn status_panel() -> Rectangle {
             .height(notifications::CHIP_HEIGHT),
     ));
     item_widths.push(notifications::CHIP_WIDTH);
-    items.push(Box::new(monitor_button()));
+    items.push(Box::new(monitor_button(live)));
     item_widths.push(MONITOR_WIDTH);
-    items.push(Box::new(power_menu_button()));
+    items.push(Box::new(power_menu_button(live)));
     item_widths.push(POWER_WIDTH);
 
     let width = STATUS_EDGE * 2.0
@@ -943,7 +969,7 @@ fn bar() -> LayerWindow {
     } else {
         Keyboard::None
     };
-    let status = status_panel().opacity(notices.status_opacity());
+    let status = status_panel(!notices.is_open()).opacity(notices.status_opacity());
     let side_panels = Row::new(vec![Box::new(workspace_panel()), Box::new(status)])
         .width(Parent)
         .height(BAR_HEIGHT)

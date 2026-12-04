@@ -51,7 +51,7 @@ const FIELD_HEIGHT: f32 = 24.0;
 const FIELD_GAP: f32 = 5.0;
 const NOTICE_HEIGHT: f32 = 14.0;
 const CAPTION_WIDTH: f32 = 30.0;
-const FORM_BODY: f32 = FIELD_HEIGHT * 3.0 + NOTICE_HEIGHT + FIELD_GAP * 3.0;
+const FORM_BODY: f32 = FIELD_HEIGHT * 4.0 + NOTICE_HEIGHT + FIELD_GAP * 4.0;
 const FORM_HEIGHT: f32 = HEADER_HEIGHT + FORM_BODY + BOTTOM;
 const TEXT_ID: &str = "reminder-text";
 const DATE_ID: &str = "reminder-date";
@@ -71,12 +71,24 @@ struct Draft {
     text: String,
     date: String,
     time: String,
+    // the time is typed on a 12-hour clock, with AM or PM picked beside it
+    twelve_hour: bool,
+    pm: bool,
+}
+
+impl Draft {
+    // the AM or PM choice, when there is one to make
+    fn meridiem(&self) -> Option<bool> {
+        self.twelve_hour.then_some(self.pm)
+    }
 }
 
 static DRAFT: Mutex<Draft> = Mutex::new(Draft {
     text: String::new(),
     date: String::new(),
     time: String::new(),
+    twelve_hour: false,
+    pm: false,
 });
 
 fn draft() -> MutexGuard<'static, Draft> {
@@ -192,12 +204,20 @@ pub fn close() {
 fn open_form() {
     let now = Reminders::read().now().to_owned();
     let date = dates::date_part(&now).to_owned();
-    let time = dates::default_time(&now);
+    let mut time = dates::default_time(&now);
+    let twelve_hour = reminders::uses_twelve_hour();
+    let mut pm = false;
+    if twelve_hour && let Some((short, afternoon)) = dates::as_twelve_hour(&time, None) {
+        time = short;
+        pm = afternoon;
+    }
     {
         let mut draft = draft();
         draft.text.clear();
         draft.date.clone_from(&date);
         draft.time.clone_from(&time);
+        draft.twelve_hour = twelve_hour;
+        draft.pm = pm;
     }
     TextInput::set_text(TEXT_ID, "");
     TextInput::set_text(DATE_ID, &date);
@@ -217,6 +237,52 @@ fn close_form() {
     history.notice.clear();
 }
 
+// Switches the form between the 12-hour and 24-hour clocks, rewriting the time
+// already in the field so that it stays the same moment, and remembers the choice.
+fn choose_clock(twelve_hour: bool) {
+    let time = {
+        let mut draft = draft();
+        if draft.twelve_hour == twelve_hour {
+            return;
+        }
+        let rewritten = if twelve_hour {
+            dates::as_twelve_hour(&draft.time, None).map(|(time, pm)| {
+                draft.pm = pm;
+                time
+            })
+        } else {
+            dates::as_twenty_four_hour(&draft.time, draft.meridiem())
+        };
+        draft.twelve_hour = twelve_hour;
+        // half-typed text is left for the person to finish
+        if let Some(time) = &rewritten {
+            draft.time.clone_from(time);
+        }
+        rewritten
+    };
+    if let Some(time) = time {
+        TextInput::set_text(TIME_ID, &time);
+    }
+    reminders::save_twelve_hour(twelve_hour);
+}
+
+// Picks AM or PM. An "am" or "pm" typed into the field is taken out of it, so that
+// the button has the last word.
+fn choose_meridiem(pm: bool) {
+    let time = {
+        let mut draft = draft();
+        let rewritten = dates::as_twelve_hour(&draft.time, draft.meridiem()).map(|(time, _)| time);
+        draft.pm = pm;
+        if let Some(time) = &rewritten {
+            draft.time.clone_from(time);
+        }
+        rewritten
+    };
+    if let Some(time) = time {
+        TextInput::set_text(TIME_ID, &time);
+    }
+}
+
 // says what is wrong with the form, with a shake of the line that says it
 fn refuse(message: &str) {
     MOMENTS
@@ -231,11 +297,11 @@ fn refuse(message: &str) {
 fn save_reminder() {
     let (text, date, time) = {
         let draft = draft();
-        (
-            reminders::clean(&draft.text),
-            draft.date.clone(),
-            draft.time.clone(),
-        )
+        let time = match draft.meridiem() {
+            Some(pm) => dates::with_meridiem(&draft.time, pm),
+            None => draft.time.clone(),
+        };
+        (reminders::clean(&draft.text), draft.date.clone(), time)
     };
     if text.is_empty() {
         refuse("Write what to be reminded of");
@@ -286,6 +352,11 @@ pub struct Frame {
 }
 
 impl Frame {
+    // whether the list is open, or opening, over the status panel
+    pub fn is_open(self) -> bool {
+        self.open
+    }
+
     // The status panel gives way as the list stretches over it.
     pub fn status_opacity(self) -> f32 {
         1.0 - ramp(self.across.max(self.down), 0.0, 0.45)
@@ -557,6 +628,53 @@ fn captioned(width: f32, caption: &'static str, input: TextInput) -> Rectangle {
     )
 }
 
+// one of a pair of buttons of which the chosen one is lit
+fn choice(
+    width: f32,
+    text: &'static str,
+    chosen: bool,
+    live: bool,
+    on_click: impl Fn() + 'static,
+) -> Rectangle {
+    let choice = button(width, FIELD_HEIGHT, text, 8.5, chosen);
+    if live {
+        pressable(choice, (text, 0), 0.08, on_click)
+    } else {
+        choice
+    }
+}
+
+// the 12-hour or 24-hour clock under the date, and AM or PM under a 12-hour time
+fn clock_row(half: f32, frame: Frame) -> Row {
+    let (twelve_hour, pm) = {
+        let draft = draft();
+        // an "am", "pm" or "14:30" in the field shows over the button picked before
+        let pm =
+            dates::as_twelve_hour(&draft.time, draft.meridiem()).map_or(draft.pm, |(_, pm)| pm);
+        (draft.twelve_hour, pm)
+    };
+    let width = (half - FIELD_GAP) / 2.0;
+    let pair = |first: Rectangle, second: Rectangle| {
+        Row::new(vec![Box::new(first), Box::new(second)]).gap(FIELD_GAP)
+    };
+    let clocks = pair(
+        choice(width, "12-hour", twelve_hour, frame.open, || {
+            choose_clock(true)
+        }),
+        choice(width, "24-hour", !twelve_hour, frame.open, || {
+            choose_clock(false)
+        }),
+    );
+    let mut parts: Vec<Box<dyn Widget>> = vec![Box::new(clocks)];
+    if twelve_hour {
+        parts.push(Box::new(pair(
+            choice(width, "AM", !pm, frame.open, || choose_meridiem(false)),
+            choice(width, "PM", pm, frame.open, || choose_meridiem(true)),
+        )));
+    }
+    Row::new(parts).gap(FIELD_GAP)
+}
+
 // laid out at its final size, so nothing reflows while the chip stretches
 fn form_face(notice: &str, frame: Frame, width: f32, reveal: f32) -> Rectangle {
     let inner = width - SIDE * 2.0;
@@ -582,7 +700,9 @@ fn form_face(notice: &str, frame: Frame, width: f32, reveal: f32) -> Rectangle {
         "YYYY-MM-DD",
         |text| draft().date = text,
     );
-    let time = input(TIME_ID, inside(half) - CAPTION_WIDTH, "2:30 pm", |text| {
+    let twelve_hour = draft().twelve_hour;
+    let example = if twelve_hour { "2:30" } else { "14:30" };
+    let time = input(TIME_ID, inside(half) - CAPTION_WIDTH, example, |text| {
         draft().time = text
     });
     let when = Row::new(vec![
@@ -591,10 +711,12 @@ fn form_face(notice: &str, frame: Frame, width: f32, reveal: f32) -> Rectangle {
     ])
     .gap(FIELD_GAP);
 
-    let hint = if notice.is_empty() {
-        "Date: YYYY-MM-DD or tomorrow · Time: 14:30 or 2:30 pm"
-    } else {
+    let hint = if !notice.is_empty() {
         notice
+    } else if twelve_hour {
+        "Date: YYYY-MM-DD or tomorrow · Time: 2:30, then AM or PM"
+    } else {
+        "Date: YYYY-MM-DD or tomorrow · Time: 14:30 or 2:30 pm"
     };
     let notice = Rectangle::new()
         .width(inner)
@@ -630,8 +752,14 @@ fn form_face(notice: &str, frame: Frame, width: f32, reveal: f32) -> Rectangle {
                     field_box(inner, what),
                 )),
                 Box::new(bouncing_field(inner, FIELD_HEIGHT, 1, when)),
-                Box::new(bouncing_field(inner, NOTICE_HEIGHT, 2, notice)),
-                Box::new(bouncing_field(inner, FIELD_HEIGHT, 3, save)),
+                Box::new(bouncing_field(
+                    inner,
+                    FIELD_HEIGHT,
+                    2,
+                    clock_row(half, frame),
+                )),
+                Box::new(bouncing_field(inner, NOTICE_HEIGHT, 3, notice)),
+                Box::new(bouncing_field(inner, FIELD_HEIGHT, 4, save)),
             ])
             .width(inner)
             .gap(FIELD_GAP),
@@ -858,7 +986,7 @@ mod tests {
 
     #[test]
     fn the_form_has_one_height_whatever_the_list_holds() {
-        assert_eq!(FORM_HEIGHT, 145.0);
+        assert_eq!(FORM_HEIGHT, 174.0);
         assert_eq!(open_height(0, true), FORM_HEIGHT);
         assert_eq!(open_height(10, true), FORM_HEIGHT);
     }

@@ -112,9 +112,11 @@ Click NTF in the bar to open the notification list, then **+ Reminder** to set
 a reminder. Type what to be reminded of, then the date (`2026-12-25`,
 `12/25/2026`, `today` or `tomorrow`) and the time (`14:30`, `2:30 pm` or `2pm`),
 and press Enter or **Set reminder**. The date starts as today and the time as
-the next full hour. When the moment comes, the reminder appears as a normal
-notification through `notify-send` (so Mako shows it and it lands in the list)
-and stays until you dismiss it. Reminders are saved in
+the next full hour. **12-hour** switches the time field to a 12-hour clock: type
+`2:30` and pick **AM** or **PM**. **24-hour** switches back, and the choice is
+saved in `~/.local/state/amane/time-format`. When the moment comes, the reminder
+appears as a normal notification through `notify-send` (so Mako shows it and it
+lands in the list) and stays until you dismiss it. Reminders are saved in
 `~/.local/state/amane/reminders`, one per line, and one that came due while the
 bar was not running goes off the next time it starts.
 

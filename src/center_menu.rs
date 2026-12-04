@@ -463,9 +463,24 @@ fn now_playing() -> Row {
     } else {
         "\u{f040a}"
     };
-    let previous = button(30.0, 26.0, "\u{f04ae}", 14.0, false).on_click(|_| Media::previous());
-    let play = button(36.0, 26.0, play_icon, 15.0, track.playing).on_click(|_| Media::play_pause());
-    let next = button(30.0, 26.0, "\u{f04ad}", 14.0, false).on_click(|_| Media::next());
+    let previous = pressable(
+        button(30.0, 26.0, "\u{f04ae}", 14.0, false),
+        ("media-previous", 0),
+        0.16,
+        Media::previous,
+    );
+    let play = pressable(
+        button(36.0, 26.0, play_icon, 15.0, track.playing),
+        ("media-play", 0),
+        0.14,
+        Media::play_pause,
+    );
+    let next = pressable(
+        button(30.0, 26.0, "\u{f04ad}", 14.0, false),
+        ("media-next", 0),
+        0.16,
+        Media::next,
+    );
 
     Row::new(vec![
         Box::new(
@@ -569,7 +584,12 @@ fn volume_row() -> Row {
     drop(audio);
 
     let icon = if muted { "\u{f0581}" } else { "\u{f057e}" };
-    let mute = button(34.0, 24.0, icon, 14.0, muted).on_click(|_| Audio::toggle_mute());
+    let mute = pressable(
+        button(34.0, 24.0, icon, 14.0, muted),
+        ("volume-mute", 0),
+        0.16,
+        Audio::toggle_mute,
+    );
     let percent = Rectangle::new()
         .width(36.0)
         .height(24.0)
@@ -593,13 +613,22 @@ fn device_row() -> Row {
         ("\u{f036c}", "Mic on")
     };
     let third = (CONTENT_WIDTH - 16.0) / 3.0;
-    let microphone = button(third, 24.0, format!("{icon}  {text}"), 9.0, muted)
-        .on_click(|_| Audio::toggle_microphone_mute());
-    let devices = button(third, 24.0, "Audio devices…", 9.0, false).on_click(|_| {
-        // Rofi takes over the screen, so the menu folds out of its way
-        close();
-        crate::launch_audio_device_menu();
-    });
+    let microphone = pressable(
+        button(third, 24.0, format!("{icon}  {text}"), 9.0, muted),
+        ("microphone-mute", 0),
+        0.08,
+        Audio::toggle_microphone_mute,
+    );
+    let devices = pressable(
+        button(third, 24.0, "Audio devices…", 9.0, false),
+        ("audio-devices", 0),
+        0.08,
+        || {
+            // Rofi takes over the screen, so the menu folds out of its way
+            close();
+            crate::launch_audio_device_menu();
+        },
+    );
     let calendar_button = pressable(
         button(third, 24.0, "\u{f00ed}  Calendar", 9.0, false),
         ("calendar-open", 0),

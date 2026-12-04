@@ -130,16 +130,21 @@ fn parse_date_input(input: &str, today: Date) -> Option<Date> {
     }
 }
 
-// "14:30", "2:30pm", "2:30 PM", "2pm" or a bare hour like "14"
-fn parse_time_input(input: &str) -> Option<Time> {
-    let text = input.trim().to_lowercase();
-    let (body, meridiem) = if let Some(body) = text.strip_suffix("am") {
+// the text without a trailing "am" or "pm", and whether that said afternoon
+fn split_meridiem(text: &str) -> (&str, Option<bool>) {
+    if let Some(body) = text.strip_suffix("am") {
         (body, Some(false))
     } else if let Some(body) = text.strip_suffix("pm") {
         (body, Some(true))
     } else {
-        (text.as_str(), None)
-    };
+        (text, None)
+    }
+}
+
+// "14:30", "2:30pm", "2:30 PM", "2pm" or a bare hour like "14"
+fn parse_time_input(input: &str) -> Option<Time> {
+    let text = input.trim().to_lowercase();
+    let (body, meridiem) = split_meridiem(&text);
     let body = body.trim();
     let (hour, minute) = match body.split_once(':') {
         Some((hour, minute)) => (hour.trim(), minute.trim()),
@@ -157,6 +162,39 @@ fn parse_time_input(input: &str) -> Option<Time> {
         None => hour,
     };
     (hour < 24 && minute < 60).then_some((hour, minute))
+}
+
+// What was typed on a 12-hour clock, with AM or PM (`pm`) added when it does not
+// say which itself. Anything that can only be read as it stands, like "14:30", is
+// left alone.
+pub fn with_meridiem(input: &str, pm: bool) -> String {
+    let text = input.trim().to_lowercase();
+    let unsaid = split_meridiem(&text).1.is_none()
+        && parse_time_input(&text).is_some_and(|(hour, _)| (1..=12).contains(&hour));
+    if unsaid {
+        format!("{text} {}", if pm { "pm" } else { "am" })
+    } else {
+        text
+    }
+}
+
+// A typed time rewritten for the 12-hour field, "2:30", and whether it is PM.
+// `pm` is the choice in force for a time that does not say; None reads the text on
+// the 24-hour clock. Nothing comes back for text that is not a time.
+pub fn as_twelve_hour(input: &str, pm: Option<bool>) -> Option<(String, bool)> {
+    read_time(input, pm).map(twelve_hour)
+}
+
+// the same for the 24-hour field, "14:30"
+pub fn as_twenty_four_hour(input: &str, pm: Option<bool>) -> Option<String> {
+    read_time(input, pm).map(|(hour, minute)| format!("{hour:02}:{minute:02}"))
+}
+
+fn read_time(input: &str, pm: Option<bool>) -> Option<Time> {
+    match pm {
+        Some(pm) => parse_time_input(&with_meridiem(input, pm)),
+        None => parse_time_input(input),
+    }
 }
 
 // "2026-12-25 14:30"
@@ -199,15 +237,19 @@ pub fn plan(date_input: &str, time_input: &str, now: &str) -> Result<String, &'s
     Ok(moment)
 }
 
-// "11:16 PM"
-pub fn clock((hour, minute): Time) -> String {
-    let (hour, meridiem) = match hour {
-        0 => (12, "AM"),
-        1..=11 => (hour, "AM"),
-        12 => (12, "PM"),
-        _ => (hour - 12, "PM"),
+// "11:16" and whether that is PM
+fn twelve_hour((hour, minute): Time) -> (String, bool) {
+    let shown = match hour % 12 {
+        0 => 12,
+        hour => hour,
     };
-    format!("{hour}:{minute:02} {meridiem}")
+    (format!("{shown}:{minute:02}"), hour >= 12)
+}
+
+// "11:16 PM"
+pub fn clock(time: Time) -> String {
+    let (text, pm) = twelve_hour(time);
+    format!("{text} {}", if pm { "PM" } else { "AM" })
 }
 
 fn short_weekday((year, month, day): Date) -> &'static str {
@@ -309,6 +351,56 @@ mod tests {
         assert_eq!(parse_time_input("10:60"), None);
         assert_eq!(parse_time_input("noon"), None);
         assert_eq!(parse_time_input(""), None);
+    }
+
+    #[test]
+    fn a_twelve_hour_time_takes_the_chosen_half_of_the_day() {
+        assert_eq!(with_meridiem("2:30", true), "2:30 pm");
+        assert_eq!(with_meridiem(" 2 ", false), "2 am");
+        assert_eq!(with_meridiem("12:00", false), "12:00 am");
+        // what already says, or can only mean one thing, wins over the choice
+        assert_eq!(with_meridiem("2:30 AM", true), "2:30 am");
+        assert_eq!(with_meridiem("14:30", false), "14:30");
+        assert_eq!(with_meridiem("0:15", true), "0:15");
+        assert_eq!(with_meridiem("later", true), "later");
+
+        let now = "2026-12-01 09:00";
+        assert_eq!(
+            plan("today", &with_meridiem("2:30", true), now),
+            Ok(String::from("2026-12-01 14:30"))
+        );
+        assert_eq!(
+            plan("tomorrow", &with_meridiem("12:05", false), now),
+            Ok(String::from("2026-12-02 00:05"))
+        );
+    }
+
+    #[test]
+    fn times_move_between_the_two_clocks() {
+        let twelve = |text: &str, pm| Some((String::from(text), pm));
+        assert_eq!(as_twelve_hour("14:30", None), twelve("2:30", true));
+        assert_eq!(as_twelve_hour("00:05", None), twelve("12:05", false));
+        assert_eq!(as_twelve_hour("12:00", None), twelve("12:00", true));
+        assert_eq!(as_twelve_hour("2:30", Some(true)), twelve("2:30", true));
+        assert_eq!(as_twelve_hour("2:30am", Some(true)), twelve("2:30", false));
+        assert_eq!(as_twelve_hour("", None), None);
+        assert_eq!(
+            as_twenty_four_hour("2:30", Some(true)),
+            Some(String::from("14:30"))
+        );
+        assert_eq!(
+            as_twenty_four_hour("12:00", Some(false)),
+            Some(String::from("00:00"))
+        );
+        assert_eq!(as_twenty_four_hour("2:", Some(true)), None);
+        // there and back loses nothing, all day long
+        for hour in 0..24 {
+            for minute in [0, 1, 30, 59] {
+                let full = format!("{hour:02}:{minute:02}");
+                let (text, pm) = as_twelve_hour(&full, None).unwrap();
+                assert_eq!(as_twenty_four_hour(&text, Some(pm)), Some(full));
+            }
+        }
     }
 
     #[test]

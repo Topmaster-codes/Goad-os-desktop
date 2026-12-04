@@ -4,7 +4,7 @@
 //! up) when that moment comes.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
@@ -309,15 +309,30 @@ fn load() -> Vec<Reminder> {
     items
 }
 
+// the clock the reminder form takes times on, "12" or "24", beside the reminders
+fn format_file() -> Option<PathBuf> {
+    Some(state_file()?.with_file_name("time-format"))
+}
+
+// 24-hour unless the other was chosen
+pub fn uses_twelve_hour() -> bool {
+    format_file()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .is_some_and(|format| format.trim() == "12")
+}
+
+pub fn save_twelve_hour(twelve_hour: bool) {
+    let contents = if twelve_hour { "12\n" } else { "24\n" };
+    if let Some(path) = format_file() {
+        replace_file(&path, contents);
+    }
+}
+
 // written beside the file and moved over it, so a crash never leaves half a list
 fn save(items: &[Reminder]) {
     let Some(path) = state_file() else {
         return;
     };
-    if let Err(error) = path.parent().map_or(Ok(()), fs::create_dir_all) {
-        eprintln!("amane-shell: cannot create the state folder: {error}");
-        return;
-    }
     let contents: String = items
         .iter()
         .map(|item| match &item.google_id {
@@ -325,10 +340,18 @@ fn save(items: &[Reminder]) {
             None => format!("{}\t{}\n", item.when, item.text),
         })
         .collect();
+    replace_file(&path, &contents);
+}
+
+fn replace_file(path: &Path, contents: &str) {
+    if let Err(error) = path.parent().map_or(Ok(()), fs::create_dir_all) {
+        eprintln!("amane-shell: cannot create the state folder: {error}");
+        return;
+    }
     let temporary = path.with_extension("tmp");
-    if let Err(error) = fs::write(&temporary, contents).and_then(|()| fs::rename(&temporary, &path))
+    if let Err(error) = fs::write(&temporary, contents).and_then(|()| fs::rename(&temporary, path))
     {
-        eprintln!("amane-shell: cannot save reminders: {error}");
+        eprintln!("amane-shell: cannot save {}: {error}", path.display());
     }
 }
 

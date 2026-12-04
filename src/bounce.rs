@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The bounce of the calendar and the reminders: parts that pop in past their
-//! place and settle back, and buttons that swell under the pointer and dip when
-//! clicked.
+//! The bounce of the bar and its menus: parts that pop in past their place and
+//! settle back, and buttons that swell under the pointer and dip when clicked.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
@@ -133,6 +132,12 @@ fn buttons() -> MutexGuard<'static, Buttons> {
 // gone would never hear that the pointer left it.
 pub fn let_go() {
     *buttons() = Buttons::default();
+}
+
+// Nothing is under the pointer any more, so whatever was swollen eases back. For
+// when a leave may have been missed: the pointer left the bar, or its buttons moved.
+pub fn unhover() {
+    buttons().hovered = None;
 }
 
 fn hover(id: Id, inside: bool) {

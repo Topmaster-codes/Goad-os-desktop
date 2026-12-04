@@ -25,8 +25,9 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
 ## Layout
 
 - `src/morph.rs` (springs shared by the bar's menus), `src/bounce.rs` (pop-in,
-  shake and bouncy-button helpers for the calendar and reminders; a half-faded
-  rectangle costs a GPU layer, so don't fade crowds of them), `src/notifications.rs`
+  shake and bouncy-button helpers; buttons in the bar and its menus go through
+  `pressable`; a half-faded rectangle costs a GPU layer, so don't fade crowds of
+  them), `src/notifications.rs`
   (the NTF chip that morphs into the history list and reminder form; `status_panel`
   leaves a gap for it), `src/center_menu.rs` (the clock pill that morphs into the
   center menu), `src/calendar.rs` (month view and a day's reminders),
@@ -110,7 +111,8 @@ app icons), a transparent 1024px PNG and a preview sheet. The README footer uses
 State, in `${XDG_STATE_HOME:-~/.local/state}/amane/`, one line each:
 `theme` (`default-blue` or `ragebait-red`; anything else means blue), `wallpaper`
 (global path), `wallpapers-by-monitor/<monitor>` (per-monitor path, overrides the
-global one), `main-monitor`. A wallpaper state file holds a path and the extension
+global one), `main-monitor`, `time-format` (`12` or `24`, the reminder form's
+clock). A wallpaper state file holds a path and the extension
 decides image vs video. Besides those: `reminders` (`when<TAB>text` per line, plus a
 third `<TAB>google event id` column once synced) and `google-calendar-token.json`
 (mode 600).
