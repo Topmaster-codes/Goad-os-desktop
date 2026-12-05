@@ -53,6 +53,13 @@ hl.layer_rule({
     no_anim = true,
 })
 
+-- The weather window stretches out of the bar by itself too.
+hl.layer_rule({
+    name = "deep-current-amane-weather",
+    match = { namespace = "^amane-weather$" },
+    no_anim = true,
+})
+
 -- Blur translucent Rofi menus and Mako notification surfaces.
 hl.layer_rule({
     name = "deep-current-rofi-blur",

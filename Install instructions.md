@@ -79,7 +79,7 @@ Rust/Cargo and a working Hyprland Lua setup are required to build and use the
 bar. The build uses the exact versions in `Cargo.lock`. The first build downloads
 Rust crate dependencies, so it needs an internet connection and the system
 development libraries for Fontconfig, PulseAudio, Wayland, libxkbcommon, and
-Vulkan. Menus and services use Rofi, Mako, Hyprpaper,
+Vulkan. Running the bar needs a Vulkan driver. Menus and services use Rofi, Mako, Hyprpaper,
 Hyprland utilities, PipeWire/WirePlumber (`wpctl` and `pw-dump`), Python 3,
 `flock`, `jq`, `notify-send`, and standard shell utilities. Use Rofi 2.0.0 if you
 want the menu resize animation; 2.1.1 breaks it. The installer lists any tools it
@@ -107,6 +107,27 @@ the bar:
 location=Chicago
 units=F
 ```
+
+### The weather window
+
+Click the weather in the center menu to stretch it into a large weather window:
+current conditions, wind, humidity, rain, pressure, visibility and UV, the next
+24 hours, three days, sunrise, sunset and the moon. The sky behind it follows the
+weather and the time of day, with the sun or moon, clouds, stars, lightning,
+snow and fog. Rain gets heavier or lighter with the conditions: it beads and
+trails down the glass, splashes on the boxes, pools on their top edges, runs down
+their sides and drips off underneath. The buttons along the bottom preview each
+kind of weather, and **Sky** switches between now, day and night. Close it with
+Escape, the cross, or a click outside it. It redraws continuously while open, and
+not at all once closed. Storms flash the window; close it or avoid the **Storm**
+preview if flashing light bothers you.
+
+The effects are Vulkan shaders (`src/shaders`), and Amane now draws with Vulkan,
+so it needs your GPU's Vulkan driver (`vulkan-radeon`, `vulkan-intel` or
+`nvidia-utils` on CachyOS/Arch). `~/.local/bin/amane-shell` prints the GPU and
+backend it picked when it starts. To use another backend, set `WGPU_BACKEND`
+(for example `gl`). After updating, log out and back in so Hyprland loads the new
+rule for this window.
 
 Click NTF in the bar to open the notification list, then **+ Reminder** to set
 a reminder. Type what to be reminded of, then the date (`2026-12-25`,

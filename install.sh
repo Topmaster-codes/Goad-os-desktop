@@ -412,6 +412,11 @@ check_tools() {
     need_tool mpvpaper mpvpaper 'video wallpapers (optional)'
     need_tool cava cava 'center menu visualizer (optional)'
 
+    if ! compgen -G '/usr/share/vulkan/icd.d/*.json' >/dev/null \
+        && ! compgen -G '/etc/vulkan/icd.d/*.json' >/dev/null; then
+        printf '\nNote: no Vulkan driver was found, and the bar draws with Vulkan. Install the one for your GPU (vulkan-radeon, vulkan-intel or nvidia-utils).\n'
+    fi
+
     if [[ -n "$rofi_command" && "$("$rofi_command" -version 2>/dev/null || true)" =~ (^|[^0-9.])2\.1\.1([^0-9]|$) ]]; then
         printf '\nNote: this is Rofi 2.1.1, which breaks the menu resize animation. Rofi 2.0.0 works.\n'
     fi

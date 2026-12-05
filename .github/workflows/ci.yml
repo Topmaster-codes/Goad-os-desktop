@@ -35,6 +35,8 @@ jobs:
         run: cargo check --all-targets
       - name: Run Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Run tests
+        run: cargo test --locked -p amane-shell
       - name: Build release binary
         run: |
           cargo build --release

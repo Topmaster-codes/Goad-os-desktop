@@ -8,6 +8,8 @@ mod notifications;
 mod reminders;
 mod visualizer;
 mod weather;
+mod weather_app;
+mod weather_scene;
 
 use std::fs;
 use std::path::PathBuf;
@@ -389,7 +391,11 @@ impl Service for BarVisibility {
 }
 
 fn should_show_bar() -> bool {
-    if center_menu::pins_bar() || notifications::pins_bar() || bar_hovered() {
+    if center_menu::pins_bar()
+        || notifications::pins_bar()
+        || weather_app::pins_bar()
+        || bar_hovered()
+    {
         return true;
     }
 
@@ -1038,5 +1044,10 @@ fn main() {
     // whether or not a menu is ever opened.
     drop(Reminders::read());
 
-    App::new().font("JetBrainsMono Nerd Font").window(bar).run();
+    App::new()
+        .font("JetBrainsMono Nerd Font")
+        .window(bar)
+        // after the bar, so it opens over it
+        .window(weather_app::window)
+        .run();
 }

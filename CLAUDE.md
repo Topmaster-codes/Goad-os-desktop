@@ -32,7 +32,13 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   leaves a gap for it), `src/center_menu.rs` (the clock pill that morphs into the
   center menu), `src/calendar.rs` (month view and a day's reminders),
   `src/reminders.rs`, `src/dates.rs`, `src/weather.rs` (wttr.in via curl and jq),
-  `src/visualizer.rs` (cava). The bar window is taller than the bar and limits clicks
+  `src/visualizer.rs` (cava), `src/weather_app.rs` (the large weather window,
+  its own `amane-weather` layer, opened from the center menu's weather),
+  `src/weather_scene.rs` (weather to effect amounts, plain std) and `src/shaders/`
+  (Vulkan GLSL for its sky and glass; `weather_common.glsl` lists the `values`
+  layout; a test compiles them with naga). Amane is changed to default to the
+  Vulkan backend (`vendor/amane/src/graphics/gpu/shared.rs`). No web views or
+  browser code: the user wants the desktop native. The bar window is taller than the bar and limits clicks
   with `input_region`, so the `amane-bar` layer rule needs `no_anim` and the bar
   animates its own slides.
   Don't run processes inside a view or while holding a service's write lock.
@@ -152,7 +158,7 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
    755 vs 644, so sourced libraries stay non-executable and new executables need
    `chmod +x` before commit.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
-   a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
+   `cargo test -p amane-shell`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
    and `py_compile` of the two Python scripts only. Run `bash -n` on any script you touch.
 4. **Rofi:** the user runs plain `rofi` 2.0.0. Rofi 2.1.1 broke the squash/stretch
    resize animation when the number of listed items changes.
@@ -168,7 +174,11 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
   bash, jq, python3, cargo.
 - `cargo check` fails offline (no crates.io cache, no network installs). Rust edits
   can't be compile-checked there: say so rather than claim they build, keep them
-  small, and match the surrounding code (rustfmt, clippy `-D warnings`).
+  small, and match the surrounding code (rustfmt, clippy `-D warnings`). CI runs on
+  every pushed branch, so check its result after a push (`gh run list`).
+- Shaders can be previewed with real software Vulkan: `VK_ICD_FILENAMES=
+  /opt/lavapipe/lvp_icd.json`, then ffmpeg's `libplacebo` filter with the GLSL
+  wrapped in a `//!HOOK MAIN` user shader.
 - **Testing scripts without Hyprland** works well. Use a temp `HOME` with
   `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` inside it. Copy `scripts/`
   and `rofi/` to `$XDG_CONFIG_HOME/amane/`. Put stubs for `hyprctl` (`-j monitors`

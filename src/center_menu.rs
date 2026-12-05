@@ -17,6 +17,7 @@ use crate::calendar;
 use crate::morph::{Morph, mix, ramp};
 use crate::visualizer::{self, Visualizer};
 use crate::weather::{self, Weather};
+use crate::weather_app;
 use crate::{BAR_HEIGHT, Clock, PANEL_HEIGHT, accent, label, palette};
 
 pub const CLOSED_WIDTH: f32 = 230.0;
@@ -282,7 +283,8 @@ fn shorten(text: &str, limit: usize) -> String {
     short
 }
 
-// time and date on the left, weather on the right; clicking it folds the menu
+// time and date on the left, weather on the right; clicking the weather opens
+// the weather window, and anywhere else on it folds the menu
 fn header(open: bool) -> Rectangle {
     let clock = Clock::read();
     let time = clock.time.clone();
@@ -296,6 +298,17 @@ fn header(open: bool) -> Rectangle {
     .gap(2.0);
 
     let half_height = HEADER_HEIGHT - HEADER_INSET;
+    let mut forecast = Rectangle::new()
+        .width(CONTENT_WIDTH / 2.0)
+        .height(half_height)
+        .align_child(End, Center)
+        .child(weather_summary());
+    if open {
+        forecast = pressable(forecast, ("weather-open", 0), 0.07, || {
+            crate::dismiss_rofi();
+            weather_app::open();
+        });
+    }
     let row = Row::new(vec![
         Box::new(
             Rectangle::new()
@@ -304,13 +317,7 @@ fn header(open: bool) -> Rectangle {
                 .align_child(Start, Center)
                 .child(when),
         ),
-        Box::new(
-            Rectangle::new()
-                .width(CONTENT_WIDTH / 2.0)
-                .height(half_height)
-                .align_child(End, Center)
-                .child(weather_summary()),
-        ),
+        Box::new(forecast),
     ]);
 
     let header = Rectangle::new()
