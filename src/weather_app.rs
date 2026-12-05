@@ -12,7 +12,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use amane::{
     Center, Color, Column, Cursor, Full, Key, Keyboard, Layer, LayerWindow, Padding, Parent,
-    Rectangle, Row, Service, Stack, Widget, Zone, request_frame, window_size,
+    Rectangle, Row, Service, Stack, Start, Widget, Zone, request_frame, window_size,
 };
 
 use crate::bounce::{self, Entrance, Since, arriving, pressable};
