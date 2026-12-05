@@ -114,7 +114,9 @@ Click the weather in the center menu to stretch it into a large weather window:
 current conditions, wind, humidity, rain, pressure, visibility and UV, the next
 24 hours, three days, sunrise, sunset and the moon. The sky behind it follows the
 weather and the time of day, with the sun or moon, clouds, stars, lightning,
-snow and fog. Rain gets heavier or lighter with the conditions: it beads and
+snow and fog. The whole window takes its colors from your theme: the sky, rain,
+splashes, lightning and the glowing edges of the boxes turn blue or red with the
+`Super+W` theme picker. Rain gets heavier or lighter with the conditions: it beads and
 trails down the glass, splashes on the boxes, pools on their top edges, runs down
 their sides and drips off underneath. The buttons along the bottom preview each
 kind of weather, and **Sky** switches between now, day and night. Close it with

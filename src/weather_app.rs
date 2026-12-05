@@ -11,8 +11,9 @@ use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use amane::{
-    Center, Color, Column, Cursor, Full, Key, Keyboard, Layer, LayerWindow, Padding, Parent,
-    Rectangle, Row, Service, Stack, Start, Widget, Zone, request_frame, window_size,
+    Center, Color, Column, Cursor, Full, Gradient, Key, Keyboard, Layer, LayerWindow, Padding,
+    Parent, Rectangle, Row, Service, Stack, Start, Weight, Widget, Zone, request_frame,
+    window_size,
 };
 
 use crate::bounce::{self, Entrance, Since, arriving, pressable};
@@ -25,7 +26,10 @@ use crate::{Clock, PANEL_HEIGHT, TOP_MARGIN, accent, center_menu, dates, label, 
 const WIDTH: f32 = 940.0;
 const HEIGHT: f32 = 620.0;
 const RADIUS: f32 = 24.0;
-const CARD_RADIUS: f32 = 14.0;
+// the boxes' corners, which weather_glass.glsl follows: round at the top left and
+// bottom right, cut close at the other two
+const ROUND: f32 = 22.0;
+const SHARP: f32 = 4.0;
 // where it hangs from, level with the bar's pills
 const TOP: f32 = TOP_MARGIN as f32 + 1.0;
 // the clock in an hour: the shaders' numbers grow too coarse if it runs on and on
@@ -337,6 +341,7 @@ fn shader_values(shown: &Shown, arrived: Since) -> Vec<[f32; 4]> {
     } = shown.conditions;
     let sky = shown.sky;
     let tint = palette().accent;
+    let light = palette().bright;
     let part = |channel: u8| f32::from(channel) / 255.0;
 
     let mut values = vec![
@@ -354,7 +359,12 @@ fn shader_values(shown: &Shown, arrived: Since) -> Vec<[f32; 4]> {
             part(tint.red()),
             part(tint.green()),
         ],
-        [part(tint.blue()), 0.0, 0.0, 0.0],
+        [
+            part(tint.blue()),
+            part(light.red()),
+            part(light.green()),
+            part(light.blue()),
+        ],
     ];
     // the boxes as they are this frame, so the water rides them while they pop in
     for (index, card) in CARDS.iter().enumerate() {
@@ -380,16 +390,37 @@ fn glass_fill(alpha: u8) -> Color {
     Color::rgba(panel.red(), panel.green(), panel.blue(), alpha)
 }
 
+// round at the top left and bottom right, cut close at the others
+fn angled(rectangle: Rectangle, round: f32, sharp: f32) -> Rectangle {
+    rectangle
+        .radius_top_left(round)
+        .radius_top_right(sharp)
+        .radius_bottom_right(round)
+        .radius_bottom_left(sharp)
+}
+
+// smoked glass that takes up the theme's color toward the bottom
+fn card_fill() -> Gradient {
+    Gradient::linear(
+        0.0,
+        [
+            (0.0, accent(112)),
+            (0.6, glass_fill(178)),
+            (1.0, glass_fill(196)),
+        ],
+    )
+}
+
 fn card(index: usize, arrived: Since, child: impl Widget + 'static) -> Box<dyn Widget> {
     let place = CARDS[index];
     let body = Rectangle::new()
         .width(place.width)
         .height(place.height)
-        .fill(glass_fill(172))
-        .radius(CARD_RADIUS.min(place.height / 2.0))
-        .border(1.0, accent(150))
+        .fill(card_fill())
+        .border(1.0, accent(110))
         .align_child(Center, Center)
         .child(child);
+    let body = angled(body, ROUND.min(place.height / 2.0), SHARP);
     at(
         place,
         arriving(
@@ -407,15 +438,27 @@ fn card(index: usize, arrived: Since, child: impl Widget + 'static) -> Box<dyn W
     )
 }
 
-// a cell of a fixed size with its lines stacked in the middle
-fn cell(width: f32, height: f32, lines: Vec<Box<dyn Widget>>) -> Box<dyn Widget> {
+// a cell of a fixed size with its lines stacked in the middle; a lit one stands
+// out as the one under way
+fn cell(width: f32, height: f32, lit: bool, lines: Vec<Box<dyn Widget>>) -> Box<dyn Widget> {
+    let mut inner = angled(
+        Rectangle::new()
+            .width(width - 10.0)
+            .height(height)
+            .align_child(Center, Center)
+            .child(Column::new(lines).gap(3.0).align(Center)),
+        14.0,
+        3.0,
+    );
+    if lit {
+        inner = inner.fill(accent(88)).border(1.0, palette().bright);
+    }
     Box::new(
         Rectangle::new()
             .width(width)
             .height(height)
             .align_child(Center, Center)
-            .clip()
-            .child(Column::new(lines).gap(3.0).align(Center)),
+            .child(inner),
     )
 }
 
@@ -423,9 +466,25 @@ fn text(value: impl Into<String>, size: f32, color: Color) -> Box<dyn Widget> {
     Box::new(label(value, size, color))
 }
 
+fn heavy(value: impl Into<String>, size: f32, color: Color) -> Box<dyn Widget> {
+    Box::new(label(value, size, color).weight(Weight::ExtraBold))
+}
+
+// small print: halfway from the theme's muted color to its ink, which stays
+// readable where the boxes take up the accent
+fn soft() -> Color {
+    let (muted, ink) = (palette().muted, palette().ink);
+    Color::rgba(
+        muted.red().midpoint(ink.red()),
+        muted.green().midpoint(ink.green()),
+        muted.blue().midpoint(ink.blue()),
+        255,
+    )
+}
+
 fn now_card(shown: &Shown) -> Column {
     let ink = palette().ink;
-    let muted = palette().muted;
+    let soft = soft();
     let mut lines: Vec<Box<dyn Widget>> = Vec::new();
     let when = shown.today.map_or_else(String::new, |date| {
         format!(
@@ -436,24 +495,28 @@ fn now_card(shown: &Shown) -> Column {
     });
     match &shown.reading {
         Some(reading) => {
-            lines.push(text(reading.place.clone(), 15.0, ink));
-            lines.push(text(when, 9.5, muted));
+            lines.push(heavy(reading.place.to_uppercase(), 15.0, ink));
+            lines.push(text(when, 9.5, soft));
             lines.push(Box::new(
                 Row::new(vec![
-                    text(weather::icon(reading.code), 52.0, ink),
-                    text(reading.temperature.clone(), 62.0, ink),
+                    text(weather::icon(reading.code), 52.0, palette().bright),
+                    heavy(reading.temperature.clone(), 62.0, ink),
                 ])
                 .gap(18.0)
                 .align(Center),
             ));
-            lines.push(text(reading.condition.clone(), 15.0, ink));
+            lines.push(heavy(
+                reading.condition.to_uppercase(),
+                13.0,
+                palette().bright,
+            ));
             lines.push(text(
                 format!(
                     "Feels like {}   H {}   L {}",
                     reading.feels_like, reading.high, reading.low
                 ),
                 10.0,
-                muted,
+                soft,
             ));
         }
         None => lines.push(text(shown.waiting, 15.0, ink)),
@@ -507,15 +570,15 @@ fn details_card(shown: &Shown) -> Row {
             .map_or_else(|| String::from("--"), Clone::clone)
     };
     let stats = [
-        ("\u{f059d}  Wind", value(|reading| &reading.wind)),
-        ("\u{f058e}  Humidity", value(|reading| &reading.humidity)),
-        ("\u{f0597}  Rain", value(|reading| &reading.precipitation)),
-        ("\u{f029a}  Pressure", value(|reading| &reading.pressure)),
+        ("\u{f059d}  WIND", value(|reading| &reading.wind)),
+        ("\u{f058e}  HUMIDITY", value(|reading| &reading.humidity)),
+        ("\u{f0597}  RAIN", value(|reading| &reading.precipitation)),
+        ("\u{f029a}  PRESSURE", value(|reading| &reading.pressure)),
         (
-            "\u{f0208}  Visibility",
+            "\u{f0208}  VISIBILITY",
             value(|reading| &reading.visibility),
         ),
-        ("\u{f0599}  UV index", value(|reading| &reading.uv)),
+        ("\u{f0599}  UV INDEX", value(|reading| &reading.uv)),
     ];
     let width = (DETAILS.width - 12.0) / stats.len() as f32;
     let cells = stats
@@ -523,10 +586,11 @@ fn details_card(shown: &Shown) -> Row {
         .map(|(name, value)| {
             cell(
                 width,
-                DETAILS.height - 8.0,
+                DETAILS.height - 10.0,
+                false,
                 vec![
-                    text(name, 9.0, palette().muted),
-                    text(value, 13.0, palette().ink),
+                    text(name, 8.5, palette().bright),
+                    heavy(value, 13.0, palette().ink),
                 ],
             )
         })
@@ -570,39 +634,42 @@ fn hour_name(minute: u32) -> String {
     format!("{shown} {half}")
 }
 
-fn hourly_card(shown: &Shown) -> Row {
+fn hourly_card(shown: &Shown) -> Column {
     let hours = shown.reading.as_ref().map_or_else(Vec::new, |reading| {
         upcoming(reading, shown.today, shown.minute)
     });
     if hours.is_empty() {
-        return Row::new(vec![text("No hourly forecast", 10.0, palette().muted)]);
+        return Column::new(vec![text("No hourly forecast", 10.0, soft())]);
     }
     let width = (HOURLY.width - 12.0) / 8.0;
     let cells = hours
         .into_iter()
-        .map(|hour| {
+        .enumerate()
+        .map(|(index, hour)| {
             cell(
                 width,
-                HOURLY.height - 8.0,
+                HOURLY.height - 34.0,
+                index == 0,
                 vec![
-                    text(hour_name(hour.minute), 9.0, palette().muted),
-                    text(weather::icon(hour.code), 22.0, palette().ink),
-                    text(hour.temperature.clone(), 13.0, palette().ink),
-                    text(
-                        wet_chance(hour.rain_chance, hour.snow_chance),
-                        8.5,
-                        palette().muted,
-                    ),
+                    text(hour_name(hour.minute), 8.5, soft()),
+                    text(weather::icon(hour.code), 20.0, palette().bright),
+                    heavy(hour.temperature.clone(), 12.0, palette().ink),
+                    text(wet_chance(hour.rain_chance, hour.snow_chance), 8.5, soft()),
                 ],
             )
         })
         .collect();
-    Row::new(cells)
+    Column::new(vec![
+        heavy("NEXT 24 HOURS", 8.0, palette().bright),
+        Box::new(Row::new(cells)),
+    ])
+    .gap(4.0)
+    .align(Center)
 }
 
 fn daily_card(shown: &Shown) -> Row {
     let Some(reading) = &shown.reading else {
-        return Row::new(vec![text("No forecast", 10.0, palette().muted)]);
+        return Row::new(vec![text("No forecast", 10.0, soft())]);
     };
     let width = (DAILY.width - 12.0) / 3.0;
     let cells = reading
@@ -633,13 +700,14 @@ fn daily_card(shown: &Shown) -> Row {
             let snow = day.hours.iter().map(|hour| hour.snow_chance).max();
             cell(
                 width,
-                DAILY.height - 8.0,
+                DAILY.height - 10.0,
+                ahead == Some(0),
                 vec![
-                    text(name, 9.0, palette().muted),
+                    heavy(name.to_uppercase(), 8.5, soft()),
                     Box::new(
                         Row::new(vec![
-                            text(weather::icon(code), 20.0, palette().ink),
-                            text(format!("{} / {}", day.high, day.low), 13.0, palette().ink),
+                            text(weather::icon(code), 20.0, palette().bright),
+                            heavy(format!("{} / {}", day.high, day.low), 13.0, palette().ink),
                         ])
                         .gap(10.0)
                         .align(Center),
@@ -647,7 +715,7 @@ fn daily_card(shown: &Shown) -> Row {
                     text(
                         wet_chance(rain.unwrap_or(0), snow.unwrap_or(0)),
                         8.5,
-                        palette().muted,
+                        soft(),
                     ),
                 ],
             )
@@ -662,14 +730,22 @@ fn chip(width: f32, value: &str, active: bool) -> Rectangle {
     } else {
         (glass_fill(190), palette().ink)
     };
-    Rectangle::new()
-        .width(width)
-        .height(28.0)
-        .fill(fill)
-        .radius(8.0)
-        .border(1.0, accent(150))
-        .align_child(Center, Center)
-        .child(label(value, 9.0, color))
+    let edge = if active {
+        palette().bright
+    } else {
+        accent(150)
+    };
+    angled(
+        Rectangle::new()
+            .width(width)
+            .height(28.0)
+            .fill(fill)
+            .border(1.0, edge)
+            .align_child(Center, Center)
+            .child(label(value.to_uppercase(), 8.5, color).weight(Weight::Bold)),
+        11.0,
+        3.0,
+    )
 }
 
 // switches the effects to another weather, to see what they look like
@@ -803,7 +879,7 @@ pub fn window() -> LayerWindow {
             .height(height)
             .fill(glass_fill(245))
             .radius(mix(8.0, RADIUS, reveal))
-            .border(1.0, palette().edge)
+            .border(1.0, accent(220))
             .align_child(Center, Start)
             .clip()
             .child(scaled)

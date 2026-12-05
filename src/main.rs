@@ -33,6 +33,8 @@ use crate::weather::Weather;
 #[derive(Clone, Copy)]
 struct Palette {
     accent: Color,
+    // the theme's light color, which the weather window's water and glow take
+    bright: Color,
     ink: Color,
     muted: Color,
     panel: Color,
@@ -42,6 +44,7 @@ struct Palette {
 
 const BLUE_PALETTE: Palette = Palette {
     accent: Color::rgba(30, 122, 152, 255),
+    bright: Color::rgba(98, 183, 201, 255),
     ink: Color::rgba(216, 237, 241, 255),
     muted: Color::rgba(132, 177, 188, 255),
     panel: Color::rgba(10, 40, 50, 224),
@@ -51,6 +54,7 @@ const BLUE_PALETTE: Palette = Palette {
 
 const RED_PALETTE: Palette = Palette {
     accent: Color::rgba(196, 35, 69, 255),
+    bright: Color::rgba(255, 128, 148, 255),
     ink: Color::rgba(245, 225, 228, 255),
     muted: Color::rgba(217, 144, 156, 255),
     panel: Color::rgba(38, 11, 15, 224),

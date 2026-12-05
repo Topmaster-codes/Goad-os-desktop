@@ -36,7 +36,9 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   its own `amane-weather` layer, opened from the center menu's weather),
   `src/weather_scene.rs` (weather to effect amounts, plain std) and `src/shaders/`
   (Vulkan GLSL for its sky and glass; `weather_common.glsl` lists the `values`
-  layout; a test compiles them with naga). Amane is changed to default to the
+  layout; a test compiles them with naga). Every color in that window is derived
+  from the palette's `accent` and `bright`, passed to the shaders in `values`, and
+  `weather_glass.glsl` repeats the box corner radii of `weather_app.rs`. Amane is changed to default to the
   Vulkan backend (`vendor/amane/src/graphics/gpu/shared.rs`). No web views or
   browser code: the user wants the desktop native. The bar window is taller than the bar and limits clicks
   with `input_region`, so the `amane-bar` layer rule needs `no_anim` and the bar

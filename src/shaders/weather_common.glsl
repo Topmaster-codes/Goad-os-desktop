@@ -7,8 +7,30 @@
 //   1: daylight, twilight, cloud, fog
 //   2: sun or moon x and y (parts of the size), 1 at night, moon cycle
 //   3: thunder, number of cards, theme accent red, green
-//   4: theme accent blue
+//   4: theme accent blue, theme bright red, green, blue
 //   5 and on: the cards as x, y, width, height
+
+// the theme's colors, from its darkest to a near white
+vec3 theme_accent() {
+    return vec3(values[3].z, values[3].w, values[4].x);
+}
+
+vec3 theme_bright() {
+    return values[4].yzw;
+}
+
+vec3 theme_deep() {
+    return theme_accent() * 0.2;
+}
+
+vec3 theme_pale() {
+    return mix(theme_bright(), vec3(1.0), 0.68);
+}
+
+// what rain and standing water are colored
+vec3 theme_water() {
+    return mix(theme_bright(), vec3(1.0), 0.08);
+}
 
 float hash11(float n) {
     n = fract(n * 0.1031);

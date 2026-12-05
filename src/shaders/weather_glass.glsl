@@ -4,7 +4,9 @@
 // their undersides; snow settles on them; lightning catches their edges. Clear
 // everywhere else.
 
-const float CORNER = 14.0;
+// the boxes' corners: round at the top left and bottom right, cut close at the others
+const float ROUND = 22.0;
+const float SHARP = 4.0;
 
 // everything laid down so far, premultiplied
 vec4 layers = vec4(0.0);
@@ -21,32 +23,59 @@ void bead(vec2 offset, float r, float stretch, float alpha) {
     }
     vec2 q = offset / vec2(r, r * stretch);
     float far = length(q);
-    if (far > 1.6) {
+    if (far > 2.1) {
         return;
     }
+    lay(theme_bright(), exp(-max(far - 1.0, 0.0) * 3.6) * 0.2 * alpha * smoothstep(0.9, 1.1, far));
     float shadow = 1.0 - smoothstep(0.8, 1.45, length(q - vec2(0.0, 0.32)));
-    lay(vec3(0.0, 0.02, 0.05), shadow * 0.3 * alpha * smoothstep(0.85, 1.05, far));
+    lay(theme_deep() * 0.25, shadow * 0.3 * alpha * smoothstep(0.85, 1.05, far));
     float body = 1.0 - smoothstep(1.0 - min(1.2 / r, 0.6), 1.0, far);
     if (body <= 0.0) {
         return;
     }
     // clear in the middle, dark round the top edge, bright where light pools below
-    vec3 water = mix(vec3(0.6, 0.76, 0.93), vec3(0.08, 0.14, 0.24), smoothstep(0.45, 1.0, far) * (0.65 - 0.5 * q.y));
-    lay(water, body * (0.28 + 0.4 * smoothstep(0.4, 1.0, far)) * alpha);
+    vec3 water = mix(theme_water(), theme_deep(), smoothstep(0.45, 1.0, far) * (0.65 - 0.5 * q.y));
+    lay(water, body * (0.45 + 0.35 * smoothstep(0.4, 1.0, far)) * alpha);
     float pool = 1.0 - smoothstep(0.1, 0.6, length((q - vec2(0.1, 0.5)) * vec2(0.8, 1.6)));
-    lay(vec3(0.8, 0.91, 1.0), pool * 0.6 * body * alpha);
+    lay(theme_pale(), pool * 0.68 * body * alpha);
     float glint = 1.0 - smoothstep(0.08, 0.34, length(q - vec2(-0.34, -0.42)));
     lay(vec3(1.0), glint * 0.95 * body * alpha);
 }
 
-// how high a box's top edge is at x, following its rounded corners
+// the radius of a box's top left corner; a low box has no room for the full one
+float round_of(vec4 box) {
+    return min(ROUND, box.w * 0.5);
+}
+
+// how high a box's top edge is at x, following its corners
 float top_edge(vec4 box, float x) {
-    float into = max(CORNER - (x - box.x), CORNER - (box.x + box.z - x));
-    if (into <= 0.0) {
-        return box.y;
+    bool left = x - box.x < box.z * 0.5;
+    float r = left ? round_of(box) : SHARP;
+    float into = clamp(left ? r - (x - box.x) : r - (box.x + box.z - x), 0.0, r);
+    return box.y + r - sqrt(r * r - into * into);
+}
+
+// a glowing line round a box, brightest at its round corners, with a spark of
+// light travelling round it
+void neon(vec2 p, vec4 box, float which) {
+    vec2 half_size = box.zw * 0.5;
+    vec2 from = p - box.xy - half_size;
+    float r = (from.x < 0.0) == (from.y < 0.0) ? round_of(box) : SHARP;
+    vec2 q = abs(from) - half_size + vec2(r);
+    float away = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+    if (away > 22.0 || away < -9.0) {
+        return;
     }
-    into = min(into, CORNER);
-    return box.y + CORNER - sqrt(CORNER * CORNER - into * into);
+    float first = length(p - box.xy);
+    float last = length(p - box.xy - box.zw);
+    float corner = exp(-first / 62.0) + exp(-last / 62.0);
+    float around = atan(from.y / half_size.y, from.x / half_size.x) / 6.28318;
+    float spark = pow(max(1.0 - abs(fract(around - values[0].x * 0.11 + which * 0.27) - 0.5) * 9.0, 0.0), 2.0);
+    float thick = first < 34.0 || last < 34.0 ? 2.1 : 0.9;
+    float line = 1.0 - smoothstep(thick - 0.5, thick + 0.5, abs(away));
+    float glow = exp(-abs(away) / (away > 0.0 ? 5.5 : 2.5));
+    lay(theme_bright(), glow * min(0.05 + 0.34 * corner + 0.4 * spark, 0.8));
+    lay(mix(theme_bright(), theme_pale(), spark), line * min(0.2 + 0.9 * corner + spark, 1.0));
 }
 
 // the water lying along a top edge, heaped unevenly and creeping with the wind
@@ -57,16 +86,17 @@ void pool_on_top(vec2 p, vec4 box, float which) {
     }
     float edge = top_edge(box, p.x);
     float height = edge - p.y;
-    if (height < -2.0 || height > 7.0) {
+    if (height < -2.0 || height > 18.0) {
         return;
     }
     float creep = values[0].x * (4.0 + 14.0 * values[0].z);
     float heap = noise(vec2((p.x - creep) * 0.075, which * 7.0)) * noise(vec2((p.x + creep * 0.4) * 0.19, which * 3.0 + values[0].x * 0.5));
     float deep = (0.7 + 7.5 * heap * heap + 1.6 * heap) * (0.35 + 0.75 * rain);
     float inside = smoothstep(-1.4, -0.4, height) * (1.0 - smoothstep(deep - 0.5, deep + 0.5, height));
-    lay(vec3(0.55, 0.72, 0.92), inside * 0.46);
+    lay(theme_bright(), exp(-max(height - deep, 0.0) / 3.6) * step(deep, height) * (0.16 + 0.3 * heap));
+    lay(theme_water(), inside * 0.68);
     float skin = 1.0 - smoothstep(0.0, 1.1, abs(height - deep + 0.5));
-    lay(vec3(0.93, 0.97, 1.0), skin * (0.35 + 0.5 * heap));
+    lay(theme_pale(), skin * (0.45 + 0.5 * heap));
 }
 
 // drops coming down on a top edge, and what they throw up when they land
@@ -103,14 +133,15 @@ void splashes(vec2 p, vec4 box, float which) {
                     vec2 rel = p - spot;
                     float r = (0.75 + 1.05 * hash11(own.x * 91.0)) * (1.0 - age * 0.9);
                     float smear = length(vec2(dot(rel, going) / (r * 2.1), dot(rel, vec2(-going.y, going.x)) / r));
-                    float seen = (1.0 - smoothstep(0.65, 1.2, smear)) * (1.0 - age / 0.46);
-                    lay(vec3(0.84, 0.92, 1.0), seen);
+                    float fading = 1.0 - age / 0.46;
+                    lay(theme_bright(), exp(-max(smear - 0.8, 0.0) * 2.4) * 0.3 * fading);
+                    lay(mix(theme_water(), theme_pale(), 0.45), (1.0 - smoothstep(0.65, 1.2, smear)) * fading);
                 }
                 if (age < 0.2) {
                     float spread = age / 0.2;
                     vec2 q = (p - landed) / vec2(3.0 + 13.0 * spread, 1.4 + 3.2 * spread);
                     float ring = 1.0 - smoothstep(0.0, 0.34, abs(length(q) - 1.0));
-                    lay(vec3(0.92, 0.97, 1.0), ring * (1.0 - spread) * 0.8);
+                    lay(theme_pale(), ring * (1.0 - spread) * 0.9);
                 }
             }
         }
@@ -124,7 +155,8 @@ void splashes(vec2 p, vec4 box, float which) {
                 float above = target.y - left * 520.0 - p.y;
                 if (above > 0.0 && above < 19.0) {
                     float aside = abs(p.x - (target.x - left * 520.0 * slant - above * slant));
-                    lay(vec3(0.8, 0.89, 1.0), (1.0 - smoothstep(0.35, 1.15, aside)) * (1.0 - above / 19.0) * 0.8);
+                    lay(theme_bright(), exp(-aside / 1.9) * (1.0 - above / 19.0) * 0.3);
+                    lay(theme_water(), (1.0 - smoothstep(0.35, 1.15, aside)) * (1.0 - above / 19.0) * 0.95);
                 }
             }
         }
@@ -159,7 +191,7 @@ void runoff(vec2 p, vec4 box, float which) {
                 float behind = y - p.y;
                 if (behind > 0.0 && behind < 75.0 && p.y > top - 5.0) {
                     float streak = 1.0 - smoothstep(0.5, 1.9, abs(p.x - (wall + outward * 0.5 + sin(p.y * 0.12 + own * 20.0) * 0.8)));
-                    lay(vec3(0.76, 0.88, 1.0), streak * (1.0 - behind / 75.0) * 0.68);
+                    lay(theme_water(), streak * (1.0 - behind / 75.0) * 0.85);
                 }
                 bead(p - vec2(x, y), r, 1.2 + 0.7 * run, 1.0);
             } else {
@@ -190,7 +222,7 @@ void drips(vec2 p, vec4 box, float which) {
         return;
     }
     float x = (column + 0.2 + 0.6 * hash11(key * 6.1)) * width;
-    if (x < box.x + CORNER || x > box.x + box.z - CORNER) {
+    if (x < box.x + ROUND || x > box.x + box.z - ROUND) {
         return;
     }
     float period = mix(5.5, 1.9, rain) * (0.7 + 0.6 * hash11(key * 8.3));
@@ -205,7 +237,7 @@ void drips(vec2 p, vec4 box, float which) {
         bead(p - vec2(x, foot + now * stretch * 0.75), now, stretch, 1.0);
         // the film it hangs from
         float film = (1.0 - smoothstep(0.0, 1.6, abs(p.y - foot - 0.4))) * (1.0 - smoothstep(now, now * 3.2, abs(p.x - x)));
-        lay(vec3(0.74, 0.87, 1.0), film * 0.7);
+        lay(theme_water(), film * 0.85);
     } else {
         float since = (part - 0.72) * period;
         float y = foot + r * 1.3 + 360.0 * since * since;
@@ -250,7 +282,7 @@ void on_the_face(vec2 p, vec4 box, float which) {
         if (behind > 2.0 && behind < 55.0) {
             float track = across + sin(local.y * 0.09 + own * 30.0) * 2.4;
             float streak = 1.0 - smoothstep(0.4, 1.8, abs(local.x - track));
-            lay(vec3(0.78, 0.89, 1.0), streak * (1.0 - behind / 55.0) * 0.26);
+            lay(theme_water(), streak * (1.0 - behind / 55.0) * 0.36);
         }
         bead(local - vec2(x, y), 2.2 + 1.3 * own, 1.3, 0.66);
     }
@@ -272,7 +304,7 @@ void snow_cap(vec2 p, vec4 box, float which) {
     float deep = (2.6 + 7.5 * noise(vec2(p.x * 0.035, which * 9.0)) + 2.0 * noise(vec2(p.x * 0.17, which))) * settled * ends;
     float hang = 1.0 + 3.0 * noise(vec2(p.x * 0.11, which * 4.0 + 7.0)) * settled * ends;
     float inside = smoothstep(-hang - 0.6, -hang + 0.6, height) * (1.0 - smoothstep(deep - 0.7, deep + 0.7, height));
-    vec3 white = mix(vec3(0.68, 0.77, 0.9), vec3(0.98, 0.99, 1.0), clamp((height + hang) / max(deep + hang, 1.0), 0.0, 1.0));
+    vec3 white = mix(mix(theme_bright(), vec3(1.0), 0.45), mix(theme_pale(), vec3(1.0), 0.8), clamp((height + hang) / max(deep + hang, 1.0), 0.0, 1.0));
     lay(white, inside * 0.96);
 }
 
@@ -289,6 +321,7 @@ void main() {
             continue;
         }
         float which = float(index) + 1.0;
+        neon(p, box, which);
         if (rain > 0.0) {
             on_the_face(p, box, which);
             pool_on_top(p, box, which);
@@ -301,7 +334,7 @@ void main() {
         }
         if (bolt.x > 0.0 && p.x > box.x + 3.0 && p.x < box.x + box.z - 3.0) {
             float rim = 1.0 - smoothstep(0.0, 2.6, abs(p.y - top_edge(box, p.x)));
-            lay(vec3(0.86, 0.9, 1.0), rim * bolt.x * 0.85);
+            lay(theme_pale(), rim * bolt.x * 0.95);
         }
     }
 
@@ -316,7 +349,8 @@ void main() {
         float along = y - turn * 330.0;
         if (hash21(vec2(column, turn + 77.0)) < rain * 0.45 && along < 54.0) {
             float aside = abs(x - (column + 0.5) * 34.0);
-            lay(vec3(0.78, 0.86, 1.0), (1.0 - smoothstep(0.4, 1.4, aside)) * along / 54.0 * 0.26);
+            lay(theme_bright(), exp(-aside / 2.4) * along / 54.0 * 0.14);
+            lay(theme_water(), (1.0 - smoothstep(0.4, 1.4, aside)) * along / 54.0 * 0.42);
         }
     }
 

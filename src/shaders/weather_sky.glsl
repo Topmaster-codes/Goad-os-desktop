@@ -204,6 +204,31 @@ vec3 clouds(vec2 p, vec3 behind, vec2 scale, float speed, float seed, float stre
     return mix(behind, shade, dense * strength);
 }
 
+// repaints a color in the theme's own ramp by how light it is, keeping a little
+// of what it was, so a sunset still reads as one
+vec3 themed(vec3 seen) {
+    float light = dot(seen, vec3(0.3, 0.59, 0.11));
+    vec3 ramp = mix(theme_deep() * 0.28, theme_accent() * 0.82, smoothstep(0.0, 0.43, light));
+    ramp = mix(ramp, theme_bright() * 0.92, smoothstep(0.38, 0.76, light));
+    ramp = mix(ramp, theme_pale(), smoothstep(0.74, 1.0, light));
+    return mix(seen, ramp, 0.74);
+}
+
+// broken rings turning slowly round the sun or moon
+vec3 halo_rings(vec2 p, vec3 behind) {
+    vec2 from = p - values[2].xy * size;
+    float far = length(from);
+    if (far < 40.0 || far > 88.0) {
+        return behind;
+    }
+    float around = atan(from.y, from.x) / 6.28318;
+    float clear = (1.0 - 0.7 * values[1].w) * (1.0 - 0.75 * max(values[0].y, values[0].w));
+    float inner = (1.0 - smoothstep(0.5, 1.5, abs(far - 46.0))) * step(0.3, fract((around + values[0].x * 0.021) * 3.0));
+    float outer = (1.0 - smoothstep(0.3, 1.2, abs(far - 58.0))) * step(0.78, fract((around - values[0].x * 0.034) * 4.0));
+    float ticks = (1.0 - smoothstep(1.2, 2.6, abs(far - 74.0))) * step(0.84, fract((around + values[0].x * 0.008) * 48.0));
+    return behind + theme_pale() * (inner * 0.55 + outer * 0.7 + ticks * 0.22) * clear;
+}
+
 // how far a bolt has wandered sideways by the time it is `y` down
 float wander(float y, float seed) {
     return (noise(vec2(y * 0.017, seed)) - 0.5) * 105.0
@@ -221,7 +246,7 @@ vec3 lightning(vec2 p, vec3 behind) {
     // the whole sky lights up, most around the bolt
     float around = exp(-abs(p.x - top) / 250.0);
     float cloudy = fbm(p / vec2(150.0, 90.0) + vec2(seed));
-    behind += vec3(0.42, 0.48, 0.72) * bolt.x * (0.12 + 0.55 * around * cloudy + 0.12 * (1.0 - p.y / size.y));
+    behind += mix(theme_accent(), theme_bright(), 0.55) * bolt.x * (0.12 + 0.55 * around * cloudy + 0.12 * (1.0 - p.y / size.y));
     if (bolt.y <= 0.0) {
         return behind;
     }
@@ -244,7 +269,7 @@ vec3 lightning(vec2 p, vec3 behind) {
             glow = max(glow, exp(-branch / 6.0) * 0.35 * thin);
         }
     }
-    return behind + vec3(0.56, 0.62, 1.0) * glow + vec3(1.0, 0.97, 1.0) * core;
+    return behind + theme_bright() * glow * 1.25 + theme_pale() * core * 1.15;
 }
 
 // rain still in the air, far behind the glass
@@ -269,8 +294,10 @@ vec3 falling_rain(vec2 p, vec3 behind) {
         float long_by = 17.0 + 22.0 * depth + 18.0 * rain;
         if (along < long_by) {
             float aside = abs(x - (column + 0.5) * width);
-            float streak = along / long_by * (1.0 - smoothstep(0.35, 1.0, aside));
-            behind += vec3(0.66, 0.76, 0.94) * streak * (0.16 + 0.1 * depth);
+            float fade = along / long_by;
+            float streak = fade * (1.0 - smoothstep(0.35, 1.0, aside));
+            float glow = fade * fade * exp(-aside / 1.6);
+            behind += theme_water() * (streak * (0.34 + 0.2 * depth) + glow * 0.14);
         }
     }
     return behind;
@@ -296,7 +323,7 @@ vec3 falling_snow(vec2 p, vec3 behind) {
         middle.x += sin(values[0].x * (0.7 + own.x) + own.y * 30.0) * cell * 0.17;
         float r = 1.1 + 0.9 * depth + own.x;
         float flake = 1.0 - smoothstep(r * 0.4, r * 1.25, length(q - middle));
-        behind = mix(behind, vec3(0.95, 0.97, 1.0), flake * (0.45 + 0.2 * depth));
+        behind = mix(behind, mix(vec3(1.0), theme_pale(), 0.55), flake * (0.45 + 0.2 * depth));
     }
     return behind;
 }
@@ -319,8 +346,6 @@ vec3 scene(vec2 p) {
     vec3 grey = mix(vec3(0.07, 0.082, 0.115), vec3(0.45, 0.52, 0.6), daylight);
     grey *= 1.0 - 0.45 * max(values[3].x, rain * 0.65);
     sky = mix(sky, grey * (1.15 - 0.35 * at.y), heavy * heavy * 0.9);
-    // a breath of the theme's color near the bottom
-    sky = mix(sky, vec3(values[3].z, values[3].w, values[4].x), 0.17 * at.y);
 
     if (daylight < 0.7) {
         sky = stars(p, sky, (1.0 - daylight / 0.7) * clamp(1.0 - cover * 1.25, 0.0, 1.0) * (1.0 - fog));
@@ -328,6 +353,13 @@ vec3 scene(vec2 p) {
     sky = sun_or_moon(p, sky);
     sky = clouds(p, sky, vec2(250.0, 140.0), 0.014, 3.0, 0.9);
     sky = clouds(p, sky, vec2(150.0, 92.0), 0.027, 31.0, 0.58);
+    sky = themed(sky);
+    // the theme glows up from the bottom, in two slow swells
+    float swell = 0.55 + 0.45 * fbm(vec2(p.x / 210.0 + values[0].x * 0.045, values[0].x * 0.03));
+    sky += theme_accent() * pow(at.y, 3.0) * swell * 0.42;
+    // an overcast dims the day, so that the colored rain stands out against it
+    sky *= 1.0 - 0.34 * min(rain * 1.5, 1.0) * daylight;
+    sky = halo_rings(p, sky);
     sky = lightning(p, sky);
     sky = falling_rain(p, sky);
     sky = falling_snow(p, sky);
@@ -335,7 +367,7 @@ vec3 scene(vec2 p) {
     if (fog > 0.0) {
         float bank = fbm(vec2(p.x / 270.0 - values[0].x * 0.035, p.y / 95.0));
         float thin = fbm(vec2(p.x / 160.0 + values[0].x * 0.05, p.y / 60.0 + 20.0));
-        vec3 haze = mix(vec3(0.17, 0.19, 0.23), vec3(0.74, 0.77, 0.8), daylight);
+        vec3 haze = themed(mix(vec3(0.17, 0.19, 0.23), vec3(0.74, 0.77, 0.8), daylight));
         sky = mix(sky, haze, clamp(fog * (0.2 + 0.65 * bank + 0.35 * thin) * (0.55 + 0.45 * at.y), 0.0, 0.95));
     }
     return sky;
@@ -351,11 +383,13 @@ void main() {
         // the dry glass is misted over, and water wipes it clear
         float dry = 1.0 - max(water_wet, water_body);
         float mist = dry * (0.05 + 0.1 * rain) * (0.7 + 0.6 * noise(p / 3.0));
-        seen = mix(seen, mix(vec3(0.2, 0.25, 0.33), vec3(0.7, 0.76, 0.84), values[1].x), mist);
+        seen = mix(seen, mix(theme_accent() * 0.55, theme_bright(), values[1].x), mist);
+        seen += theme_accent() * water_wet * (1.0 - water_body) * 0.13;
         seen *= 1.0 - 0.27 * water_shadow * (1.0 - water_body);
-        seen = mix(seen, seen * 1.17 + vec3(0.022, 0.028, 0.038), water_body);
-        seen *= 1.0 - 0.45 * water_rim;
-        seen += vec3(0.82, 0.9, 1.0) * water_shine * (0.42 + 0.35 * values[1].x);
+        // drops carry the theme: tinted through, dark at the rim, lit at the foot
+        seen = mix(seen, seen * 0.82 + theme_water() * 0.34, water_body * 0.82);
+        seen = mix(seen, theme_deep() * 0.45, water_rim * 0.68);
+        seen += mix(theme_bright(), theme_pale(), 0.55) * water_shine * (0.62 + 0.3 * values[1].x);
     }
 
     vec2 from_middle = uv - vec2(0.5);
