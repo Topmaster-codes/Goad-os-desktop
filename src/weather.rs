@@ -72,7 +72,8 @@ pub struct Hour {
 pub enum Weather {
     Loading,
     Unavailable,
-    Ready(Reading),
+    // boxed: a reading with its forecast is far larger than the other two
+    Ready(Box<Reading>),
 }
 
 impl Service for Weather {
@@ -89,9 +90,9 @@ impl Service for Weather {
 
             match fetched {
                 Some(reading) => {
-                    let same = matches!(&*Self::read(), Self::Ready(old) if *old == reading);
+                    let same = matches!(&*Self::read(), Self::Ready(old) if **old == reading);
                     if !same {
-                        *Self::write() = Self::Ready(reading);
+                        *Self::write() = Self::Ready(Box::new(reading));
                     }
                 }
                 // keep showing the last good reading through a failed refresh

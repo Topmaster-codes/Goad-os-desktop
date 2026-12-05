@@ -276,7 +276,7 @@ fn day_on(reading: &Reading, date: Option<dates::Date>) -> Option<&Day> {
 fn gather(preview: Preview, hours: Hours) -> Shown {
     let weather = Weather::read();
     let (reading, waiting) = match &*weather {
-        Weather::Ready(reading) => (Some(reading.clone()), ""),
+        Weather::Ready(reading) => (Some(Reading::clone(reading)), ""),
         Weather::Loading => (None, "Fetching weather…"),
         Weather::Unavailable => (None, "Weather unavailable"),
     };
