@@ -26,7 +26,7 @@ const OPEN_WIDTH: f32 = 420.0;
 const OPEN_HEIGHT: f32 = 238.0;
 const OPEN_RADIUS: f32 = 18.0;
 // where the pill sits inside the bar: centered in BAR_HEIGHT
-const PILL_TOP: f32 = (BAR_HEIGHT - PANEL_HEIGHT) / 2.0;
+pub const PILL_TOP: f32 = (BAR_HEIGHT - PANEL_HEIGHT) / 2.0;
 pub const CONTENT_WIDTH: f32 = 388.0;
 // reaches the top edge, so the spot that opened the menu also closes it
 const HEADER_HEIGHT: f32 = 66.0;
@@ -76,9 +76,10 @@ pub fn pins_bar() -> bool {
 }
 
 fn open() {
+    weather_app::reset(!pins_bar());
     PINS_BAR.store(true, Ordering::Relaxed);
     crate::notifications::close();
-    // every opening starts on the player, not on the calendar left from last time
+    // every opening starts on the player, not on a page left from last time
     crate::calendar::reset();
     CenterMenu::write().open = true;
 }
@@ -114,12 +115,17 @@ pub fn input_region(open: bool) -> Vec<InputArea> {
         height: BAR_HEIGHT as i32,
     }];
     if open {
-        let width = OPEN_WIDTH + INPUT_SLOP * 2.0;
+        let (wide, tall) = if weather_app::is_shown() {
+            weather_app::resting_size(window_width)
+        } else {
+            (OPEN_WIDTH, OPEN_HEIGHT)
+        };
+        let width = wide + INPUT_SLOP * 2.0;
         areas.push(InputArea {
             x: ((window_width - width) / 2.0).floor() as i32,
             y: 0,
             width: width.ceil() as i32,
-            height: (PILL_TOP + OPEN_HEIGHT + INPUT_SLOP).ceil() as i32,
+            height: (PILL_TOP + tall + INPUT_SLOP).ceil() as i32,
         });
     }
     areas
@@ -128,25 +134,44 @@ pub fn input_region(open: bool) -> Vec<InputArea> {
 // The full-window layer holding the pill, centered and hanging from the top.
 pub fn view(open: bool) -> Rectangle {
     let (across, down) = advance_morph(open);
-    let width = mix(CLOSED_WIDTH, OPEN_WIDTH, across);
-    let height = mix(PANEL_HEIGHT, OPEN_HEIGHT, down).max(PANEL_HEIGHT - 4.0);
+    let growth = weather_app::advance();
+    let (window_width, _) = window_size();
+    // what the open menu measures: its own size, grown toward the weather page's
+    let (page_width, page_height) = weather_app::size(window_width, growth);
+    let full_width = mix(OPEN_WIDTH, page_width, growth.across);
+    let full_height = mix(OPEN_HEIGHT, page_height, growth.down);
+    let width = mix(CLOSED_WIDTH, full_width, across);
+    let height = mix(PANEL_HEIGHT, full_height, down).max(PANEL_HEIGHT - 4.0);
     let radius = mix(CLOSED_RADIUS, OPEN_RADIUS, down.clamp(0.0, 1.0));
     let reveal = down.clamp(0.0, 1.0);
 
-    // Both faces are laid out at their final size and the growing pill uncovers
+    // Every face is laid out at its final size and the growing pill uncovers
     // them, so nothing reflows while it stretches.
+    let weather_up = growth.down > 0.001 && (open || reveal > 0.001);
+    // the weather is laid out at its design width, and scaled where that is too wide
+    let stage = if weather_up {
+        weather_app::WIDTH
+    } else {
+        OPEN_WIDTH
+    };
     let mut faces: Vec<Box<dyn Widget>> = Vec::new();
     let compact_opacity = 1.0 - ramp(reveal, 0.0, 0.22);
     if compact_opacity > 0.0 {
-        faces.push(Box::new(compact_face(compact_opacity, reveal)));
+        faces.push(centered(stage, compact_face(compact_opacity, reveal)));
     } else {
-        // keeps the stack as wide as the menu, so both faces stay centered
-        faces.push(Box::new(
-            Rectangle::new().width(OPEN_WIDTH).height(PANEL_HEIGHT),
-        ));
+        // keeps the stack as wide as the menu, so every face stays centered
+        faces.push(Box::new(Rectangle::new().width(stage).height(PANEL_HEIGHT)));
     }
-    if open || reveal > 0.001 {
-        faces.push(Box::new(menu_face(open, reveal)));
+    // the first page gives way to the weather as the menu grows
+    let giving_way = 1.0 - ramp(growth.down, 0.0, 0.3);
+    if (open || reveal > 0.001) && giving_way > 0.0 {
+        let live = open && !weather_app::is_shown();
+        faces.push(centered(stage, menu_face(live, reveal).opacity(giving_way)));
+    }
+    if weather_up {
+        let live = open && weather_app::is_shown();
+        let face = weather_app::face(window_width, growth, ramp(reveal, 0.22, 0.7), live);
+        faces.push(centered(stage, face));
     }
 
     let mut pill = Rectangle::new()
@@ -180,6 +205,17 @@ pub fn view(open: bool) -> Rectangle {
         })
         .align_child(Center, Start)
         .child(pill)
+}
+
+// a face in the middle of a stage as wide as the widest one
+fn centered(stage: f32, face: Rectangle) -> Box<dyn Widget> {
+    Box::new(
+        Rectangle::new()
+            .width(stage)
+            .height(PANEL_HEIGHT)
+            .align_child(Center, Start)
+            .child(face),
+    )
 }
 
 // the clock exactly as it sits in the bar
@@ -306,7 +342,7 @@ fn header(open: bool) -> Rectangle {
     if open {
         forecast = pressable(forecast, ("weather-open", 0), 0.07, || {
             crate::dismiss_rofi();
-            weather_app::open();
+            weather_app::show();
         });
     }
     let row = Row::new(vec![

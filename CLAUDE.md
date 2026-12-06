@@ -32,13 +32,19 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   leaves a gap for it), `src/center_menu.rs` (the clock pill that morphs into the
   center menu), `src/calendar.rs` (month view and a day's reminders),
   `src/reminders.rs`, `src/dates.rs`, `src/weather.rs` (wttr.in via curl and jq),
-  `src/visualizer.rs` (cava), `src/weather_app.rs` (the large weather window,
-  its own `amane-weather` layer, opened from the center menu's weather),
+  `src/visualizer.rs` (cava), `src/weather_app.rs` (the weather page: the center
+  menu grows into it in place, in the bar's window, which `BAR_WINDOW_HEIGHT` must
+  leave room for; a separate hidden layer window was tried and its button stopped
+  working after a theme switch),
   `src/weather_scene.rs` (weather to effect amounts, plain std) and `src/shaders/`
-  (Vulkan GLSL for its sky and glass; `weather_common.glsl` lists the `values`
-  layout; a test compiles them with naga). Every color in that window is derived
-  from the palette's `accent` and `bright`, passed to the shaders in `values`, and
-  `weather_glass.glsl` repeats the box corner radii of `weather_app.rs`. Amane is changed to default to the
+  (Vulkan GLSL drawing flat themed effects behind and over its boxes, with no
+  background of their own so the menu's panel shows; `weather_common.glsl` lists
+  the `values` layout; a test compiles them with naga). Every color there is
+  derived from the palette's `accent` and `bright`, passed to the shaders in
+  `values`, and `weather_glass.glsl` repeats the box corner radii of
+  `weather_app.rs`. The user wants it to match the other menus: same panel and
+  buttons, stylized rather than realistic rain, no dimming of the screen.
+  Amane is changed to default to the
   Vulkan backend (`vendor/amane/src/graphics/gpu/shared.rs`). No web views or
   browser code: the user wants the desktop native. The bar window is taller than the bar and limits clicks
   with `input_region`, so the `amane-bar` layer rule needs `no_anim` and the bar

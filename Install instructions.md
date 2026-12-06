@@ -108,28 +108,28 @@ location=Chicago
 units=F
 ```
 
-### The weather window
+### The weather view
 
-Click the weather in the center menu to stretch it into a large weather window:
-current conditions, wind, humidity, rain, pressure, visibility and UV, the next
-24 hours, three days, sunrise, sunset and the moon. The sky behind it follows the
-weather and the time of day, with the sun or moon, clouds, stars, lightning,
-snow and fog. The whole window takes its colors from your theme: the sky, rain,
-splashes, lightning and the glowing edges of the boxes turn blue or red with the
-`Super+W` theme picker. Rain gets heavier or lighter with the conditions: it beads and
-trails down the glass, splashes on the boxes, pools on their top edges, runs down
-their sides and drips off underneath. The buttons along the bottom preview each
-kind of weather, and **Sky** switches between now, day and night. Close it with
-Escape, the cross, or a click outside it. It redraws continuously while open, and
-not at all once closed. Storms flash the window; close it or avoid the **Storm**
-preview if flashing light bothers you.
+Click the weather in the center menu and the same menu stretches into a large
+weather view: current conditions, wind, humidity, rain, pressure, visibility and
+UV, the next 24 hours, three days, sunrise, sunset and the moon. Behind it the
+weather is drawn flat in your theme's colors (`Super+W` picks blue or red): the
+sun or moon, clouds, stars, lightning, snow, fog and dark blue or red rain, which
+gets heavier or lighter with the conditions, slides down the panel, splashes on
+the boxes, pools on their top edges, runs down their sides and drips off
+underneath. **Test** at the top left brings out buttons that preview each kind of
+weather, and **Sky** switches between now, day and night; press **Test** again to
+return to the real weather. Like the rest of the center menu, it folds back into
+the bar when you press Escape, the cross or the strip along its top, or when the
+pointer leaves it. It redraws continuously while open, and not at all once
+closed. Storms flash the view; close it or avoid the **Storm** preview if
+flashing light bothers you.
 
 The effects are Vulkan shaders (`src/shaders`), and Amane now draws with Vulkan,
 so it needs your GPU's Vulkan driver (`vulkan-radeon`, `vulkan-intel` or
 `nvidia-utils` on CachyOS/Arch). `~/.local/bin/amane-shell` prints the GPU and
 backend it picked when it starts. To use another backend, set `WGPU_BACKEND`
-(for example `gl`). After updating, log out and back in so Hyprland loads the new
-rule for this window.
+(for example `gl`).
 
 Click NTF in the bar to open the notification list, then **+ Reminder** to set
 a reminder. Type what to be reminded of, then the date (`2026-12-25`,

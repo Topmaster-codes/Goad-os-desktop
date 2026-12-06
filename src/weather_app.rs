@@ -1,37 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The weather window: a large panel that stretches down out of the middle of the
-//! bar when the weather in the center menu is clicked. Its sky and the water on
-//! it are drawn by two Vulkan shaders (see src/shaders); what they show comes
-//! from weather_scene.
+//! The weather page of the center menu: clicking the weather there stretches the
+//! same menu into a large view of it (center_menu draws the panel around it).
+//! The weather behind the text and the water on the boxes are drawn by two Vulkan
+//! shaders (see src/shaders); what they show comes from weather_scene.
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use amane::{
-    Center, Color, Column, Cursor, Full, Gradient, Key, Keyboard, Layer, LayerWindow, Padding,
-    Parent, Rectangle, Row, Service, Stack, Start, Weight, Widget, Zone, request_frame,
-    window_size,
+    Center, Color, Column, Cursor, Gradient, Rectangle, Row, Service, Stack, Start, Widget,
+    request_frame,
 };
 
 use crate::bounce::{self, Entrance, Since, arriving, pressable};
-use crate::morph::{Morph, Spring, mix, ramp};
+use crate::center_menu::{self, button};
+use crate::morph::{Morph, Spring, ramp};
 use crate::weather::{self, Day, Hour, Reading, Weather};
 use crate::weather_scene::{self, Conditions, Preview, Sky};
-use crate::{Clock, PANEL_HEIGHT, TOP_MARGIN, accent, center_menu, dates, label, palette};
+use crate::{Clock, accent, dates, label, palette};
 
-// the size the panel is laid out at; smaller screens get it scaled down
-const WIDTH: f32 = 940.0;
-const HEIGHT: f32 = 620.0;
-const RADIUS: f32 = 24.0;
+// the size the page is laid out at; narrower screens get it scaled down
+pub const WIDTH: f32 = 940.0;
+const HEIGHT: f32 = 564.0;
+// what the row of test buttons adds while it is out
+const TEST_ROW: f32 = 36.0;
+// the strip along the top, which folds the menu like the center menu's header
+const TOP_STRIP: f32 = 48.0;
 // the boxes' corners, which weather_glass.glsl follows: round at the top left and
 // bottom right, cut close at the other two
 const ROUND: f32 = 22.0;
 const SHARP: f32 = 4.0;
-// where it hangs from, level with the bar's pills
-const TOP: f32 = TOP_MARGIN as f32 + 1.0;
 // the clock in an hour: the shaders' numbers grow too coarse if it runs on and on
 const CLOCK_WRAP: f32 = 3600.0;
 
@@ -52,12 +52,13 @@ const fn frame(x: f32, y: f32, width: f32, height: f32) -> Frame {
     }
 }
 
-// the text boxes, which the glass shader rains on
-const NOW: Frame = frame(24.0, 22.0, 392.0, 226.0);
-const ASTRONOMY: Frame = frame(508.0, 216.0, 408.0, 32.0);
-const DETAILS: Frame = frame(24.0, 268.0, 892.0, 72.0);
-const HOURLY: Frame = frame(24.0, 358.0, 892.0, 118.0);
-const DAILY: Frame = frame(24.0, 494.0, 892.0, 76.0);
+// the text boxes, which the glass shader rains on, where they stand without the
+// test row
+const NOW: Frame = frame(20.0, 52.0, 392.0, 206.0);
+const ASTRONOMY: Frame = frame(512.0, 226.0, 408.0, 32.0);
+const DETAILS: Frame = frame(20.0, 272.0, 900.0, 66.0);
+const HOURLY: Frame = frame(20.0, 352.0, 900.0, 112.0);
+const DAILY: Frame = frame(20.0, 478.0, 900.0, 70.0);
 const CARDS: [Frame; 5] = [NOW, ASTRONOMY, DETAILS, HOURLY, DAILY];
 // each card pops in this long after the one before it, rising from this far below
 const STAGGER: f32 = 0.06;
@@ -89,18 +90,23 @@ impl Hours {
     }
 }
 
-pub struct WeatherWindow {
-    open: bool,
+pub struct WeatherPage {
+    shown: bool,
     arrived: Since,
+    // the buttons that try other weathers are out
+    testing: bool,
+    tested: Since,
     preview: Preview,
     hours: Hours,
 }
 
-impl Service for WeatherWindow {
+impl Service for WeatherPage {
     fn new() -> Self {
         Self {
-            open: false,
+            shown: false,
             arrived: Since::NEVER,
+            testing: false,
+            tested: Since::NEVER,
             preview: Preview::Live,
             hours: Hours::Live,
         }
@@ -110,32 +116,21 @@ impl Service for WeatherWindow {
     fn listen() {}
 }
 
-// the stretch out of the bar, and what the panel shrinks back into
+#[derive(Default)]
 struct Motion {
-    morph: Morph,
-    // 0 while it is the size of the center menu it grew from, 1 the bar's pill
-    to_pill: Spring,
+    // how far the center menu has grown into this page
+    grow: Morph,
+    // how far the test row is out
+    test: Spring,
 }
 
-static MOTION: LazyLock<Mutex<Motion>> = LazyLock::new(|| {
-    Mutex::new(Motion {
-        morph: Morph::default(),
-        to_pill: Spring::new(),
-    })
-});
+static MOTION: LazyLock<Mutex<Motion>> = LazyLock::new(Mutex::default);
 
 // when the shaders' clock started
 static SCENE_START: Mutex<Option<Instant>> = Mutex::new(None);
 
-// set while the window is open or still moving, which keeps the bar from hiding
-static PINS_BAR: AtomicBool = AtomicBool::new(false);
-
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-pub fn pins_bar() -> bool {
-    PINS_BAR.load(Ordering::Relaxed)
 }
 
 fn restart_scene() {
@@ -150,40 +145,109 @@ fn scene_clock() -> f32 {
         % CLOCK_WRAP
 }
 
-pub fn open() {
-    PINS_BAR.store(true, Ordering::Relaxed);
-    center_menu::close();
-    crate::notifications::close();
-    bounce::let_go();
-    // a window opened from rest grows out of the center menu again
-    if !WeatherWindow::read().open {
-        lock(&MOTION).to_pill = Spring::new();
-    }
-    restart_scene();
-    let mut window = WeatherWindow::write();
-    window.open = true;
-    window.arrived = Since::now();
-    window.preview = Preview::Live;
-    window.hours = Hours::Live;
+pub fn is_shown() -> bool {
+    WeatherPage::read().shown
 }
 
-// the read ends before the write begins, and a closed window causes no redraw
-pub fn close() {
-    let open = WeatherWindow::read().open;
-    if open {
-        bounce::let_go();
-        WeatherWindow::write().open = false;
+pub fn show() {
+    bounce::let_go();
+    restart_scene();
+    let mut page = WeatherPage::write();
+    page.shown = true;
+    page.arrived = Since::now();
+    page.testing = false;
+    page.preview = Preview::Live;
+    page.hours = Hours::Live;
+}
+
+// The center menu is opening again, which it always does on its first page. One
+// that had folded away completely also forgets how far it had grown.
+pub fn reset(from_rest: bool) {
+    if from_rest {
+        *lock(&MOTION) = Motion::default();
     }
+    // the read ends before the write begins
+    let shown = is_shown();
+    if shown {
+        WeatherPage::write().shown = false;
+    }
+}
+
+fn toggle_test() {
+    restart_scene();
+    // the other buttons move, so none is under the pointer for sure
+    bounce::unhover();
+    let mut page = WeatherPage::write();
+    page.testing = !page.testing;
+    page.tested = Since::now();
+    // putting the buttons away goes back to the real weather
+    page.preview = Preview::Live;
+    page.hours = Hours::Live;
 }
 
 fn show_preview(preview: Preview) {
     restart_scene();
-    WeatherWindow::write().preview = preview;
+    WeatherPage::write().preview = preview;
 }
 
 fn turn_the_sky() {
-    let mut window = WeatherWindow::write();
-    window.hours = window.hours.next();
+    let mut page = WeatherPage::write();
+    page.hours = page.hours.next();
+}
+
+// one frame of the page's own motion
+#[derive(Clone, Copy)]
+pub struct Growth {
+    // 0 is the center menu and 1 the full page, as width and height progress
+    pub across: f32,
+    pub down: f32,
+    // how far the test row is out
+    test: f32,
+}
+
+pub fn advance() -> Growth {
+    let page = WeatherPage::read();
+    let (shown, testing) = (page.shown, page.testing);
+    drop(page);
+
+    let mut motion = lock(&MOTION);
+    let stretch = motion.grow.advance(shown);
+    let target = if testing { 1.0 } else { 0.0 };
+    let sliding = motion.test.advance(target, 380.0, 28.0, Instant::now());
+    if sliding {
+        request_frame();
+    }
+    Growth {
+        across: stretch.across,
+        down: stretch.down,
+        test: motion.test.value,
+    }
+}
+
+// how much the page is scaled to fit a window this wide
+fn fit(window_width: f32) -> f32 {
+    // the size is not known until the compositor has answered
+    if window_width > 0.0 {
+        ((window_width - 8.0) / WIDTH).clamp(0.3, 1.0)
+    } else {
+        1.0
+    }
+}
+
+// the size the menu grows to for this page, with the test row this far out
+fn sized(window_width: f32, test: f32) -> (f32, f32) {
+    let fit = fit(window_width);
+    (WIDTH * fit, (HEIGHT + TEST_ROW * test) * fit)
+}
+
+pub fn size(window_width: f32, growth: Growth) -> (f32, f32) {
+    sized(window_width, growth.test)
+}
+
+// the size it comes to rest at, for the part of the bar that takes the pointer
+pub fn resting_size(window_width: f32) -> (f32, f32) {
+    let testing = WeatherPage::read().testing;
+    sized(window_width, if testing { 1.0 } else { 0.0 })
 }
 
 // Amane loads a shader from a file, so the ones built into the shell are written
@@ -247,6 +311,8 @@ struct Shown {
     sky: Sky,
     preview: Preview,
     hours: Hours,
+    // how far the test row has pushed the boxes down
+    lowered: f32,
 }
 
 fn system_minute() -> u32 {
@@ -277,7 +343,7 @@ fn day_on(reading: &Reading, date: Option<dates::Date>) -> Option<&Day> {
         .or_else(|| reading.days.first())
 }
 
-fn gather(preview: Preview, hours: Hours) -> Shown {
+fn gather(preview: Preview, hours: Hours, test: f32) -> Shown {
     let weather = Weather::read();
     let (reading, waiting) = match &*weather {
         Weather::Ready(reading) => (Some(Reading::clone(reading)), ""),
@@ -326,6 +392,7 @@ fn gather(preview: Preview, hours: Hours) -> Shown {
         minute,
         preview,
         hours,
+        lowered: TEST_ROW * test,
     }
 }
 
@@ -369,7 +436,8 @@ fn shader_values(shown: &Shown, arrived: Since) -> Vec<[f32; 4]> {
     // the boxes as they are this frame, so the water rides them while they pop in
     for (index, card) in CARDS.iter().enumerate() {
         let away = 1.0 - arrived.pop(index as f32 * STAGGER);
-        values.push([card.x, card.y + RISE * away, card.width, card.height]);
+        let y = card.y + shown.lowered + RISE * away;
+        values.push([card.x, y, card.width, card.height]);
     }
     values
 }
@@ -411,8 +479,14 @@ fn card_fill() -> Gradient {
     )
 }
 
-fn card(index: usize, arrived: Since, child: impl Widget + 'static) -> Box<dyn Widget> {
-    let place = CARDS[index];
+fn card(
+    index: usize,
+    arrived: Since,
+    lowered: f32,
+    child: impl Widget + 'static,
+) -> Box<dyn Widget> {
+    let mut place = CARDS[index];
+    place.y += lowered;
     let body = Rectangle::new()
         .width(place.width)
         .height(place.height)
@@ -447,11 +521,11 @@ fn cell(width: f32, height: f32, lit: bool, lines: Vec<Box<dyn Widget>>) -> Box<
             .height(height)
             .align_child(Center, Center)
             .child(Column::new(lines).gap(3.0).align(Center)),
-        14.0,
-        3.0,
+        7.0,
+        7.0,
     );
     if lit {
-        inner = inner.fill(accent(88)).border(1.0, palette().bright);
+        inner = inner.fill(accent(88)).border(1.0, accent(150));
     }
     Box::new(
         Rectangle::new()
@@ -464,10 +538,6 @@ fn cell(width: f32, height: f32, lit: bool, lines: Vec<Box<dyn Widget>>) -> Box<
 
 fn text(value: impl Into<String>, size: f32, color: Color) -> Box<dyn Widget> {
     Box::new(label(value, size, color))
-}
-
-fn heavy(value: impl Into<String>, size: f32, color: Color) -> Box<dyn Widget> {
-    Box::new(label(value, size, color).weight(Weight::ExtraBold))
 }
 
 // small print: halfway from the theme's muted color to its ink, which stays
@@ -495,21 +565,17 @@ fn now_card(shown: &Shown) -> Column {
     });
     match &shown.reading {
         Some(reading) => {
-            lines.push(heavy(reading.place.to_uppercase(), 15.0, ink));
+            lines.push(text(reading.place.clone(), 14.0, ink));
             lines.push(text(when, 9.5, soft));
             lines.push(Box::new(
                 Row::new(vec![
-                    text(weather::icon(reading.code), 52.0, palette().bright),
-                    heavy(reading.temperature.clone(), 62.0, ink),
+                    text(weather::icon(reading.code), 48.0, ink),
+                    text(reading.temperature.clone(), 56.0, ink),
                 ])
                 .gap(18.0)
                 .align(Center),
             ));
-            lines.push(heavy(
-                reading.condition.to_uppercase(),
-                13.0,
-                palette().bright,
-            ));
+            lines.push(text(reading.condition.clone(), 13.0, ink));
             lines.push(text(
                 format!(
                     "Feels like {}   H {}   L {}",
@@ -570,15 +636,15 @@ fn details_card(shown: &Shown) -> Row {
             .map_or_else(|| String::from("--"), Clone::clone)
     };
     let stats = [
-        ("\u{f059d}  WIND", value(|reading| &reading.wind)),
-        ("\u{f058e}  HUMIDITY", value(|reading| &reading.humidity)),
-        ("\u{f0597}  RAIN", value(|reading| &reading.precipitation)),
-        ("\u{f029a}  PRESSURE", value(|reading| &reading.pressure)),
+        ("\u{f059d}  Wind", value(|reading| &reading.wind)),
+        ("\u{f058e}  Humidity", value(|reading| &reading.humidity)),
+        ("\u{f0597}  Rain", value(|reading| &reading.precipitation)),
+        ("\u{f029a}  Pressure", value(|reading| &reading.pressure)),
         (
-            "\u{f0208}  VISIBILITY",
+            "\u{f0208}  Visibility",
             value(|reading| &reading.visibility),
         ),
-        ("\u{f0599}  UV INDEX", value(|reading| &reading.uv)),
+        ("\u{f0599}  UV index", value(|reading| &reading.uv)),
     ];
     let width = (DETAILS.width - 12.0) / stats.len() as f32;
     let cells = stats
@@ -588,10 +654,7 @@ fn details_card(shown: &Shown) -> Row {
                 width,
                 DETAILS.height - 10.0,
                 false,
-                vec![
-                    text(name, 8.5, palette().bright),
-                    heavy(value, 13.0, palette().ink),
-                ],
+                vec![text(name, 8.5, soft()), text(value, 13.0, palette().ink)],
             )
         })
         .collect();
@@ -652,15 +715,15 @@ fn hourly_card(shown: &Shown) -> Column {
                 index == 0,
                 vec![
                     text(hour_name(hour.minute), 8.5, soft()),
-                    text(weather::icon(hour.code), 20.0, palette().bright),
-                    heavy(hour.temperature.clone(), 12.0, palette().ink),
+                    text(weather::icon(hour.code), 20.0, palette().ink),
+                    text(hour.temperature.clone(), 12.0, palette().ink),
                     text(wet_chance(hour.rain_chance, hour.snow_chance), 8.5, soft()),
                 ],
             )
         })
         .collect();
     Column::new(vec![
-        heavy("NEXT 24 HOURS", 8.0, palette().bright),
+        text("Next 24 hours", 8.5, soft()),
         Box::new(Row::new(cells)),
     ])
     .gap(4.0)
@@ -703,11 +766,11 @@ fn daily_card(shown: &Shown) -> Row {
                 DAILY.height - 10.0,
                 ahead == Some(0),
                 vec![
-                    heavy(name.to_uppercase(), 8.5, soft()),
+                    text(name, 9.0, soft()),
                     Box::new(
                         Row::new(vec![
-                            text(weather::icon(code), 20.0, palette().bright),
-                            heavy(format!("{} / {}", day.high, day.low), 13.0, palette().ink),
+                            text(weather::icon(code), 20.0, palette().ink),
+                            text(format!("{} / {}", day.high, day.low), 13.0, palette().ink),
                         ])
                         .gap(10.0)
                         .align(Center),
@@ -724,217 +787,157 @@ fn daily_card(shown: &Shown) -> Row {
     Row::new(cells)
 }
 
-fn chip(width: f32, value: &str, active: bool) -> Rectangle {
-    let (fill, color) = if active {
-        (palette().accent, Color::WHITE)
-    } else {
-        (glass_fill(190), palette().ink)
-    };
-    let edge = if active {
-        palette().bright
-    } else {
-        accent(150)
-    };
-    angled(
-        Rectangle::new()
-            .width(width)
-            .height(28.0)
-            .fill(fill)
-            .border(1.0, edge)
-            .align_child(Center, Center)
-            .child(label(value.to_uppercase(), 8.5, color).weight(Weight::Bold)),
-        11.0,
-        3.0,
-    )
+// the strip along the top: the test button, the time, and the cross
+fn top_strip(shown: &Shown, testing: bool, live: bool) -> Vec<Box<dyn Widget>> {
+    const HEIGHT: f32 = 26.0;
+    const Y: f32 = 12.0;
+    let clock = Clock::read();
+    let now = format!("{}   {}", clock.date, clock.time);
+    drop(clock);
+
+    let mut strip = Rectangle::new()
+        .width(WIDTH)
+        .height(TOP_STRIP)
+        .align_child(Center, Center)
+        .child(label(now, 11.0, palette().ink));
+    let mut test = button(64.0, HEIGHT, "Test", 9.0, testing);
+    let mut cross = button(30.0, HEIGHT, "\u{f0156}", 12.0, false);
+    if live {
+        strip = strip.cursor(Cursor::Pointer).on_click(|_| {
+            crate::dismiss_rofi();
+            center_menu::close();
+        });
+        test = pressable(test, ("weather-test", 0), 0.12, toggle_test);
+        cross = pressable(cross, ("weather-close", 0), 0.16, center_menu::close);
+    }
+    let mut parts: Vec<Box<dyn Widget>> = vec![
+        Box::new(strip),
+        at(frame(20.0, Y, 64.0, HEIGHT), test),
+        at(frame(WIDTH - 50.0, Y, 30.0, HEIGHT), cross),
+    ];
+    if shown.lowered > 0.5 {
+        parts.push(test_row(shown, testing, live));
+    }
+    parts
 }
 
 // switches the effects to another weather, to see what they look like
-fn preview_chips(shown: &Shown) -> Vec<Box<dyn Widget>> {
-    const CHIP: f32 = 76.0;
+fn test_row(shown: &Shown, testing: bool, live: bool) -> Box<dyn Widget> {
+    const WIDE: f32 = 80.0;
+    const HEIGHT: f32 = 24.0;
     const GAP: f32 = 6.0;
-    const Y: f32 = 580.0;
-    let mut chips: Vec<Box<dyn Widget>> = Preview::ALL
+    // they drop out of the test button one after another, and leave together
+    let tested = if testing {
+        WeatherPage::read().tested
+    } else {
+        Since::NEVER
+    };
+    let drop_in = |index: usize, x: f32, width: f32, part: Rectangle| {
+        let delay = index as f32 * 0.02;
+        let away = 1.0 - tested.pop(delay);
+        at(
+            frame(x, 0.0, width, HEIGHT),
+            Rectangle::new()
+                .width(width)
+                .height(HEIGHT)
+                .opacity(tested.shown(delay))
+                .translate(-14.0 * away, -10.0 * away)
+                .child(part),
+        )
+    };
+    let mut row: Vec<Box<dyn Widget>> = Preview::ALL
         .iter()
         .enumerate()
         .map(|(index, &preview)| {
-            let button = pressable(
-                chip(CHIP, preview.name(), preview == shown.preview),
-                ("weather-preview", index as u32),
-                0.12,
-                move || show_preview(preview),
-            );
-            at(
-                frame(24.0 + index as f32 * (CHIP + GAP), Y, CHIP, 28.0),
-                button,
-            )
+            let mut chip = button(WIDE, HEIGHT, preview.name(), 9.0, preview == shown.preview);
+            if live {
+                chip = pressable(chip, ("weather-preview", index as u32), 0.12, move || {
+                    show_preview(preview);
+                });
+            }
+            drop_in(index, 20.0 + index as f32 * (WIDE + GAP), WIDE, chip)
         })
         .collect();
-    let sky = pressable(
-        chip(132.0, shown.hours.name(), shown.hours != Hours::Live),
-        ("weather-hours", 0),
-        0.1,
-        turn_the_sky,
+    let mut sky = button(
+        120.0,
+        HEIGHT,
+        shown.hours.name(),
+        9.0,
+        shown.hours != Hours::Live,
     );
-    chips.push(at(frame(784.0, Y, 132.0, 28.0), sky));
-    chips
+    if live {
+        sky = pressable(sky, ("weather-hours", 0), 0.1, turn_the_sky);
+    }
+    row.push(drop_in(Preview::ALL.len(), WIDTH - 140.0, 120.0, sky));
+    Box::new(
+        Rectangle::new()
+            .width(WIDTH)
+            .height(HEIGHT)
+            .translate(0.0, TOP_STRIP)
+            .opacity((shown.lowered / TEST_ROW).clamp(0.0, 1.0))
+            .child(Stack::new(row).width(WIDTH).height(HEIGHT)),
+    )
 }
 
-// the panel's contents at their full size: sky, text boxes, then the water on them
-fn face(shown: &Shown, arrived: Since) -> Stack {
+// The page at its full size: the weather, the text boxes, the water on them, and
+// the buttons. It has no background of its own: the menu's panel shows through.
+fn layers(shown: &Shown, arrived: Since, testing: bool, live: bool) -> Stack {
+    let height = HEIGHT + shown.lowered;
     let values = shader_values(shown, arrived);
     let shaders = shaders();
 
-    let mut sky = Rectangle::new().width(WIDTH).height(HEIGHT);
-    sky = match shaders {
-        Some(shaders) => sky.shader(&shaders.sky).shader_values(values.clone()),
-        None => sky.fill(glass_fill(255)),
-    };
+    let mut sky = Rectangle::new().width(WIDTH).height(height);
+    if let Some(shaders) = shaders {
+        sky = sky.shader(&shaders.sky).shader_values(values.clone());
+    }
 
+    let lowered = shown.lowered;
     let mut layers: Vec<Box<dyn Widget>> = vec![
         Box::new(sky),
-        card(0, arrived, now_card(shown)),
-        card(1, arrived, astronomy_card(shown)),
-        card(2, arrived, details_card(shown)),
-        card(3, arrived, hourly_card(shown)),
-        card(4, arrived, daily_card(shown)),
+        card(0, arrived, lowered, now_card(shown)),
+        card(1, arrived, lowered, astronomy_card(shown)),
+        card(2, arrived, lowered, details_card(shown)),
+        card(3, arrived, lowered, hourly_card(shown)),
+        card(4, arrived, lowered, daily_card(shown)),
     ];
     // it takes no input, so clicks pass through the water to what is under it
     if let Some(shaders) = shaders {
         layers.push(Box::new(
             Rectangle::new()
                 .width(WIDTH)
-                .height(HEIGHT)
+                .height(height)
                 .shader(&shaders.glass)
                 .shader_values(values),
         ));
     }
     // the buttons stay dry
-    layers.extend(preview_chips(shown));
-    let cross = pressable(
-        chip(30.0, "\u{f0156}", false),
-        ("weather-close", 0),
-        0.16,
-        close,
-    );
-    layers.push(at(frame(886.0, 20.0, 30.0, 28.0), cross));
+    layers.extend(top_strip(shown, testing, live));
 
-    Stack::new(layers).width(WIDTH).height(HEIGHT)
+    Stack::new(layers).width(WIDTH).height(height)
 }
 
-// one step of the stretch: (across, down, toward the pill, still moving)
-fn advance(open: bool) -> (f32, f32, f32, bool) {
-    let mut motion = lock(&MOTION);
-    let stretch = motion.morph.advance(open);
-    let target = if open { 0.0 } else { 1.0 };
-    if motion.to_pill.advance(target, 300.0, 31.0, Instant::now()) {
-        request_frame();
-    }
-    (
-        stretch.across,
-        stretch.down,
-        motion.to_pill.value.clamp(0.0, 1.0),
-        stretch.moving,
-    )
-}
+// The page as the center menu shows it, scaled to the window and faded in by
+// `opacity`. Its buttons work only while it is `live`.
+pub fn face(window_width: f32, growth: Growth, opacity: f32, live: bool) -> Rectangle {
+    let page = WeatherPage::read();
+    let (arrived, testing, preview, hours) = (page.arrived, page.testing, page.preview, page.hours);
+    drop(page);
 
-pub fn window() -> LayerWindow {
-    let (open, arrived, preview, hours) = {
-        let window = WeatherWindow::read();
-        (window.open, window.arrived, window.preview, window.hours)
-    };
-    let (across, down, to_pill, moving) = advance(open);
-    let visible = open || moving || down > 0.001;
-    PINS_BAR.store(visible, Ordering::Relaxed);
+    // keeps drawing: the weather never holds still
+    request_frame();
 
-    let content = if visible {
-        let (screen_width, screen_height) = window_size();
-        // the size is not known until the compositor has answered
-        let fit = if screen_width > 0.0 && screen_height > 0.0 {
-            ((screen_width - 24.0) / WIDTH)
-                .min((screen_height - TOP - 12.0) / HEIGHT)
-                .clamp(0.3, 1.0)
-        } else {
-            1.0
-        };
-        let from_width = mix(420.0, center_menu::CLOSED_WIDTH, to_pill);
-        let from_height = mix(238.0, PANEL_HEIGHT, to_pill);
-        let width = mix(from_width, WIDTH * fit, across).max(center_menu::CLOSED_WIDTH - 4.0);
-        let height = mix(from_height, HEIGHT * fit, down).max(PANEL_HEIGHT - 4.0);
-        let reveal = down.clamp(0.0, 1.0);
-
-        // keeps drawing: the weather never holds still
-        request_frame();
-
-        let shown = gather(preview, hours);
-        // scaled about its middle, so it is moved back up to stay hung from the top
-        let scaled = Rectangle::new()
-            .width(WIDTH)
-            .height(HEIGHT)
-            .scale(fit)
-            .translate(0.0, -HEIGHT * (1.0 - fit) / 2.0)
-            .opacity(ramp(reveal, 0.05, 0.55))
-            .child(face(&shown, arrived));
-        let panel = Rectangle::new()
-            .width(width)
-            .height(height)
-            .fill(glass_fill(245))
-            .radius(mix(8.0, RADIUS, reveal))
-            .border(1.0, accent(220))
-            .align_child(Center, Start)
-            .clip()
-            .child(scaled)
-            // a click on the panel itself must not reach the backdrop behind it
-            .on_click(|_| {})
-            .cursor(Cursor::Default);
-        let dim = (110.0 * reveal) as u8;
-        let mut backdrop = Rectangle::new()
-            .width(Parent)
-            .height(Parent)
-            .fill(Color::rgba(0, 0, 0, dim))
-            .padding(Padding {
-                top: TOP,
-                right: 0.0,
-                bottom: 0.0,
-                left: 0.0,
-            })
-            .align_child(Center, Start)
-            .child(panel.opacity(ramp(reveal, 0.0, 0.18)))
-            .on_hover(|inside| {
-                if !inside {
-                    bounce::unhover();
-                }
-            });
-        if open {
-            backdrop = backdrop.on_click(|_| close());
-        }
-        backdrop
-    } else {
-        Rectangle::new().width(Parent).height(Parent)
-    };
-
-    let mut window = LayerWindow::new()
-        .width(Full)
-        .height(Full)
-        .layer(Layer::Top)
-        .space(Zone::Respect)
-        .namespace("amane-weather")
-        .keyboard(if open {
-            Keyboard::Exclusive
-        } else {
-            Keyboard::None
-        })
-        .on_key(|key| {
-            if matches!(key, Key::Escape) {
-                close();
-            }
-        })
-        .visible(visible)
-        .child(content);
-    // while it folds away, clicks already go to what is underneath
-    if !open {
-        window = window.click_through();
-    }
-    window
+    let shown = gather(preview, hours, growth.test.max(0.0));
+    let height = HEIGHT + shown.lowered;
+    let fit = fit(window_width);
+    // scaled about its middle, so it is moved back up to stay hung from the top
+    Rectangle::new()
+        .width(WIDTH)
+        .height(height)
+        .scale(fit)
+        .translate(0.0, -height * (1.0 - fit) / 2.0)
+        .opacity(opacity * ramp(growth.down, 0.15, 0.7))
+        .align_child(Center, Start)
+        .child(layers(&shown, arrived, testing, live))
 }
 
 #[cfg(test)]
@@ -977,10 +980,19 @@ layout(set = 0, binding = 3) uniform Values { vec4 values[16]; };
     }
 
     #[test]
+    fn the_grown_menu_fits_in_the_bar_window() {
+        // the center menu's springs overshoot by under a tenth of the way
+        let (_, height) = sized(1920.0, 1.0);
+        let reach = center_menu::PILL_TOP + height * 1.07;
+        assert!(reach < crate::BAR_WINDOW_HEIGHT, "reaches {reach}");
+        assert!(sized(800.0, 0.0).0 <= 800.0);
+    }
+
+    #[test]
     fn the_cards_stay_on_the_panel_and_apart() {
         for (index, card) in CARDS.iter().enumerate() {
             assert!(card.x >= 0.0 && card.x + card.width <= WIDTH);
-            assert!(card.y >= 0.0 && card.y + card.height <= HEIGHT);
+            assert!(card.y >= TOP_STRIP && card.y + card.height <= HEIGHT);
             for other in &CARDS[index + 1..] {
                 let apart = card.x + card.width <= other.x
                     || other.x + other.width <= card.x

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Shared by the weather window's two Vulkan shaders. Amane puts its inputs in
+// Shared by the weather page's two Vulkan shaders. Amane puts its inputs in
 // front of this: #version 450, uv, color, size, time and values.
 //
 // values, in the order src/weather_app.rs fills them:
-//   0: seconds since the window opened, rain, wind (-1 to 1), snow
+//   0: seconds since the page opened, rain, wind (-1 to 1), snow
 //   1: daylight, twilight, cloud, fog
 //   2: sun or moon x and y (parts of the size), 1 at night, moon cycle
 //   3: thunder, number of cards, theme accent red, green
 //   4: theme accent blue, theme bright red, green, blue
 //   5 and on: the cards as x, y, width, height
 
-// the theme's colors, from its darkest to a near white
+// the theme's colors; the page's effects are flat shapes in them
 vec3 theme_accent() {
     return vec3(values[3].z, values[3].w, values[4].x);
 }
@@ -27,9 +27,52 @@ vec3 theme_pale() {
     return mix(theme_bright(), vec3(1.0), 0.68);
 }
 
-// what rain and standing water are colored
+// rain in the air: the theme's dark blue or red
+vec3 theme_rain() {
+    return theme_accent();
+}
+
+// water on the boxes, a shade lighter so that it shows against them
 vec3 theme_water() {
-    return mix(theme_bright(), vec3(1.0), 0.08);
+    return mix(theme_accent(), theme_bright(), 0.42);
+}
+
+// everything laid down so far, premultiplied
+vec4 layers = vec4(0.0);
+
+void lay(vec3 tint, float alpha) {
+    float a = clamp(alpha, 0.0, 1.0);
+    layers = vec4(tint * a + layers.rgb * (1.0 - a), a + layers.a * (1.0 - a));
+}
+
+// what was laid down, as the shader gives it out
+vec4 laid() {
+    return layers.a > 0.0 ? vec4(layers.rgb / layers.a, layers.a) : vec4(0.0);
+}
+
+// how much of a pixel a shape covers, from its signed distance in pixels
+float covered(float away) {
+    return 1.0 - smoothstep(-0.6, 0.6, away);
+}
+
+// a drop with a round foot and a pointed top: its signed distance from `offset`,
+// measured from the middle of the foot
+float teardrop(vec2 offset, float r, float tail) {
+    if (offset.y >= 0.0) {
+        return length(offset) - r;
+    }
+    float up = clamp(-offset.y / (r * tail), 0.0, 1.0);
+    float wide = r * (1.0 - up * up);
+    return max(abs(offset.x) - wide, -offset.y - r * tail);
+}
+
+// a flat drop of water with one spot of light on it
+void droplet(vec2 offset, float r, float tail, vec3 tint, float alpha) {
+    if (r < 0.5 || alpha <= 0.0 || abs(offset.x) > r + 2.0 || offset.y > r + 2.0 || offset.y < -r * tail - 2.0) {
+        return;
+    }
+    lay(tint, covered(teardrop(offset, r, tail)) * alpha);
+    lay(theme_pale(), covered(length(offset - vec2(-0.32, -0.18) * r) - max(r * 0.27, 0.6)) * alpha * 0.9);
 }
 
 float hash11(float n) {
@@ -80,7 +123,7 @@ vec4 strike() {
     float clock = values[0].x;
     float turn = floor(clock / period);
     float seed = turn + 11.0;
-    // the first one comes soon after the window opens
+    // the first one comes soon after the page opens
     bool first = turn < 0.5;
     if (!first && hash11(seed * 17.31) > 0.3 + 0.45 * thunder) {
         return vec4(0.0);

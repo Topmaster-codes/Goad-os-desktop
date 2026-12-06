@@ -94,7 +94,7 @@ const PANEL_HEIGHT: f32 = 28.0;
 // The bar's window is taller than the bar so its menus have room to grow into
 // (springs overshoot a little). Only the bar strip, plus a menu while it is
 // open, takes the pointer.
-const BAR_WINDOW_HEIGHT: f32 = 450.0;
+const BAR_WINDOW_HEIGHT: f32 = 660.0;
 // the right-hand panel, whose NTF chip stretches into the notification list
 const STATUS_EDGE: f32 = 5.0;
 const STATUS_GAP: f32 = 2.0;
@@ -395,11 +395,7 @@ impl Service for BarVisibility {
 }
 
 fn should_show_bar() -> bool {
-    if center_menu::pins_bar()
-        || notifications::pins_bar()
-        || weather_app::pins_bar()
-        || bar_hovered()
-    {
+    if center_menu::pins_bar() || notifications::pins_bar() || bar_hovered() {
         return true;
     }
 
@@ -986,13 +982,16 @@ fn bar() -> LayerWindow {
         .justify(SpaceBetween)
         .align(Center);
     // after the side panels, so an open menu draws over them
-    let content = Stack::new(vec![
+    let mut layers: Vec<Box<dyn Widget>> = vec![
         Box::new(side_panels),
         Box::new(center_menu::view(menu_open)),
         Box::new(notifications::view(notices)),
-    ])
-    .width(Parent)
-    .height(Parent);
+    ];
+    // grown into the weather, the center menu reaches over the notification chip
+    if weather_app::is_shown() {
+        layers.swap(1, 2);
+    }
+    let content = Stack::new(layers).width(Parent).height(Parent);
 
     let inset = Rectangle::new()
         .width(Parent)
@@ -1048,10 +1047,5 @@ fn main() {
     // whether or not a menu is ever opened.
     drop(Reminders::read());
 
-    App::new()
-        .font("JetBrainsMono Nerd Font")
-        .window(bar)
-        // after the bar, so it opens over it
-        .window(weather_app::window)
-        .run();
+    App::new().font("JetBrainsMono Nerd Font").window(bar).run();
 }
