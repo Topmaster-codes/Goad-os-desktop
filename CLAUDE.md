@@ -39,11 +39,16 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `src/weather_scene.rs` (weather to effect amounts, plain std) and `src/shaders/`
   (Vulkan GLSL drawing flat themed effects behind and over its boxes, with no
   background of their own so the menu's panel shows; `weather_common.glsl` lists
-  the `values` layout; a test compiles them with naga). Every color there is
-  derived from the palette's `accent` and `bright`, passed to the shaders in
-  `values`, and `weather_glass.glsl` repeats the box corner radii of
-  `weather_app.rs`. The user wants it to match the other menus: same panel and
-  buttons, stylized rather than realistic rain, no dimming of the screen.
+  the `values` layout and repeats the box corner radii of `weather_app.rs`; a test
+  compiles them with naga). Every color there is derived from the palette's
+  `accent` and `bright`, passed to the shaders in `values`.
+  `weather_particles.glsl` is a compute shader moving the rain, snow and motes,
+  and `src/weather_pointer.rs` (plain std) is the mouse as it reads it. Particles
+  are our addition to Amane: `Rectangle::particles`,
+  `vendor/amane/src/graphics/gpu/particles.rs` and `particles.wgsl` (what draws
+  them: dots, streaks, stars; the same test checks it). The user wants the weather
+  to match the other menus (same panel and buttons), stylized rather than
+  realistic rain, no teardrop-shaped drops and no dimming of the screen.
   Amane is changed to default to the
   Vulkan backend (`vendor/amane/src/graphics/gpu/shared.rs`). No web views or
   browser code: the user wants the desktop native. The bar window is taller than the bar and limits clicks

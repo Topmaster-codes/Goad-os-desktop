@@ -9,6 +9,7 @@ mod reminders;
 mod visualizer;
 mod weather;
 mod weather_app;
+mod weather_pointer;
 mod weather_scene;
 
 use std::fs;

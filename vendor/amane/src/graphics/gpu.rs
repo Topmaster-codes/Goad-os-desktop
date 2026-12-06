@@ -13,6 +13,7 @@ mod group;
 mod image;
 mod paint;
 mod painted;
+mod particles;
 mod pass;
 mod picture;
 mod pool;
@@ -36,8 +37,8 @@ use std::sync::Arc;
 
 use vello::peniko::ImageData;
 use vello::wgpu::{
-    BlendState, CommandEncoder, Device, Queue, Surface, SurfaceConfiguration, Texture,
-    TextureFormat,
+    BlendState, CommandEncoder, Device, DownlevelFlags, Queue, Surface, SurfaceConfiguration,
+    Texture, TextureFormat,
 };
 
 use crate::graphics::image::Bitmap;
@@ -88,6 +89,10 @@ pub struct Gpu {
     // custom shaders, compiled once and kept by the path they were read from
     shaders: HashMap<PathBuf, Shader>,
 
+    // changed for Goad-OS: particles by their shader's path, and whether this gpu can move them
+    particles: HashMap<PathBuf, particles::Particles>,
+    can_simulate: bool,
+
     // finished window-sized textures waiting to be reused
     spare: Vec<Texture>,
 
@@ -131,6 +136,9 @@ impl Gpu {
 
         let quads = quads::Quads::new(&device, &queue);
 
+        let needed = DownlevelFlags::COMPUTE_SHADERS | DownlevelFlags::VERTEX_STORAGE;
+        let can_simulate = adapter.get_downlevel_capabilities().flags.contains(needed);
+
         Self {
             device,
             queue,
@@ -149,6 +157,8 @@ impl Gpu {
             atlas_seen: 0,
 
             shaders: HashMap::new(),
+            particles: HashMap::new(),
+            can_simulate,
             spare: Vec::new(),
 
             painted: Vec::new(),

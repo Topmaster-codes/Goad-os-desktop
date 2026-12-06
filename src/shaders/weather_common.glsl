@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Shared by the weather page's two Vulkan shaders. Amane puts its inputs in
-// front of this: #version 450, uv, color, size, time and values.
+// Shared by the weather page's Vulkan shaders. Amane puts its inputs in front of
+// this: #version 450, size, time and values, with uv and color for the two that
+// draw and the particles for the one that moves them.
 //
 // values, in the order src/weather_app.rs fills them:
 //   0: seconds since the page opened, rain, wind (-1 to 1), snow
@@ -55,24 +56,22 @@ float covered(float away) {
     return 1.0 - smoothstep(-0.6, 0.6, away);
 }
 
-// a drop with a round foot and a pointed top: its signed distance from `offset`,
-// measured from the middle of the foot
-float teardrop(vec2 offset, float r, float tail) {
-    if (offset.y >= 0.0) {
-        return length(offset) - r;
-    }
-    float up = clamp(-offset.y / (r * tail), 0.0, 1.0);
-    float wide = r * (1.0 - up * up);
-    return max(abs(offset.x) - wide, -offset.y - r * tail);
+// the corners of the page's boxes: round at the top left and bottom right, cut
+// close at the others
+const float ROUND = 22.0;
+const float SHARP = 4.0;
+
+// the radius of a box's top left corner; a low box has no room for the full one
+float round_of(vec4 box) {
+    return min(ROUND, box.w * 0.5);
 }
 
-// a flat drop of water with one spot of light on it
-void droplet(vec2 offset, float r, float tail, vec3 tint, float alpha) {
-    if (r < 0.5 || alpha <= 0.0 || abs(offset.x) > r + 2.0 || offset.y > r + 2.0 || offset.y < -r * tail - 2.0) {
-        return;
-    }
-    lay(tint, covered(teardrop(offset, r, tail)) * alpha);
-    lay(theme_pale(), covered(length(offset - vec2(-0.32, -0.18) * r) - max(r * 0.27, 0.6)) * alpha * 0.9);
+// how high a box's top edge is at x, following its corners
+float top_edge(vec4 box, float x) {
+    bool left = x - box.x < box.z * 0.5;
+    float r = left ? round_of(box) : SHARP;
+    float into = clamp(left ? r - (x - box.x) : r - (box.x + box.z - x), 0.0, r);
+    return box.y + r - sqrt(r * r - into * into);
 }
 
 float hash11(float n) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The weather behind the page's text, drawn as flat shapes in the theme's colors
-// over the menu's own panel: sun or moon, stars, clouds, lightning, rain, drops
-// on the glass, snow and fog. Clear everywhere else.
+// over the menu's own panel: sun or moon, stars, clouds, lightning, far rain and
+// snow, and fog. Clear everywhere else. What comes near is weather_particles.glsl's.
 
 void stars(vec2 p, float strength) {
     vec2 id = floor(p / 41.0);
@@ -145,14 +145,14 @@ void lightning(vec2 p) {
     zigzag(p, top + corner_at((from_y) / 44.0, seed), from_y, from_y + 120.0, lean, 2.2, seed + 31.0);
 }
 
-// flat slanted strokes of rain, the near ones longer, heavier and quicker
+// flat slanted strokes of rain further off, which the pointer can't reach
 void falling_rain(vec2 p) {
     float rain = values[0].y;
     if (rain <= 0.0) {
         return;
     }
     float slant = 0.09 + values[0].z * 0.3;
-    for (int layer = 0; layer < 3; layer++) {
+    for (int layer = 0; layer < 2; layer++) {
         float near = float(layer) * 0.5;
         float width = 15.0 + 8.0 * near;
         float x = p.x - p.y * slant + float(layer) * 311.0;
@@ -173,50 +173,6 @@ void falling_rain(vec2 p) {
         // each stroke thins out toward its tail
         float body = 0.35 + 0.65 * clamp(along / long_by, 0.0, 1.0);
         lay(tint, covered(away) * body * (0.7 + 0.3 * near));
-        if (layer == 2) {
-            lay(theme_bright(), covered(length(vec2(aside, along - long_by)) - thick * 0.7));
-        }
-    }
-}
-
-// drops sitting on the glass, and a few that slide down it with a broken trail
-void drops_on_glass(vec2 p) {
-    float rain = values[0].y;
-    if (rain <= 0.0) {
-        return;
-    }
-    vec2 id = floor(p / 58.0);
-    if (hash21(id + vec2(3.7)) < 0.1 + 0.32 * rain) {
-        vec2 own = hash22(id);
-        float life = values[0].x / (4.0 + 5.0 * own.x) + own.y * 9.0;
-        float age = fract(life);
-        vec2 middle = (id + vec2(0.2) + 0.6 * hash22(id + vec2(floor(life) * 1.37))) * 58.0;
-        float landing = 1.0 - smoothstep(0.0, 0.07, age);
-        float r = (2.0 + 3.2 * hash21(id + vec2(floor(life)))) * (1.0 + 0.5 * landing);
-        droplet(p - middle, r, 1.0, theme_rain(), 0.95 * (1.0 - smoothstep(0.8, 1.0, age)));
-        // the ring it throws as it lands
-        if (age < 0.09) {
-            float spread = age / 0.09;
-            lay(theme_bright(), covered(abs(length(p - middle) - r - 9.0 * spread) - 0.7) * (1.0 - spread));
-        }
-    }
-    float column = floor(p.x / 86.0);
-    if (hash11(column * 5.29 + 3.1) < 0.2 + 0.55 * rain) {
-        float own = hash11(column * 1.73 + 1.0);
-        float period = mix(7.0, 3.0, rain) * (0.7 + 0.65 * own);
-        float life = values[0].x / period + hash11(column * 9.13) * 7.0;
-        float run = hash11(column * 3.11 + floor(life) * 7.7);
-        float gone = fract(life);
-        float head = -20.0 + (size.y + 190.0) * pow(gone, 1.6);
-        float lane = (column + 0.25 + 0.5 * run) * 86.0;
-        float r = 3.4 + 2.6 * run;
-        droplet(p - vec2(lane, head), r, 2.1, theme_rain(), 1.0);
-        float back = head - r * 2.4 - p.y;
-        if (back > 0.0 && back < 120.0) {
-            float dash = step(fract(back / 19.0), 0.55);
-            float thin = 1.0 - back / 120.0;
-            lay(theme_rain(), covered(abs(p.x - lane) - 1.5 * thin) * dash * thin);
-        }
     }
 }
 
@@ -225,7 +181,7 @@ void falling_snow(vec2 p) {
     if (snow <= 0.0) {
         return;
     }
-    for (int layer = 0; layer < 3; layer++) {
+    for (int layer = 0; layer < 2; layer++) {
         float depth = float(layer);
         float cell = 31.0 + 21.0 * depth;
         vec2 q = p;
@@ -241,12 +197,6 @@ void falling_snow(vec2 p) {
         vec2 from = q - middle;
         float r = 1.1 + 0.8 * depth + own.x;
         float away = length(from) - r;
-        // the nearest are drawn as six-armed flakes
-        if (layer == 2) {
-            float turn = atan(from.y, from.x) + values[0].x * (own.x - 0.5) * 1.6;
-            float arm = abs(mod(turn, 1.0472) - 0.5236);
-            away = min(length(from) - 1.8, max(length(from) * sin(arm) - 0.75, length(from) - r * 1.9));
-        }
         lay(theme_pale(), covered(away) * (0.45 + 0.2 * depth));
     }
 }
@@ -282,7 +232,6 @@ void main() {
     clouds(p);
     lightning(p);
     falling_rain(p);
-    drops_on_glass(p);
     falling_snow(p);
     fog_bars(p);
     color = laid();

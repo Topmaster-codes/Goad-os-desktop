@@ -115,9 +115,13 @@ weather view: current conditions, wind, humidity, rain, pressure, visibility and
 UV, the next 24 hours, three days, sunrise, sunset and the moon. Behind it the
 weather is drawn flat in your theme's colors (`Super+W` picks blue or red): the
 sun or moon, clouds, stars, lightning, snow, fog and dark blue or red rain, which
-gets heavier or lighter with the conditions, slides down the panel, splashes on
-the boxes, pools on their top edges, runs down their sides and drips off
-underneath. **Test** at the top left brings out buttons that preview each kind of
+gets heavier or lighter with the conditions. In front, a few hundred particles are
+simulated on the GPU: rain splashes on the boxes, runs along them, down their
+sides and off; snow drifts and settles on them; and in dry weather small motes
+float about. Move the pointer through them to push them aside and sweep them
+along, or click to scatter them.
+
+**Test** at the top left brings out buttons that preview each kind of
 weather, and **Sky** switches between now, day and night; press **Test** again to
 return to the real weather. Like the rest of the center menu, it folds back into
 the bar when you press Escape, the cross or the strip along its top, or when the

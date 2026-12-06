@@ -87,6 +87,13 @@ fn paint(rectangle: &Rectangle, renderer: &mut Renderer, area: Area, radius: Cor
         }
     }
 
+    if let Some((shader, count)) = &rectangle.particles {
+        renderer.particles(area, shader, *count, &rectangle.shader_values);
+
+        // they move on their own, so the window keeps drawing new frames
+        moving::set();
+    }
+
     inner_shadow(rectangle, renderer, area, radius);
 
     renderer.border(

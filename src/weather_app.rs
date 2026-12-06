@@ -2,7 +2,8 @@
 //! The weather page of the center menu: clicking the weather there stretches the
 //! same menu into a large view of it (center_menu draws the panel around it).
 //! The weather behind the text and the water on the boxes are drawn by two Vulkan
-//! shaders (see src/shaders); what they show comes from weather_scene.
+//! shaders, and a third moves particles the pointer can push about (see
+//! src/shaders); what they show comes from weather_scene.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ use crate::bounce::{self, Entrance, Since, arriving, pressable};
 use crate::center_menu::{self, button};
 use crate::morph::{Morph, Spring, ramp};
 use crate::weather::{self, Day, Hour, Reading, Weather};
+use crate::weather_pointer::Pointer;
 use crate::weather_scene::{self, Conditions, Preview, Sky};
 use crate::{Clock, accent, dates, label, palette};
 
@@ -32,6 +34,8 @@ const TOP_STRIP: f32 = 48.0;
 // bottom right, cut close at the other two
 const ROUND: f32 = 22.0;
 const SHARP: f32 = 4.0;
+// rain, snow or motes: enough to fill the page and little work for the GPU
+const PARTICLES: u32 = 900;
 // the clock in an hour: the shaders' numbers grow too coarse if it runs on and on
 const CLOCK_WRAP: f32 = 3600.0;
 
@@ -126,6 +130,9 @@ struct Motion {
 
 static MOTION: LazyLock<Mutex<Motion>> = LazyLock::new(Mutex::default);
 
+// the pointer over the page, which the particles keep out of the way of
+static POINTER: Mutex<Pointer> = Mutex::new(Pointer::new());
+
 // when the shaders' clock started
 static SCENE_START: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -152,6 +159,7 @@ pub fn is_shown() -> bool {
 pub fn show() {
     bounce::let_go();
     restart_scene();
+    *lock(&POINTER) = Pointer::new();
     let mut page = WeatherPage::write();
     page.shown = true;
     page.arrived = Since::now();
@@ -255,11 +263,13 @@ pub fn resting_size(window_width: f32) -> (f32, f32) {
 struct Shaders {
     sky: PathBuf,
     glass: PathBuf,
+    particles: PathBuf,
 }
 
 const COMMON: &str = include_str!("shaders/weather_common.glsl");
 const SKY: &str = include_str!("shaders/weather_sky.glsl");
 const GLASS: &str = include_str!("shaders/weather_glass.glsl");
+const MOVING: &str = include_str!("shaders/weather_particles.glsl");
 
 fn shader_dir() -> Option<PathBuf> {
     let set = |name| std::env::var_os(name).filter(|value| !value.is_empty());
@@ -284,10 +294,12 @@ fn shaders() -> Option<&'static Shaders> {
             let shaders = Shaders {
                 sky: dir.join("weather-sky.frag"),
                 glass: dir.join("weather-glass.frag"),
+                particles: dir.join("weather-particles.comp"),
             };
             let written = fs::create_dir_all(&dir)
                 .and_then(|()| write_shader(&shaders.sky, SKY))
-                .and_then(|()| write_shader(&shaders.glass, GLASS));
+                .and_then(|()| write_shader(&shaders.glass, GLASS))
+                .and_then(|()| write_shader(&shaders.particles, MOVING));
             match written {
                 Ok(()) => Some(shaders),
                 Err(error) => {
@@ -879,8 +891,34 @@ fn test_row(shown: &Shown, testing: bool, live: bool) -> Box<dyn Widget> {
     )
 }
 
-// The page at its full size: the weather, the text boxes, the water on them, and
-// the buttons. It has no background of its own: the menu's panel shows through.
+// The rain, snow or motes in front of everything but the buttons. While `live`
+// it follows the pointer, which pushes them about, and a click scatters them.
+fn particles(shader: &Path, mut values: Vec<[f32; 4]>, height: f32, live: bool) -> Rectangle {
+    values.extend(lock(&POINTER).frame(Instant::now()));
+    let layer = Rectangle::new()
+        .width(WIDTH)
+        .height(height)
+        .particles(shader, PARTICLES)
+        .shader_values(values);
+    if !live {
+        return layer;
+    }
+    layer
+        .on_move(|point| lock(&POINTER).moved(point.x, point.y))
+        .on_hover(|inside| {
+            if !inside {
+                lock(&POINTER).left();
+            }
+        })
+        .on_click(|_| {
+            crate::dismiss_rofi();
+            lock(&POINTER).click(Instant::now());
+        })
+}
+
+// The page at its full size: the weather, the text boxes, the water on them, the
+// particles and the buttons. It has no background of its own: the menu's panel
+// shows through.
 fn layers(shown: &Shown, arrived: Since, testing: bool, live: bool) -> Stack {
     let height = HEIGHT + shown.lowered;
     let values = shader_values(shown, arrived);
@@ -907,8 +945,14 @@ fn layers(shown: &Shown, arrived: Since, testing: bool, live: bool) -> Stack {
                 .width(WIDTH)
                 .height(height)
                 .shader(&shaders.glass)
-                .shader_values(values),
+                .shader_values(values.clone()),
         ));
+        layers.push(Box::new(particles(
+            &shaders.particles,
+            values,
+            height,
+            live,
+        )));
     }
     // the buttons stay dry
     layers.extend(top_strip(shown, testing, live));
@@ -957,18 +1001,45 @@ layout(set = 0, binding = 1) uniform Time { float time; };
 layout(set = 0, binding = 3) uniform Values { vec4 values[16]; };
 ";
 
+    // what Amane puts in front of a particle shader (vendor/amane, gpu/particles.rs)
+    const MOVING_INPUTS: &str = "#version 450
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) uniform Size { vec2 size; };
+layout(set = 0, binding = 1) uniform Time { float time; };
+layout(set = 0, binding = 2) uniform Frame { float delta; float population; };
+layout(set = 0, binding = 3) uniform Values { vec4 values[16]; };
+struct Particle { vec4 place; vec4 color; vec4 shape; vec4 memory; };
+layout(std430, set = 0, binding = 4) buffer Particles { Particle particles[]; };
+";
+
+    // and what draws them afterwards
+    const PAINTER: &str = include_str!("../vendor/amane/src/graphics/gpu/particles.wgsl");
+
+    fn validate(name: &str, module: &naga::Module) {
+        Validator::new(ValidationFlags::all(), Capabilities::default())
+            .validate(module)
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+    }
+
+    fn check_glsl(name: &str, stage: ShaderStage, source: &str) {
+        let module = Frontend::default()
+            .parse(&Options::from(stage), source)
+            .unwrap_or_else(|errors| panic!("{name}: {}", errors.emit_to_string(source)));
+        validate(name, &module);
+    }
+
     // a mistake in a shader would otherwise only show once the window is opened
     #[test]
     fn the_shaders_compile_for_vulkan() {
         for (name, body) in [("sky", SKY), ("glass", GLASS)] {
             let source = format!("{INPUTS}{COMMON}\n{body}");
-            let module = Frontend::default()
-                .parse(&Options::from(ShaderStage::Fragment), &source)
-                .unwrap_or_else(|errors| panic!("{name}: {}", errors.emit_to_string(&source)));
-            Validator::new(ValidationFlags::all(), Capabilities::default())
-                .validate(&module)
-                .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+            check_glsl(name, ShaderStage::Fragment, &source);
         }
+        let source = format!("{MOVING_INPUTS}{COMMON}\n{MOVING}");
+        check_glsl("particles", ShaderStage::Compute, &source);
+        let painter = naga::front::wgsl::parse_str(PAINTER)
+            .unwrap_or_else(|error| panic!("painter: {}", error.emit_to_string(PAINTER)));
+        validate("painter", &painter);
     }
 
     #[test]
