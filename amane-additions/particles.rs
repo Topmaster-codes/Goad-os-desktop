@@ -107,11 +107,11 @@ impl Gpu {
 
         let time = START.elapsed().as_secs_f32();
 
-        let size = self.uniform([area.width, area.height, 0.0, 0.0]);
-        let time = self.uniform([time, 0.0, 0.0, 0.0]);
-        let frame = self.uniform([delta, count as f32, 0.0, 0.0]);
+        let size = self.particle_row([area.width, area.height, 0.0, 0.0]);
+        let time = self.particle_row([time, 0.0, 0.0, 0.0]);
+        let frame = self.particle_row([delta, count as f32, 0.0, 0.0]);
 
-        let placement = self.uniform_rows([
+        let placement = self.particle_rows([
             [area.x, area.y, area.width, area.height],
             [transform.sx, transform.kx, transform.tx, 0.0],
             [transform.ky, transform.sy, transform.ty, 0.0],
@@ -124,7 +124,7 @@ impl Gpu {
             *row = *value;
         }
 
-        let values = self.uniform_rows(rows);
+        let values = self.particle_rows(rows);
 
         let stepper_inputs = self.device.create_bind_group(&BindGroupDescriptor {
             label: None,
@@ -339,11 +339,11 @@ fn bound(binding: u32, buffer: &Buffer) -> BindGroupEntry<'_> {
 }
 
 impl Gpu {
-    fn uniform(&self, values: [f32; 4]) -> Buffer {
-        self.uniform_rows([values])
+    fn particle_row(&self, values: [f32; 4]) -> Buffer {
+        self.particle_rows([values])
     }
 
-    fn uniform_rows<const ROWS: usize>(&self, rows: [[f32; 4]; ROWS]) -> Buffer {
+    fn particle_rows<const ROWS: usize>(&self, rows: [[f32; 4]; ROWS]) -> Buffer {
         let mut bytes = Vec::new();
 
         for row in rows {
