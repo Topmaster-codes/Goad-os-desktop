@@ -22,8 +22,10 @@ void neon(vec2 p, vec4 box, float which) {
     float thick = first < 34.0 || last < 34.0 ? 2.1 : 0.9;
     float line = 1.0 - smoothstep(thick - 0.5, thick + 0.5, abs(away));
     float glow = exp(-abs(away) / (away > 0.0 ? 5.5 : 2.5));
-    lay(theme_bright(), glow * min(0.05 + 0.34 * corner + 0.4 * spark, 0.8));
-    lay(mix(theme_bright(), theme_pale(), spark), line * min(0.2 + 0.9 * corner + spark, 1.0));
+    // the lightning makes the whole line blaze
+    float lit = strike().x;
+    lay(theme_bright(), glow * min(0.05 + 0.34 * corner + 0.4 * spark + 0.9 * lit, 1.0));
+    lay(mix(theme_bright(), theme_pale(), max(spark, lit)), line * min(0.2 + 0.9 * corner + spark + lit, 1.0));
 }
 
 // the water lying along a top edge: a flat band with a slow, even swell

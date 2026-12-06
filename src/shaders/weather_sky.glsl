@@ -99,6 +99,8 @@ void clouds(vec2 p) {
         vec3 body = mix(theme_accent() * 0.55, theme_accent() * 0.9, values[1].x);
         body *= 1.0 - 0.3 * max(rain, values[3].x);
         lay(body, covered(away) * (0.34 + 0.2 * hash11(key * 2.2)));
+        // the clouds light up with the flash
+        lay(theme_pale(), covered(away) * strike().x * 0.34);
         lay(theme_bright(), covered(abs(away + 0.8) - 0.7) * (0.28 + 0.2 * values[1].x));
     }
 }
@@ -109,7 +111,7 @@ float corner_at(float turn, float seed) {
     return side * (8.0 + 26.0 * hash11(seed + turn * 3.7)) + (hash11(seed * 2.0 + turn) - 0.5) * 34.0;
 }
 
-void zigzag(vec2 p, float top, float from_y, float to_y, float lean, float wide, float seed) {
+void zigzag(vec2 p, float top, float from_y, float to_y, float lean, float wide, float seed, float strength) {
     if (p.y < from_y || p.y > to_y) {
         return;
     }
@@ -120,10 +122,12 @@ void zigzag(vec2 p, float top, float from_y, float to_y, float lean, float wide,
     float x = top + lean * (p.y - from_y) + mix(first, next, fract(down));
     float slope = lean + (next - first) / 44.0;
     float away = abs(p.x - x) / sqrt(1.0 + slope * slope);
-    float thick = wide * (1.0 - 0.85 * (p.y - from_y) / (to_y - from_y));
-    lay(theme_accent(), covered(away - thick - 3.5) * 0.85);
-    lay(theme_bright(), covered(away - thick - 1.2));
-    lay(theme_pale(), covered(away - thick * 0.55));
+    float thick = wide * (1.0 - 0.8 * (p.y - from_y) / (to_y - from_y));
+    // a wide soft glow, then the bolt in three layers
+    lay(theme_accent(), exp(-max(away - thick, 0.0) / (5.0 + 3.0 * wide)) * 0.5 * strength);
+    lay(theme_accent(), covered(away - thick - 5.0) * 0.9 * strength);
+    lay(theme_bright(), covered(away - thick - 1.8) * strength);
+    lay(theme_pale(), covered(away - thick * 0.6) * strength);
 }
 
 void lightning(vec2 p) {
@@ -131,18 +135,27 @@ void lightning(vec2 p) {
     if (bolt.x <= 0.0) {
         return;
     }
-    // the flash stays on the page
-    lay(theme_accent(), bolt.x * 0.2);
+    float flash = bolt.x;
+    // the flash washes over the whole page, brightest round where the bolt lands
+    float top = bolt.z * size.x;
+    lay(mix(theme_accent(), theme_pale(), 0.5), (flash * flash * 0.5 + flash * 0.16) * (1.0 - 0.4 * uv.y));
+    lay(theme_pale(), exp(-abs(p.x - top) / 150.0) * flash * flash * 0.34 * (1.0 - 0.6 * uv.y));
     if (bolt.y <= 0.0) {
         return;
     }
     float seed = bolt.w;
-    float top = bolt.z * size.x;
-    float bottom = size.y * (0.46 + 0.3 * hash11(seed * 5.3));
-    zigzag(p, top, 0.0, bottom, 0.0, 4.2, seed);
-    float from_y = 88.0 + 44.0 * floor(hash11(seed * 8.9) * 2.0);
-    float lean = hash11(seed * 4.1) < 0.5 ? -0.75 : 0.75;
-    zigzag(p, top + corner_at((from_y) / 44.0, seed), from_y, from_y + 120.0, lean, 2.2, seed + 31.0);
+    float bottom = size.y * (0.62 + 0.34 * hash11(seed * 5.3));
+    zigzag(p, top, 0.0, bottom, 0.0, 6.4, seed, 1.0);
+    // up to three branches off it, where the bolt turns
+    for (int branch = 0; branch < 3; branch++) {
+        if (hash11(seed * 3.9 + float(branch) * 8.3) < 0.25) {
+            continue;
+        }
+        float from_y = 44.0 * float(2 + branch);
+        float way = hash11(seed * 4.1 + float(branch)) < 0.5 ? -1.0 : 1.0;
+        float length_of = 110.0 + 120.0 * hash11(seed * 6.7 + float(branch) * 2.0);
+        zigzag(p, top + corner_at(from_y / 44.0, seed), from_y, from_y + length_of, way * (0.55 + 0.5 * hash11(seed + float(branch))), 3.4, seed + 31.0 + float(branch) * 7.0, 0.9);
+    }
 }
 
 // flat slanted strokes of rain further off, which the pointer can't reach

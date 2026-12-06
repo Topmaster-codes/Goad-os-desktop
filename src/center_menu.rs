@@ -174,6 +174,8 @@ pub fn view(open: bool) -> Rectangle {
         faces.push(centered(stage, face));
     }
 
+    // after the weather page has been drawn, which is where the thunder is known
+    let shake = weather_app::shake();
     let mut pill = Rectangle::new()
         .width(width)
         .height(height)
@@ -182,6 +184,8 @@ pub fn view(open: bool) -> Rectangle {
         .border(1.0, palette().edge)
         .align_child(Center, Start)
         .clip()
+        // the thunder jolts the whole menu
+        .translate(shake.0, shake.1)
         .child(Stack::new(faces));
     // Open, only the header closes it (see header), so a near miss on a control
     // does nothing.

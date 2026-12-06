@@ -37,7 +37,11 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   leave room for; a separate hidden layer window was tried and its button stopped
   working after a theme switch),
   `src/weather_scene.rs` (weather to effect amounts, and the lightning schedule that
-  the shaders and the text flicker both follow, plain std) and `src/shaders/`
+  the shaders, the text flicker and the menu's shake all follow, plain std: `strike()`
+  is stateless, and `Strike::lights(part)` gives each piece of text its own flicker
+  and return time; `weather_app` hands out parts in order through `Dim::text`, and
+  `weather_app::shake()` is the last frame's offset, which `center_menu.rs` applies
+  to the pill) and `src/shaders/`
   (Vulkan GLSL drawing flat themed effects behind and over its boxes, with no
   background of their own so the menu's panel shows; `weather_common.glsl` lists
   the `values` layout and repeats the box corner radii of `weather_app.rs`; a test

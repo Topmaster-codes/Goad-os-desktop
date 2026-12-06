@@ -135,10 +135,12 @@ weather, and **Sky** switches between now, day and night; press **Test** again t
 return to the real weather. Like the rest of the center menu, it folds back into
 the bar when you press Escape, the cross or the strip along its top, or when the
 pointer leaves it. It redraws continuously while open, and not at all once
-closed. Storms flash the view, and each strike
-flickers the text in the boxes like a TV on a bad power supply: it stutters, often
-goes out for a moment, and comes back; the strikes come at uneven times. Close the view or avoid the **Storm** preview if
-flashing light bothers you.
+closed. In a storm a strike draws a branching bolt, flashes the view and
+jolts the whole menu a few pixels. Each strike also flickers the text in the boxes
+like a TV on a bad power supply: every piece of text stutters, usually goes out for
+a moment and comes back at a time of its own, not all together; the strikes come at
+uneven times. Close the view or avoid the **Storm** preview if flashing light
+bothers you.
 
 The effects are Vulkan shaders (`src/shaders`), and Amane now draws with Vulkan,
 so it needs your GPU's Vulkan driver (`vulkan-radeon`, `vulkan-intel` or

@@ -5,6 +5,7 @@
 //! shaders, and a third moves particles the pointer can push about (see
 //! src/shaders); what they show comes from weather_scene.
 
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -133,6 +134,9 @@ static MOTION: LazyLock<Mutex<Motion>> = LazyLock::new(Mutex::default);
 // the pointer over the page, which the particles keep out of the way of
 static POINTER: Mutex<Pointer> = Mutex::new(Pointer::new());
 
+// the lightning of the frame drawn last, which the menu shakes with
+static LAST_STRIKE: Mutex<Strike> = Mutex::new(Strike::NONE);
+
 // when the shaders' clock started
 static SCENE_START: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -201,6 +205,15 @@ fn show_preview(preview: Preview) {
 fn turn_the_sky() {
     let mut page = WeatherPage::write();
     page.hours = page.hours.next();
+}
+
+// How far the thunder jolts the menu this frame, in pixels across and down.
+pub fn shake() -> (f32, f32) {
+    if is_shown() {
+        lock(&LAST_STRIKE).shake
+    } else {
+        (0.0, 0.0)
+    }
 }
 
 // one frame of the page's own motion
@@ -506,7 +519,6 @@ fn card(
     index: usize,
     arrived: Since,
     lowered: f32,
-    lights: f32,
     child: impl Widget + 'static,
 ) -> Box<dyn Widget> {
     let mut place = CARDS[index];
@@ -517,15 +529,7 @@ fn card(
         .fill(card_fill())
         .border(1.0, accent(110))
         .align_child(Center, Center)
-        // the text alone dims when the lightning flickers the lights
-        .child(
-            Rectangle::new()
-                .width(place.width)
-                .height(place.height)
-                .align_child(Center, Center)
-                .opacity(lights)
-                .child(child),
-        );
+        .child(child);
     let body = angled(body, ROUND.min(place.height / 2.0), SHARP);
     at(
         place,
@@ -568,8 +572,33 @@ fn cell(width: f32, height: f32, lit: bool, lines: Vec<Box<dyn Widget>>) -> Box<
     )
 }
 
-fn text(value: impl Into<String>, size: f32, color: Color) -> Box<dyn Widget> {
-    Box::new(label(value, size, color))
+// Text the lightning can flicker: each piece made is the next one's turn, so
+// they go out and come back at times of their own.
+struct Dim {
+    strike: Strike,
+    next: Cell<u32>,
+}
+
+impl Dim {
+    fn new(strike: Strike) -> Self {
+        Self {
+            strike,
+            next: Cell::new(0),
+        }
+    }
+
+    fn text(&self, value: impl Into<String>, size: f32, color: Color) -> Box<dyn Widget> {
+        let part = self.next.get();
+        self.next.set(part + 1);
+        let lit = self.strike.lights(part);
+        let color = if lit < 1.0 {
+            let alpha = (f32::from(color.alpha()) * lit).round() as u8;
+            Color::rgba(color.red(), color.green(), color.blue(), alpha)
+        } else {
+            color
+        };
+        Box::new(label(value, size, color))
+    }
 }
 
 // small print: halfway from the theme's muted color to its ink, which stays
@@ -584,7 +613,7 @@ fn soft() -> Color {
     )
 }
 
-fn now_card(shown: &Shown) -> Column {
+fn now_card(shown: &Shown, dim: &Dim) -> Column {
     let ink = palette().ink;
     let soft = soft();
     let mut lines: Vec<Box<dyn Widget>> = Vec::new();
@@ -597,18 +626,18 @@ fn now_card(shown: &Shown) -> Column {
     });
     match &shown.reading {
         Some(reading) => {
-            lines.push(text(reading.place.clone(), 14.0, ink));
-            lines.push(text(when, 9.5, soft));
+            lines.push(dim.text(reading.place.clone(), 14.0, ink));
+            lines.push(dim.text(when, 9.5, soft));
             lines.push(Box::new(
                 Row::new(vec![
-                    text(weather::icon(reading.code), 48.0, ink),
-                    text(reading.temperature.clone(), 56.0, ink),
+                    dim.text(weather::icon(reading.code), 48.0, ink),
+                    dim.text(reading.temperature.clone(), 56.0, ink),
                 ])
                 .gap(18.0)
                 .align(Center),
             ));
-            lines.push(text(reading.condition.clone(), 13.0, ink));
-            lines.push(text(
+            lines.push(dim.text(reading.condition.clone(), 13.0, ink));
+            lines.push(dim.text(
                 format!(
                     "Feels like {}   H {}   L {}",
                     reading.feels_like, reading.high, reading.low
@@ -617,10 +646,10 @@ fn now_card(shown: &Shown) -> Column {
                 soft,
             ));
         }
-        None => lines.push(text(shown.waiting, 15.0, ink)),
+        None => lines.push(dim.text(shown.waiting, 15.0, ink)),
     }
     if shown.preview != Preview::Live {
-        lines.push(text(
+        lines.push(dim.text(
             format!("Previewing {} effects", shown.preview.name()),
             9.0,
             ink,
@@ -629,7 +658,7 @@ fn now_card(shown: &Shown) -> Column {
     Column::new(lines).gap(5.0).align(Center)
 }
 
-fn astronomy_card(shown: &Shown) -> Row {
+fn astronomy_card(shown: &Shown, dim: &Dim) -> Row {
     let ink = palette().ink;
     let day = shown
         .reading
@@ -643,23 +672,23 @@ fn astronomy_card(shown: &Shown) -> Row {
     };
     let moon = day.map_or_else(String::new, |day| day.moon_phase.clone());
     Row::new(vec![
-        text(
+        dim.text(
             format!("\u{f059c}  {}", time(day.and_then(|day| day.sunrise))),
             10.0,
             ink,
         ),
-        text(
+        dim.text(
             format!("\u{f059b}  {}", time(day.and_then(|day| day.sunset))),
             10.0,
             ink,
         ),
-        text(format!("\u{f0594}  {moon}"), 10.0, ink),
+        dim.text(format!("\u{f0594}  {moon}"), 10.0, ink),
     ])
     .gap(22.0)
     .align(Center)
 }
 
-fn details_card(shown: &Shown) -> Row {
+fn details_card(shown: &Shown, dim: &Dim) -> Row {
     let reading = shown.reading.as_ref();
     let value = |pick: fn(&Reading) -> &String| {
         reading
@@ -686,7 +715,10 @@ fn details_card(shown: &Shown) -> Row {
                 width,
                 DETAILS.height - 10.0,
                 false,
-                vec![text(name, 8.5, soft()), text(value, 13.0, palette().ink)],
+                vec![
+                    dim.text(name, 8.5, soft()),
+                    dim.text(value, 13.0, palette().ink),
+                ],
             )
         })
         .collect();
@@ -729,12 +761,12 @@ fn hour_name(minute: u32) -> String {
     format!("{shown} {half}")
 }
 
-fn hourly_card(shown: &Shown) -> Column {
+fn hourly_card(shown: &Shown, dim: &Dim) -> Column {
     let hours = shown.reading.as_ref().map_or_else(Vec::new, |reading| {
         upcoming(reading, shown.today, shown.minute)
     });
     if hours.is_empty() {
-        return Column::new(vec![text("No hourly forecast", 10.0, soft())]);
+        return Column::new(vec![dim.text("No hourly forecast", 10.0, soft())]);
     }
     let width = (HOURLY.width - 12.0) / 8.0;
     let cells = hours
@@ -746,25 +778,25 @@ fn hourly_card(shown: &Shown) -> Column {
                 HOURLY.height - 34.0,
                 index == 0,
                 vec![
-                    text(hour_name(hour.minute), 8.5, soft()),
-                    text(weather::icon(hour.code), 20.0, palette().ink),
-                    text(hour.temperature.clone(), 12.0, palette().ink),
-                    text(wet_chance(hour.rain_chance, hour.snow_chance), 8.5, soft()),
+                    dim.text(hour_name(hour.minute), 8.5, soft()),
+                    dim.text(weather::icon(hour.code), 20.0, palette().ink),
+                    dim.text(hour.temperature.clone(), 12.0, palette().ink),
+                    dim.text(wet_chance(hour.rain_chance, hour.snow_chance), 8.5, soft()),
                 ],
             )
         })
         .collect();
     Column::new(vec![
-        text("Next 24 hours", 8.5, soft()),
+        dim.text("Next 24 hours", 8.5, soft()),
         Box::new(Row::new(cells)),
     ])
     .gap(4.0)
     .align(Center)
 }
 
-fn daily_card(shown: &Shown) -> Row {
+fn daily_card(shown: &Shown, dim: &Dim) -> Row {
     let Some(reading) = &shown.reading else {
-        return Row::new(vec![text("No forecast", 10.0, soft())]);
+        return Row::new(vec![dim.text("No forecast", 10.0, soft())]);
     };
     let width = (DAILY.width - 12.0) / 3.0;
     let cells = reading
@@ -798,16 +830,16 @@ fn daily_card(shown: &Shown) -> Row {
                 DAILY.height - 10.0,
                 ahead == Some(0),
                 vec![
-                    text(name, 9.0, soft()),
+                    dim.text(name, 9.0, soft()),
                     Box::new(
                         Row::new(vec![
-                            text(weather::icon(code), 20.0, palette().ink),
-                            text(format!("{} / {}", day.high, day.low), 13.0, palette().ink),
+                            dim.text(weather::icon(code), 20.0, palette().ink),
+                            dim.text(format!("{} / {}", day.high, day.low), 13.0, palette().ink),
                         ])
                         .gap(10.0)
                         .align(Center),
                     ),
-                    text(
+                    dim.text(
                         wet_chance(rain.unwrap_or(0), snow.unwrap_or(0)),
                         8.5,
                         soft(),
@@ -950,14 +982,15 @@ fn layers(shown: &Shown, arrived: Since, testing: bool, live: bool) -> Stack {
     }
 
     let lowered = shown.lowered;
-    let lights = shown.strike.lights;
+    // the text gives way to the lightning piece by piece
+    let dim = Dim::new(shown.strike);
     let mut layers: Vec<Box<dyn Widget>> = vec![
         Box::new(sky),
-        card(0, arrived, lowered, lights, now_card(shown)),
-        card(1, arrived, lowered, lights, astronomy_card(shown)),
-        card(2, arrived, lowered, lights, details_card(shown)),
-        card(3, arrived, lowered, lights, hourly_card(shown)),
-        card(4, arrived, lowered, lights, daily_card(shown)),
+        card(0, arrived, lowered, now_card(shown, &dim)),
+        card(1, arrived, lowered, astronomy_card(shown, &dim)),
+        card(2, arrived, lowered, details_card(shown, &dim)),
+        card(3, arrived, lowered, hourly_card(shown, &dim)),
+        card(4, arrived, lowered, daily_card(shown, &dim)),
     ];
     // it takes no input, so clicks pass through the water to what is under it
     if let Some(shaders) = shaders {
@@ -992,6 +1025,7 @@ pub fn face(window_width: f32, growth: Growth, opacity: f32, live: bool) -> Rect
     request_frame();
 
     let shown = gather(preview, hours, growth.test.max(0.0));
+    *lock(&LAST_STRIKE) = shown.strike;
     let height = HEIGHT + shown.lowered;
     let fit = fit(window_width);
     // scaled about its middle, so it is moved back up to stay hung from the top

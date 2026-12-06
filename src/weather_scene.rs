@@ -247,9 +247,9 @@ pub fn sky(
     }
 }
 
-// How long a strike's effects last: the flash, then the lights stuttering, going
-// out and coming back.
-const STRIKE_LASTS: f32 = 1.8;
+// How long a strike's effects last: the flash and shake, then the lights stuttering,
+// going out and, piece by piece, coming back.
+const STRIKE_LASTS: f32 = 2.8;
 // Strikes are rolled for in slots this long: each may have one, and some a second
 // close behind it.
 const SLOT: f32 = 2.3;
@@ -265,8 +265,11 @@ pub struct Strike {
     pub across: f32,
     // shapes the bolt, and differs from one strike to the next
     pub seed: f32,
-    // how lit the text is: 1 untouched, 0 the lights are out
-    pub lights: f32,
+    // how far the thunder jolts the menu, in pixels across and down
+    pub shake: (f32, f32),
+    // which strike this is and how long ago it came, for `lights`
+    key: u32,
+    age: f32,
 }
 
 impl Strike {
@@ -275,8 +278,19 @@ impl Strike {
         bolt: false,
         across: 0.5,
         seed: 0.0,
-        lights: 1.0,
+        shake: (0.0, 0.0),
+        key: 0,
+        age: f32::INFINITY,
     };
+
+    // How lit one piece of text is: 1 untouched, 0 the lights are out. Every piece
+    // has its own number and its own turn, so they don't all come back together.
+    pub fn lights(&self, part: u32) -> f32 {
+        if self.age >= STRIKE_LASTS {
+            return 1.0;
+        }
+        lights(self.key, self.age, part)
+    }
 }
 
 fn mix_bits(mut bits: u32) -> u32 {
@@ -325,30 +339,33 @@ fn stutter(key: u32, salt: u32, age: f32) -> f32 {
     }
 }
 
-// How lit the text is `age` seconds after a strike, like a TV with a flickering
-// power supply: it stutters, and often goes out for a moment and comes back with
-// a stutter of its own.
-fn lights(key: u32, age: f32) -> f32 {
+// How lit one piece of text is `age` seconds after a strike, like a TV with a
+// flickering power supply: it stutters, usually goes out for a moment, and comes
+// back with a stutter of its own, each piece at a time of its own.
+fn lights(key: u32, age: f32, part: u32) -> f32 {
     if age < 0.04 {
         return 1.0;
     }
-    if unit(key, 20) >= 0.65 {
+    let own = |which: u32| unit(key, 40_000 + part * 16 + which);
+    let salt = 1000 + part * 100;
+    if unit(key, 20) >= 0.8 {
         // only a stutter
-        return if age < 0.5 {
-            stutter(key, 1000, age)
+        return if age < 0.5 + 0.2 * own(0) {
+            stutter(key, salt, age)
         } else {
             1.0
         };
     }
-    let out_at = 0.5 + 0.25 * unit(key, 21);
-    let back_at = out_at + 0.25 + 0.4 * unit(key, 22);
+    let out_at = 0.5 + 0.25 * unit(key, 21) + 0.12 * own(1);
+    // some pieces are back quickly and a few lag behind the rest
+    let back_at = out_at + 0.25 + 0.4 * unit(key, 22) + 0.9 * own(2) * own(2);
     if age < out_at {
-        stutter(key, 1000, age)
+        stutter(key, salt, age)
     } else if age < back_at {
         0.0
     } else if age < back_at + 0.3 {
         // coming back on, it catches and drops out again before it holds
-        if unit(key, 3000 + ((age - back_at) / 0.04) as u32) < 0.5 {
+        if unit(key, 60_000 + part * 64 + ((age - back_at) / 0.04) as u32) < 0.5 {
             0.0
         } else {
             1.0
@@ -384,19 +401,30 @@ pub fn strike(clock: f32, thunder: f32) -> Strike {
         return Strike::NONE;
     };
     let age = clock - start;
-    let power = 0.6 + 0.4 * unit(key, 10);
+    let power = 0.75 + 0.25 * unit(key, 10);
     // two flickers, the second a little weaker, then it dies away
     let gap = 0.12 + 0.18 * unit(key, 11);
-    let mut flash = (-age * 12.0).exp();
-    if age > gap {
-        flash += 0.7 * (-(age - gap) * 8.0).exp();
-    }
+    let second = if age > gap {
+        (-(age - gap) * 7.0).exp()
+    } else {
+        0.0
+    };
+    let flash = 1.3 * (-age * 10.0).exp() + 0.9 * second;
+    // the thunder jolts the menu, hardest at the first flicker
+    let kick = power * (7.0 * (-age * 8.0).exp() + 4.0 * second);
+    let turn = std::f32::consts::TAU;
+    let (phase_x, phase_y) = (turn * unit(key, 14), turn * unit(key, 15));
     Strike {
         flash: (flash * power).min(1.0),
-        bolt: age < 0.11 || (age > gap && age < gap + 0.17),
+        bolt: age < 0.16 || (age > gap && age < gap + 0.22),
         across: 0.08 + 0.84 * unit(key, 12),
         seed: (key + 11) as f32,
-        lights: lights(key, age),
+        shake: (
+            kick * (age * 91.0 + phase_x).sin(),
+            0.7 * kick * (age * 117.0 + phase_y).sin(),
+        ),
+        key,
+        age,
     }
 }
 
@@ -470,7 +498,7 @@ mod tests {
     }
 
     #[test]
-    fn strikes_come_at_uneven_times_and_the_text_flickers_out_and_back() {
+    fn strikes_come_at_uneven_times_and_the_text_flickers_out_and_back_piece_by_piece() {
         let starts: Vec<f32> = (0..300)
             .flat_map(|slot| (0..2).filter_map(move |which| strike_start(slot, which, 1.0)))
             .collect();
@@ -481,16 +509,27 @@ mod tests {
         let longest = gaps.iter().copied().fold(0.0, f32::max);
         assert!(shortest < 1.0 && longest > 5.0, "{shortest} to {longest}");
 
-        let (mut dark, mut dim, mut steady) = (false, false, false);
+        let (mut dark, mut dim, mut steady, mut uneven, mut shaken) =
+            (false, false, false, false, 0.0_f32);
         for step in 0..40_000 {
             let seen = strike(step as f32 / 60.0, 1.0);
             assert!((0.0..=1.0).contains(&seen.flash), "{seen:?}");
-            assert!((0.0..=1.0).contains(&seen.lights), "{seen:?}");
-            dark |= seen.lights == 0.0;
-            dim |= seen.lights > 0.0 && seen.lights < 0.9;
-            steady |= seen.flash == 0.0 && seen.lights == 1.0;
+            let lit: Vec<f32> = (0..64).map(|part| seen.lights(part)).collect();
+            assert!(lit.iter().all(|amount| (0.0..=1.0).contains(amount)));
+            dark |= lit.contains(&0.0);
+            dim |= lit.iter().any(|&amount| amount > 0.0 && amount < 0.9);
+            steady |= seen.flash == 0.0 && lit.iter().all(|&amount| amount == 1.0);
+            // some are back while others are still out
+            uneven |= lit.contains(&0.0) && lit.contains(&1.0);
+            shaken = shaken.max(seen.shake.0.abs());
+            assert!(
+                seen.shake.0.abs() < 12.0 && seen.shake.1.abs() < 12.0,
+                "{seen:?}"
+            );
         }
-        assert!(dark && dim && steady);
+        assert!(dark && dim && steady && uneven);
+        assert!(shaken > 3.0, "{shaken}");
+        assert_eq!(Strike::NONE.shake, (0.0, 0.0));
     }
 
     #[test]
