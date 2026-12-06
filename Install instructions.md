@@ -119,7 +119,9 @@ gets heavier or lighter with the conditions. In front, a few hundred particles a
 simulated on the GPU: rain splashes on the boxes, runs along them, down their
 sides and off; snow drifts and settles on them; and in dry weather small motes
 float about. Move the pointer through them to push them aside and sweep them
-along, or click to scatter them.
+along, or click to scatter them. This needs the Amane in this repository
+(`vendor/amane`), so build with `./install.sh`; `amane compile` builds against
+another copy of Amane and stops with "no method named `particles`".
 
 **Test** at the top left brings out buttons that preview each kind of
 weather, and **Sky** switches between now, day and night; press **Test** again to

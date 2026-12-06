@@ -48,6 +48,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check shell syntax
-        run: for f in install.sh bundle.sh greetd/greeter; do bash -n "$f"; done
+        run: for f in install.sh bundle.sh greetd/greeter amane-additions/apply.sh; do bash -n "$f"; done
+      - name: Check the Amane additions are in place
+        run: amane-additions/apply.sh | grep -q "already applied"
       - name: Check Python syntax
         run: python3 -m py_compile scripts/audio-applications scripts/google-calendar-sync

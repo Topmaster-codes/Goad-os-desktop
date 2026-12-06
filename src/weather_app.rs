@@ -1001,7 +1001,7 @@ layout(set = 0, binding = 1) uniform Time { float time; };
 layout(set = 0, binding = 3) uniform Values { vec4 values[16]; };
 ";
 
-    // what Amane puts in front of a particle shader (vendor/amane, gpu/particles.rs)
+    // what Amane puts in front of a particle shader (amane-additions/particles.rs)
     const MOVING_INPUTS: &str = "#version 450
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform Size { vec2 size; };
@@ -1013,7 +1013,7 @@ layout(std430, set = 0, binding = 4) buffer Particles { Particle particles[]; };
 ";
 
     // and what draws them afterwards
-    const PAINTER: &str = include_str!("../vendor/amane/src/graphics/gpu/particles.wgsl");
+    const PAINTER: &str = include_str!("../amane-additions/particles.wgsl");
 
     fn validate(name: &str, module: &naga::Module) {
         Validator::new(ValidationFlags::all(), Capabilities::default())

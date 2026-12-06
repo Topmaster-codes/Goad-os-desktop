@@ -14,7 +14,7 @@ use super::shader::Shader;
 use super::{Gpu, texture};
 
 // every shader's time counts from when the first one was drawn
-pub(super) static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 
 impl Gpu {
     /*
@@ -141,11 +141,11 @@ impl Gpu {
         self.keep_encoder(encoder);
     }
 
-    pub(super) fn uniform(&self, values: [f32; 4]) -> Buffer {
+    fn uniform(&self, values: [f32; 4]) -> Buffer {
         self.uniform_rows([values])
     }
 
-    pub(super) fn uniform_rows<const ROWS: usize>(&self, rows: [[f32; 4]; ROWS]) -> Buffer {
+    fn uniform_rows<const ROWS: usize>(&self, rows: [[f32; 4]; ROWS]) -> Buffer {
         let mut bytes = Vec::new();
 
         for row in rows {

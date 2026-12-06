@@ -44,9 +44,10 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `accent` and `bright`, passed to the shaders in `values`.
   `weather_particles.glsl` is a compute shader moving the rain, snow and motes,
   and `src/weather_pointer.rs` (plain std) is the mouse as it reads it. Particles
-  are our addition to Amane: `Rectangle::particles`,
-  `vendor/amane/src/graphics/gpu/particles.rs` and `particles.wgsl` (what draws
-  them: dots, streaks, stars; the same test checks it). The user wants the weather
+  are our addition to Amane, kept apart from upstream in `amane-additions/`
+  (`particles.rs`, `particles.wgsl` which draws dots, streaks and stars and is
+  checked by the same test, `hooks.patch`, `apply.sh`; see its README): edit the
+  new files there, and change the hooks in both the patch and `vendor/amane`. The user wants the weather
   to match the other menus (same panel and buttons), stylized rather than
   realistic rain, no teardrop-shaped drops and no dimming of the screen.
   Amane is changed to default to the
@@ -104,6 +105,8 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `config.toml` (greetd), `tuigreet.toml` (needs tuigreet 0.11+; ANSI color names
   only), `greeter` (launcher: console palette, katakana unimap, intro, fallback to a
   plain tuigreet; deliberately no `set -e`).
+- `amane compile` (the upstream Amane tool) builds against another Amane and
+  fails on this branch: build with `install.sh`, which uses `vendor/amane`.
 - `install.sh` (builds, then installs `scripts/ rofi/ kitty/` to `~/.config/amane`
   and `hypr/` to `~/.config/hypr`; theme variants also go under `~/.config/amane`), `bundle.sh`, `.github/workflows/ci.yml`.
   `install.sh` only installs personal settings when missing: `hypr/{hyprland,input,
