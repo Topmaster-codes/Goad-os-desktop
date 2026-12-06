@@ -89,12 +89,25 @@ fn add_days((year, month, day): Date, days: i64) -> Date {
     civil_from_days(days_from_civil(year, month, day) + days)
 }
 
+// minutes since 1970-01-01 00:00, for a moment given as a date and a minute of it
+pub fn minutes_at((year, month, day): Date, minute: u32) -> i64 {
+    days_from_civil(year, month, day) * 1440 + i64::from(minute)
+}
+
+// the date and the minute of the day that so many minutes since 1970 fall on
+pub fn moment_at(minutes: i64) -> (Date, u32) {
+    (
+        civil_from_days(minutes.div_euclid(1440)),
+        minutes.rem_euclid(1440) as u32,
+    )
+}
+
 fn stamp((year, month, day): Date, (hour, minute): Time) -> String {
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}")
 }
 
 // "2026-12-25", with the month and day as one or two digits
-fn parse_iso(text: &str) -> Option<Date> {
+pub fn parse_iso(text: &str) -> Option<Date> {
     let mut parts = text.split('-');
     let (year, month, day) = (parts.next()?, parts.next()?, parts.next()?);
     if parts.next().is_some() || year.len() != 4 {
@@ -305,6 +318,15 @@ mod tests {
         assert_eq!(add_days((2026, 3, 1), -1), (2026, 2, 28));
         assert_eq!(add_days((2026, 12, 1), 0), (2026, 12, 1));
         assert_eq!(add_days((1970, 1, 1), -1), (1969, 12, 31));
+    }
+
+    #[test]
+    fn minutes_and_moments_agree() {
+        assert_eq!(minutes_at((1970, 1, 2), 5), 1445);
+        assert_eq!(moment_at(1445), ((1970, 1, 2), 5));
+        assert_eq!(moment_at(-1), ((1969, 12, 31), 1439));
+        let moment = minutes_at((2026, 12, 4), 18 * 60);
+        assert_eq!(moment_at(moment + 360), ((2026, 12, 5), 0));
     }
 
     #[test]

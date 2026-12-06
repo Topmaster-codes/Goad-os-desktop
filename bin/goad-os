@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The goad-os command. Installed next to amane-shell by install.sh.
+set -euo pipefail
+
+BIN_HOME="${XDG_BIN_HOME:-$HOME/.local/bin}"
+AMANE_BIN="$BIN_HOME/amane-shell"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/amane}"
+USER_ID="${UID:-$(id -u)}"
+
+usage() {
+    cat <<'USAGE'
+Usage: goad-os bar [--restart | --start | --stop]
+
+  bar --restart   stop the Amane bar if it is running, then start it again
+  bar --start     start the bar unless it is already running
+  bar --stop      stop the bar
+USAGE
+}
+
+bar_running() {
+    pgrep -u "$USER_ID" -x amane-shell >/dev/null 2>&1
+}
+
+bar_stop() {
+    local _attempt
+    bar_running || return 0
+    pkill -u "$USER_ID" -x amane-shell 2>/dev/null || true
+    for _attempt in {1..30}; do
+        bar_running || return 0
+        sleep 0.1
+    done
+    pkill -KILL -u "$USER_ID" -x amane-shell 2>/dev/null || true
+    sleep 0.2
+    if bar_running; then
+        printf 'goad-os: could not stop the bar.\n' >&2
+        return 1
+    fi
+}
+
+bar_start() {
+    if [[ ! -x "$AMANE_BIN" ]]; then
+        printf 'goad-os: %s is not installed. Run ./install.sh first.\n' "$AMANE_BIN" >&2
+        return 1
+    fi
+    if bar_running; then
+        printf 'goad-os: the bar is already running.\n'
+        return 0
+    fi
+    mkdir -p -- "$RUNTIME_DIR"
+    "$AMANE_BIN" >>"$RUNTIME_DIR/amane-shell.log" 2>&1 &
+    disown "$!" 2>/dev/null || true
+    sleep 0.3
+    if ! bar_running; then
+        printf 'goad-os: the bar stopped right after starting; see %s\n' "$RUNTIME_DIR/amane-shell.log" >&2
+        return 1
+    fi
+    printf 'goad-os: the bar is running.\n'
+}
+
+bar_command() {
+    case "${1:-}" in
+        --restart)
+            bar_stop
+            bar_start
+            ;;
+        --start) bar_start ;;
+        --stop)
+            bar_stop
+            printf 'goad-os: the bar is stopped.\n'
+            ;;
+        *)
+            usage >&2
+            return 2
+            ;;
+    esac
+}
+
+case "${1:-}" in
+    bar)
+        shift
+        bar_command "$@"
+        ;;
+    -h | --help | help) usage ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac

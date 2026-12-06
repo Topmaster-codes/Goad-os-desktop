@@ -1,0 +1,218 @@
+diff --git src/graphics/gpu.rs src/graphics/gpu.rs
+index 80ca07d..fb3a37d 100644
+--- src/graphics/gpu.rs
++++ src/graphics/gpu.rs
+@@ -13,6 +13,7 @@ mod group;
+ mod image;
+ mod paint;
+ mod painted;
++mod particles;
+ mod pass;
+ mod picture;
+ mod pool;
+@@ -36,8 +37,8 @@ use std::sync::Arc;
+ 
+ use vello::peniko::ImageData;
+ use vello::wgpu::{
+-    BlendState, CommandEncoder, Device, Queue, Surface, SurfaceConfiguration, Texture,
+-    TextureFormat,
++    BlendState, CommandEncoder, Device, DownlevelFlags, Queue, Surface, SurfaceConfiguration,
++    Texture, TextureFormat,
+ };
+ 
+ use crate::graphics::image::Bitmap;
+@@ -88,6 +89,10 @@ pub struct Gpu {
+     // custom shaders, compiled once and kept by the path they were read from
+     shaders: HashMap<PathBuf, Shader>,
+ 
++    // changed for Goad-OS: particles by their shader's path, and whether this gpu can move them
++    particles: HashMap<PathBuf, particles::Particles>,
++    can_simulate: bool,
++
+     // finished window-sized textures waiting to be reused
+     spare: Vec<Texture>,
+ 
+@@ -131,6 +136,9 @@ impl Gpu {
+ 
+         let quads = quads::Quads::new(&device, &queue);
+ 
++        let needed = DownlevelFlags::COMPUTE_SHADERS | DownlevelFlags::VERTEX_STORAGE;
++        let can_simulate = adapter.get_downlevel_capabilities().flags.contains(needed);
++
+         Self {
+             device,
+             queue,
+@@ -149,6 +157,8 @@ impl Gpu {
+             atlas_seen: 0,
+ 
+             shaders: HashMap::new(),
++            particles: HashMap::new(),
++            can_simulate,
+             spare: Vec::new(),
+ 
+             painted: Vec::new(),
+diff --git src/graphics/gpu/dispatch.rs src/graphics/gpu/dispatch.rs
+index 016a25d..5e002d0 100644
+--- src/graphics/gpu/dispatch.rs
++++ src/graphics/gpu/dispatch.rs
+@@ -88,8 +88,11 @@ impl Gpu {
+                 commands,
+             } => self.clip(scene, area, radius, transform, commands, canvas),
+ 
+-            // blurs, cuts and shaders split the drawing, so run handles them before they get here
+-            Command::Blur { .. } | Command::Cut { .. } | Command::Shader { .. } => {}
++            // blurs, cuts, shaders and particles split the drawing, so run handles them first
++            Command::Blur { .. }
++            | Command::Cut { .. }
++            | Command::Shader { .. }
++            | Command::Particles { .. } => {}
+         }
+     }
+ }
+diff --git src/graphics/gpu/paint.rs src/graphics/gpu/paint.rs
+index 254137c..a10979b 100644
+--- src/graphics/gpu/paint.rs
++++ src/graphics/gpu/paint.rs
+@@ -118,7 +118,15 @@ impl Gpu {
+                 transform,
+             } => self.shade(canvas, &shader, &values, area, path.as_ref(), transform),
+ 
+-            _ => unreachable!("only blurs, cuts and shaders change the canvas"),
++            Command::Particles {
++                shader,
++                count,
++                values,
++                area,
++                transform,
++            } => self.particles(canvas, &shader, count, &values, area, transform),
++
++            _ => unreachable!("only blurs, cuts, shaders and particles change the canvas"),
+         }
+     }
+ 
+@@ -320,7 +328,10 @@ enum Route {
+ 
+ fn route(command: &Command) -> Route {
+     match command {
+-        Command::Blur { .. } | Command::Cut { .. } | Command::Shader { .. } => Route::Canvas,
++        Command::Blur { .. }
++        | Command::Cut { .. }
++        | Command::Shader { .. }
++        | Command::Particles { .. } => Route::Canvas,
+ 
+         Command::Group { .. } => Route::OwnCanvas,
+ 
+@@ -371,7 +382,10 @@ fn route(command: &Command) -> Route {
+ // blurs, cuts and shaders work on the canvas itself, so a clip holding one draws on a canvas of its own
+ fn needs_own_canvas(commands: &[Command]) -> bool {
+     commands.iter().any(|command| match command {
+-        Command::Blur { .. } | Command::Cut { .. } | Command::Shader { .. } => true,
++        Command::Blur { .. }
++        | Command::Cut { .. }
++        | Command::Shader { .. }
++        | Command::Particles { .. } => true,
+         Command::Group { commands, .. } | Command::Clip { commands, .. } => {
+             needs_own_canvas(commands)
+         }
+diff --git src/graphics/renderer/command.rs src/graphics/renderer/command.rs
+index 1aaaeb9..10faa38 100644
+--- src/graphics/renderer/command.rs
++++ src/graphics/renderer/command.rs
+@@ -94,6 +94,15 @@ pub enum Command {
+         transform: Transform,
+     },
+ 
++    // changed for Goad-OS: particles moved by a compute shader, then drawn from the area's corner
++    Particles {
++        shader: PathBuf,
++        count: u32,
++        values: Vec<[f32; 4]>,
++        area: Area,
++        transform: Transform,
++    },
++
+     // blurs what the commands before it drew inside the path, amount is in logical pixels
+     Blur {
+         path: BezierPath,
+diff --git src/graphics/renderer/effect.rs src/graphics/renderer/effect.rs
+index a2918f0..8bfac61 100644
+--- src/graphics/renderer/effect.rs
++++ src/graphics/renderer/effect.rs
+@@ -92,4 +92,19 @@ impl Renderer {
+             transform: self.transform,
+         });
+     }
++
++    // changed for Goad-OS: moves and draws the particles of a compute shader
++    pub fn particles(&mut self, area: Area, shader: &Path, count: u32, values: &[[f32; 4]]) {
++        if area.width <= 0.0 || area.height <= 0.0 || count == 0 {
++            return;
++        }
++
++        self.commands.push(Command::Particles {
++            shader: shader.to_path_buf(),
++            count,
++            values: values.to_vec(),
++            area,
++            transform: self.transform,
++        });
++    }
+ }
+diff --git src/widgets/rectangle.rs src/widgets/rectangle.rs
+index 1ebd7b8..654819b 100644
+--- src/widgets/rectangle.rs
++++ src/widgets/rectangle.rs
+@@ -26,6 +26,9 @@ pub struct Rectangle {
+     pub(crate) shadow: Option<Shadow>,
+     pub(crate) shader: Option<PathBuf>,
+     pub(crate) shader_values: Vec<[f32; 4]>,
++
++    // changed for Goad-OS: a compute shader and how many particles it moves
++    pub(crate) particles: Option<(PathBuf, u32)>,
+     pub(crate) child: Option<Box<dyn Widget>>,
+     pub(crate) clip: bool,
+     pub(crate) rotation: f32,
+@@ -148,6 +151,17 @@ impl Rectangle {
+         self
+     }
+ 
++    /*
++     * changed for Goad-OS: a .glsl compute shader that moves `count` particles on
++     * the gpu every frame, drawn over the fill and shader; it reads the same
++     * values as the shader, see graphics/gpu/particles.rs
++     */
++    pub fn particles(mut self, path: impl Into<PathBuf>, count: u32) -> Self {
++        self.particles = Some((path.into(), count));
++
++        self
++    }
++
+     pub fn child(mut self, child: impl Widget + 'static) -> Self {
+         self.child = Some(Box::new(child));
+ 
+@@ -200,6 +214,7 @@ impl RectangleNeedsHeight {
+             shadow: None,
+             shader: None,
+             shader_values: Vec::new(),
++            particles: None,
+             child: None,
+             clip: false,
+             rotation: 0.0,
+diff --git src/widgets/rectangle/draw.rs src/widgets/rectangle/draw.rs
+index 25a1df6..6d302fd 100644
+--- src/widgets/rectangle/draw.rs
++++ src/widgets/rectangle/draw.rs
+@@ -87,6 +87,13 @@ fn paint(rectangle: &Rectangle, renderer: &mut Renderer, area: Area, radius: Cor
+         }
+     }
+ 
++    if let Some((shader, count)) = &rectangle.particles {
++        renderer.particles(area, shader, *count, &rectangle.shader_values);
++
++        // they move on their own, so the window keeps drawing new frames
++        moving::set();
++    }
++
+     inner_shadow(rectangle, renderer, area, radius);
+ 
+     renderer.border(

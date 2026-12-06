@@ -94,6 +94,15 @@ pub enum Command {
         transform: Transform,
     },
 
+    // changed for Goad-OS: particles moved by a compute shader, then drawn from the area's corner
+    Particles {
+        shader: PathBuf,
+        count: u32,
+        values: Vec<[f32; 4]>,
+        area: Area,
+        transform: Transform,
+    },
+
     // blurs what the commands before it drew inside the path, amount is in logical pixels
     Blur {
         path: BezierPath,

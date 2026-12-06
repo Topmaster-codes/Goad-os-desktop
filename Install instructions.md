@@ -79,7 +79,7 @@ Rust/Cargo and a working Hyprland Lua setup are required to build and use the
 bar. The build uses the exact versions in `Cargo.lock`. The first build downloads
 Rust crate dependencies, so it needs an internet connection and the system
 development libraries for Fontconfig, PulseAudio, Wayland, libxkbcommon, and
-Vulkan. Menus and services use Rofi, Mako, Hyprpaper,
+Vulkan. Running the bar needs a Vulkan driver. Menus and services use Rofi, Mako, Hyprpaper,
 Hyprland utilities, PipeWire/WirePlumber (`wpctl` and `pw-dump`), Python 3,
 `flock`, `jq`, `notify-send`, and standard shell utilities. Use Rofi 2.0.0 if you
 want the menu resize animation; 2.1.1 breaks it. The installer lists any tools it
@@ -107,6 +107,46 @@ the bar:
 location=Chicago
 units=F
 ```
+
+### The goad-os command
+
+`./install.sh` also puts a `goad-os` command next to `amane-shell` in
+`~/.local/bin`. `goad-os bar --restart` stops the bar if it is running and starts
+it again, for example after installing an update; `--stop` and `--start` do the
+two halves. Run `goad-os help` for the list.
+
+### The weather view
+
+Click the weather in the center menu and the same menu stretches into a large
+weather view: current conditions, wind, humidity, rain, pressure, visibility and
+UV, the next 24 hours, three days, sunrise, sunset and the moon. Behind it the
+weather is drawn flat in your theme's colors (`Super+W` picks blue or red): the
+sun or moon, clouds, stars, lightning, snow, fog and dark blue or red rain, which
+gets heavier or lighter with the conditions. In front, a few hundred particles are
+simulated on the GPU: rain splashes on the boxes, runs along them, down their
+sides and off; snow drifts and settles on them; and in dry weather small motes
+float about. Move the pointer through them to push them aside and sweep them
+along, or click to scatter them. This needs the Amane in this repository
+(`vendor/amane`), so build with `./install.sh`; `amane compile` builds against
+another copy of Amane and stops with "no method named `particles`".
+
+**Test** at the top left brings out buttons that preview each kind of
+weather, and **Sky** switches between now, day and night; press **Test** again to
+return to the real weather. Like the rest of the center menu, it folds back into
+the bar when you press Escape, the cross or the strip along its top, or when the
+pointer leaves it. It redraws continuously while open, and not at all once
+closed. In a storm a strike draws a branching bolt, flashes the view and
+jolts the whole menu a few pixels. Each strike also flickers the text in the boxes
+like a TV on a bad power supply: every piece of text stutters, usually goes out for
+a moment and comes back at a time of its own, not all together; the strikes come at
+uneven times. Close the view or avoid the **Storm** preview if flashing light
+bothers you.
+
+The effects are Vulkan shaders (`src/shaders`), and Amane now draws with Vulkan,
+so it needs your GPU's Vulkan driver (`vulkan-radeon`, `vulkan-intel` or
+`nvidia-utils` on CachyOS/Arch). `~/.local/bin/amane-shell` prints the GPU and
+backend it picked when it starts. To use another backend, set `WGPU_BACKEND`
+(for example `gl`).
 
 Click NTF in the bar to open the notification list, then **+ Reminder** to set
 a reminder. Type what to be reminded of, then the date (`2026-12-25`,

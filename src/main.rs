@@ -8,6 +8,9 @@ mod notifications;
 mod reminders;
 mod visualizer;
 mod weather;
+mod weather_app;
+mod weather_pointer;
+mod weather_scene;
 
 use std::fs;
 use std::path::PathBuf;
@@ -31,6 +34,8 @@ use crate::weather::Weather;
 #[derive(Clone, Copy)]
 struct Palette {
     accent: Color,
+    // the theme's light color, which the weather window's water and glow take
+    bright: Color,
     ink: Color,
     muted: Color,
     panel: Color,
@@ -40,6 +45,7 @@ struct Palette {
 
 const BLUE_PALETTE: Palette = Palette {
     accent: Color::rgba(30, 122, 152, 255),
+    bright: Color::rgba(98, 183, 201, 255),
     ink: Color::rgba(216, 237, 241, 255),
     muted: Color::rgba(132, 177, 188, 255),
     panel: Color::rgba(10, 40, 50, 224),
@@ -49,6 +55,7 @@ const BLUE_PALETTE: Palette = Palette {
 
 const RED_PALETTE: Palette = Palette {
     accent: Color::rgba(196, 35, 69, 255),
+    bright: Color::rgba(255, 128, 148, 255),
     ink: Color::rgba(245, 225, 228, 255),
     muted: Color::rgba(217, 144, 156, 255),
     panel: Color::rgba(38, 11, 15, 224),
@@ -88,7 +95,7 @@ const PANEL_HEIGHT: f32 = 28.0;
 // The bar's window is taller than the bar so its menus have room to grow into
 // (springs overshoot a little). Only the bar strip, plus a menu while it is
 // open, takes the pointer.
-const BAR_WINDOW_HEIGHT: f32 = 450.0;
+const BAR_WINDOW_HEIGHT: f32 = 660.0;
 // the right-hand panel, whose NTF chip stretches into the notification list
 const STATUS_EDGE: f32 = 5.0;
 const STATUS_GAP: f32 = 2.0;
@@ -976,13 +983,16 @@ fn bar() -> LayerWindow {
         .justify(SpaceBetween)
         .align(Center);
     // after the side panels, so an open menu draws over them
-    let content = Stack::new(vec![
+    let mut layers: Vec<Box<dyn Widget>> = vec![
         Box::new(side_panels),
         Box::new(center_menu::view(menu_open)),
         Box::new(notifications::view(notices)),
-    ])
-    .width(Parent)
-    .height(Parent);
+    ];
+    // grown into the weather, the center menu reaches over the notification chip
+    if weather_app::is_shown() {
+        layers.swap(1, 2);
+    }
+    let content = Stack::new(layers).width(Parent).height(Parent);
 
     let inset = Rectangle::new()
         .width(Parent)

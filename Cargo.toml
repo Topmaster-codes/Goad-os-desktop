@@ -11,6 +11,10 @@ path = "src/main.rs"
 [dependencies]
 amane = { path = "vendor/amane" }
 
+[dev-dependencies]
+# already built for amane; the tests check the shaders with the same compiler
+naga = { version = "30.0", features = ["glsl-in", "wgsl-in"] }
+
 [profile.dev]
 debug = "line-tables-only"
 

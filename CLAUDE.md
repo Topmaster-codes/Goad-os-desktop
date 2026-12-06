@@ -32,7 +32,32 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   leaves a gap for it), `src/center_menu.rs` (the clock pill that morphs into the
   center menu), `src/calendar.rs` (month view and a day's reminders),
   `src/reminders.rs`, `src/dates.rs`, `src/weather.rs` (wttr.in via curl and jq),
-  `src/visualizer.rs` (cava). The bar window is taller than the bar and limits clicks
+  `src/visualizer.rs` (cava), `src/weather_app.rs` (the weather page: the center
+  menu grows into it in place, in the bar's window, which `BAR_WINDOW_HEIGHT` must
+  leave room for; a separate hidden layer window was tried and its button stopped
+  working after a theme switch),
+  `src/weather_scene.rs` (weather to effect amounts, and the lightning schedule that
+  the shaders, the text flicker and the menu's shake all follow, plain std: `strike()`
+  is stateless, and `Strike::lights(part)` gives each piece of text its own flicker
+  and return time; `weather_app` hands out parts in order through `Dim::text`, and
+  `weather_app::shake()` is the last frame's offset, which `center_menu.rs` applies
+  to the pill) and `src/shaders/`
+  (Vulkan GLSL drawing flat themed effects behind and over its boxes, with no
+  background of their own so the menu's panel shows; `weather_common.glsl` lists
+  the `values` layout and repeats the box corner radii of `weather_app.rs`; a test
+  compiles them with naga). Every color there is derived from the palette's
+  `accent` and `bright`, passed to the shaders in `values`.
+  `weather_particles.glsl` is a compute shader moving the rain, snow and motes,
+  and `src/weather_pointer.rs` (plain std) is the mouse as it reads it. Particles
+  are our addition to Amane, kept apart from upstream in `amane-additions/`
+  (`particles.rs`, `particles.wgsl` which draws dots, streaks and stars and is
+  checked by the same test, `hooks.patch`, `apply.sh`; see its README): edit the
+  new files there, and change the hooks in both the patch and `vendor/amane`. The user wants the weather
+  to match the other menus (same panel and buttons), stylized rather than
+  realistic rain, no teardrop-shaped drops and no dimming of the screen.
+  Amane is changed to default to the
+  Vulkan backend (`vendor/amane/src/graphics/gpu/shared.rs`). No web views or
+  browser code: the user wants the desktop native. The bar window is taller than the bar and limits clicks
   with `input_region`, so the `amane-bar` layer rule needs `no_anim` and the bar
   animates its own slides.
   Don't run processes inside a view or while holding a service's write lock.
@@ -85,6 +110,10 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `config.toml` (greetd), `tuigreet.toml` (needs tuigreet 0.11+; ANSI color names
   only), `greeter` (launcher: console palette, katakana unimap, intro, fallback to a
   plain tuigreet; deliberately no `set -e`).
+- `bin/goad-os`: the `goad-os` command (`bar --restart|--start|--stop`),
+  installed to `~/.local/bin` by `install.sh`; add subcommands there.
+- `amane compile` (the upstream Amane tool) builds against another Amane and
+  fails on this branch: build with `install.sh`, which uses `vendor/amane`.
 - `install.sh` (builds, then installs `scripts/ rofi/ kitty/` to `~/.config/amane`
   and `hypr/` to `~/.config/hypr`; theme variants also go under `~/.config/amane`), `bundle.sh`, `.github/workflows/ci.yml`.
   `install.sh` only installs personal settings when missing: `hypr/{hyprland,input,
@@ -152,7 +181,7 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
    755 vs 644, so sourced libraries stay non-executable and new executables need
    `chmod +x` before commit.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
-   a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
+   `cargo test -p amane-shell`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
    and `py_compile` of the two Python scripts only. Run `bash -n` on any script you touch.
 4. **Rofi:** the user runs plain `rofi` 2.0.0. Rofi 2.1.1 broke the squash/stretch
    resize animation when the number of listed items changes.
@@ -168,7 +197,11 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
   bash, jq, python3, cargo.
 - `cargo check` fails offline (no crates.io cache, no network installs). Rust edits
   can't be compile-checked there: say so rather than claim they build, keep them
-  small, and match the surrounding code (rustfmt, clippy `-D warnings`).
+  small, and match the surrounding code (rustfmt, clippy `-D warnings`). CI runs on
+  every pushed branch, so check its result after a push (`gh run list`).
+- Shaders can be previewed with real software Vulkan: `VK_ICD_FILENAMES=
+  /opt/lavapipe/lvp_icd.json`, then ffmpeg's `libplacebo` filter with the GLSL
+  wrapped in a `//!HOOK MAIN` user shader.
 - **Testing scripts without Hyprland** works well. Use a temp `HOME` with
   `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` inside it. Copy `scripts/`
   and `rofi/` to `$XDG_CONFIG_HOME/amane/`. Put stubs for `hyprctl` (`-j monitors`

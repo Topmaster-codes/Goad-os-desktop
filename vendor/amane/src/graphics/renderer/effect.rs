@@ -92,4 +92,19 @@ impl Renderer {
             transform: self.transform,
         });
     }
+
+    // changed for Goad-OS: moves and draws the particles of a compute shader
+    pub fn particles(&mut self, area: Area, shader: &Path, count: u32, values: &[[f32; 4]]) {
+        if area.width <= 0.0 || area.height <= 0.0 || count == 0 {
+            return;
+        }
+
+        self.commands.push(Command::Particles {
+            shader: shader.to_path_buf(),
+            count,
+            values: values.to_vec(),
+            area,
+            transform: self.transform,
+        });
+    }
 }

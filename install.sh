@@ -160,6 +160,7 @@ printf 'Building Amane...\n'
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 cargo build --release --locked --manifest-path "$ROOT/Cargo.toml" --target-dir "$TARGET_DIR"
 install_file "$TARGET_DIR/release/amane-shell" "$BIN_HOME/amane-shell" 'local-bin/amane-shell'
+install_file "$ROOT/bin/goad-os" "$BIN_HOME/goad-os" 'local-bin/goad-os'
 
 printf 'Installing Amane user configuration...\n'
 for dir in scripts rofi kitty qt hyprlock hyprfm/variants; do
@@ -411,6 +412,11 @@ check_tools() {
     need_tool powerprofilesctl power-profiles-daemon 'power profiles (optional)'
     need_tool mpvpaper mpvpaper 'video wallpapers (optional)'
     need_tool cava cava 'center menu visualizer (optional)'
+
+    if ! compgen -G '/usr/share/vulkan/icd.d/*.json' >/dev/null \
+        && ! compgen -G '/etc/vulkan/icd.d/*.json' >/dev/null; then
+        printf '\nNote: no Vulkan driver was found, and the bar draws with Vulkan. Install the one for your GPU (vulkan-radeon, vulkan-intel or nvidia-utils).\n'
+    fi
 
     if [[ -n "$rofi_command" && "$("$rofi_command" -version 2>/dev/null || true)" =~ (^|[^0-9.])2\.1\.1([^0-9]|$) ]]; then
         printf '\nNote: this is Rofi 2.1.1, which breaks the menu resize animation. Rofi 2.0.0 works.\n'

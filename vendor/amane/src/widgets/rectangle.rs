@@ -26,6 +26,9 @@ pub struct Rectangle {
     pub(crate) shadow: Option<Shadow>,
     pub(crate) shader: Option<PathBuf>,
     pub(crate) shader_values: Vec<[f32; 4]>,
+
+    // changed for Goad-OS: a compute shader and how many particles it moves
+    pub(crate) particles: Option<(PathBuf, u32)>,
     pub(crate) child: Option<Box<dyn Widget>>,
     pub(crate) clip: bool,
     pub(crate) rotation: f32,
@@ -148,6 +151,17 @@ impl Rectangle {
         self
     }
 
+    /*
+     * changed for Goad-OS: a .glsl compute shader that moves `count` particles on
+     * the gpu every frame, drawn over the fill and shader; it reads the same
+     * values as the shader, see graphics/gpu/particles.rs
+     */
+    pub fn particles(mut self, path: impl Into<PathBuf>, count: u32) -> Self {
+        self.particles = Some((path.into(), count));
+
+        self
+    }
+
     pub fn child(mut self, child: impl Widget + 'static) -> Self {
         self.child = Some(Box::new(child));
 
@@ -200,6 +214,7 @@ impl RectangleNeedsHeight {
             shadow: None,
             shader: None,
             shader_values: Vec::new(),
+            particles: None,
             child: None,
             clip: false,
             rotation: 0.0,
