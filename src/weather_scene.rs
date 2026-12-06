@@ -247,6 +247,159 @@ pub fn sky(
     }
 }
 
+// How long a strike's effects last: the flash, then the lights stuttering, going
+// out and coming back.
+const STRIKE_LASTS: f32 = 1.8;
+// Strikes are rolled for in slots this long: each may have one, and some a second
+// close behind it.
+const SLOT: f32 = 2.3;
+
+// What the lightning is doing at one moment.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Strike {
+    // how bright the flash is, 0 to 1
+    pub flash: f32,
+    // whether the bolt itself shows
+    pub bolt: bool,
+    // where it comes down, as a part of the width
+    pub across: f32,
+    // shapes the bolt, and differs from one strike to the next
+    pub seed: f32,
+    // how lit the text is: 1 untouched, 0 the lights are out
+    pub lights: f32,
+}
+
+impl Strike {
+    pub const NONE: Self = Self {
+        flash: 0.0,
+        bolt: false,
+        across: 0.5,
+        seed: 0.0,
+        lights: 1.0,
+    };
+}
+
+fn mix_bits(mut bits: u32) -> u32 {
+    bits ^= bits >> 16;
+    bits = bits.wrapping_mul(0x7feb_352d);
+    bits ^= bits >> 15;
+    bits = bits.wrapping_mul(0x846c_a68b);
+    bits ^ (bits >> 16)
+}
+
+// a number from 0 up to, not including, 1 that belongs to these two numbers alone
+fn unit(first: u32, second: u32) -> f32 {
+    let bits =
+        mix_bits(first.wrapping_mul(0x9e37_79b1) ^ mix_bits(second.wrapping_add(0x85eb_ca6b)));
+    (bits >> 8) as f32 / 16_777_216.0
+}
+
+// When strike `which` of a slot starts, in seconds from the page opening, if the
+// slot has it. The first strike comes soon after the page opens.
+fn strike_start(slot: u32, which: u32, thunder: f32) -> Option<f32> {
+    if slot != 0 && unit(slot, 1) >= 0.12 + 0.3 * thunder {
+        return None;
+    }
+    let first = if slot == 0 {
+        0.8
+    } else {
+        slot as f32 * SLOT + unit(slot, 2) * (SLOT - 0.2)
+    };
+    match which {
+        0 => Some(first),
+        // some come as a pair
+        _ => (unit(slot, 3) < 0.3).then(|| first + 0.45 + 0.4 * unit(slot, 4)),
+    }
+}
+
+// One step of a stutter: the lights are on, dim or out, by turns and at random.
+fn stutter(key: u32, salt: u32, age: f32) -> f32 {
+    let step = (age / 0.04) as u32;
+    let roll = unit(key, salt + step);
+    if roll < 0.4 {
+        1.0
+    } else if roll < 0.75 {
+        0.35 + 0.3 * unit(key, salt + 5000 + step)
+    } else {
+        0.05
+    }
+}
+
+// How lit the text is `age` seconds after a strike, like a TV with a flickering
+// power supply: it stutters, and often goes out for a moment and comes back with
+// a stutter of its own.
+fn lights(key: u32, age: f32) -> f32 {
+    if age < 0.04 {
+        return 1.0;
+    }
+    if unit(key, 20) >= 0.65 {
+        // only a stutter
+        return if age < 0.5 {
+            stutter(key, 1000, age)
+        } else {
+            1.0
+        };
+    }
+    let out_at = 0.5 + 0.25 * unit(key, 21);
+    let back_at = out_at + 0.25 + 0.4 * unit(key, 22);
+    if age < out_at {
+        stutter(key, 1000, age)
+    } else if age < back_at {
+        0.0
+    } else if age < back_at + 0.3 {
+        // coming back on, it catches and drops out again before it holds
+        if unit(key, 3000 + ((age - back_at) / 0.04) as u32) < 0.5 {
+            0.0
+        } else {
+            1.0
+        }
+    } else {
+        1.0
+    }
+}
+
+// The lightning `clock` seconds after the page opened, in a storm of this strength.
+// Nothing is kept: the same clock always gives the same answer, so the shaders
+// and the text agree.
+pub fn strike(clock: f32, thunder: f32) -> Strike {
+    if thunder <= 0.0 || clock < 0.0 {
+        return Strike::NONE;
+    }
+    let now = (clock / SLOT) as u32;
+    // the latest one that has started and is still going
+    let mut latest: Option<(f32, u32)> = None;
+    for slot in now.saturating_sub(2)..=now {
+        for which in 0..2 {
+            let Some(start) = strike_start(slot, which, thunder) else {
+                continue;
+            };
+            let age = clock - start;
+            if (0.0..STRIKE_LASTS).contains(&age) && latest.is_none_or(|(before, _)| start > before)
+            {
+                latest = Some((start, slot * 2 + which));
+            }
+        }
+    }
+    let Some((start, key)) = latest else {
+        return Strike::NONE;
+    };
+    let age = clock - start;
+    let power = 0.6 + 0.4 * unit(key, 10);
+    // two flickers, the second a little weaker, then it dies away
+    let gap = 0.12 + 0.18 * unit(key, 11);
+    let mut flash = (-age * 12.0).exp();
+    if age > gap {
+        flash += 0.7 * (-(age - gap) * 8.0).exp();
+    }
+    Strike {
+        flash: (flash * power).min(1.0),
+        bolt: age < 0.11 || (age > gap && age < gap + 0.17),
+        across: 0.08 + 0.84 * unit(key, 12),
+        seed: (key + 11) as f32,
+        lights: lights(key, age),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,6 +453,44 @@ mod tests {
         assert!(noon.down < at(430).down);
         // the night's arc carries on over midnight
         assert!(at(1150).across < midnight.across && midnight.across < at(410).across);
+    }
+
+    #[test]
+    fn there_is_no_lightning_without_thunder() {
+        for clock in [0.0, 0.85, 3.0, 40.0] {
+            assert_eq!(strike(clock, 0.0), Strike::NONE);
+        }
+    }
+
+    #[test]
+    fn the_first_strike_comes_soon_and_the_same_clock_gives_the_same_strike() {
+        assert!(strike(0.85, 1.0).flash > 0.2);
+        assert_eq!(strike(0.85, 1.0), strike(0.85, 1.0));
+        assert_eq!(strike(0.2, 1.0), Strike::NONE);
+    }
+
+    #[test]
+    fn strikes_come_at_uneven_times_and_the_text_flickers_out_and_back() {
+        let starts: Vec<f32> = (0..300)
+            .flat_map(|slot| (0..2).filter_map(move |which| strike_start(slot, which, 1.0)))
+            .collect();
+        let mut sorted = starts.clone();
+        sorted.sort_by(f32::total_cmp);
+        let gaps: Vec<f32> = sorted.windows(2).map(|pair| pair[1] - pair[0]).collect();
+        let shortest = gaps.iter().copied().fold(f32::MAX, f32::min);
+        let longest = gaps.iter().copied().fold(0.0, f32::max);
+        assert!(shortest < 1.0 && longest > 5.0, "{shortest} to {longest}");
+
+        let (mut dark, mut dim, mut steady) = (false, false, false);
+        for step in 0..40_000 {
+            let seen = strike(step as f32 / 60.0, 1.0);
+            assert!((0.0..=1.0).contains(&seen.flash), "{seen:?}");
+            assert!((0.0..=1.0).contains(&seen.lights), "{seen:?}");
+            dark |= seen.lights == 0.0;
+            dim |= seen.lights > 0.0 && seen.lights < 0.9;
+            steady |= seen.flash == 0.0 && seen.lights == 1.0;
+        }
+        assert!(dark && dim && steady);
     }
 
     #[test]

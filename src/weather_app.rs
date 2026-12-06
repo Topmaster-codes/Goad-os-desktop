@@ -20,7 +20,7 @@ use crate::center_menu::{self, button};
 use crate::morph::{Morph, Spring, ramp};
 use crate::weather::{self, Day, Hour, Reading, Weather};
 use crate::weather_pointer::Pointer;
-use crate::weather_scene::{self, Conditions, Preview, Sky};
+use crate::weather_scene::{self, Conditions, Preview, Sky, Strike};
 use crate::{Clock, accent, dates, label, palette};
 
 // the size the page is laid out at; narrower screens get it scaled down
@@ -320,6 +320,7 @@ struct Shown {
     today: Option<dates::Date>,
     minute: u32,
     conditions: Conditions,
+    strike: Strike,
     sky: Sky,
     preview: Preview,
     hours: Hours,
@@ -389,7 +390,9 @@ fn gather(preview: Preview, hours: Hours, test: f32) -> Shown {
         Hours::Night => 23 * 60,
     };
 
+    let conditions = preview.conditions().unwrap_or(live);
     Shown {
+        strike: weather_scene::strike(scene_clock(), conditions.thunder),
         sky: weather_scene::sky(
             sky_minute,
             day.sunrise,
@@ -397,7 +400,7 @@ fn gather(preview: Preview, hours: Hours, test: f32) -> Shown {
             &day.moon_phase,
             day.moon_light,
         ),
-        conditions: preview.conditions().unwrap_or(live),
+        conditions,
         reading,
         waiting,
         today,
@@ -451,6 +454,14 @@ fn shader_values(shown: &Shown, arrived: Since) -> Vec<[f32; 4]> {
         let y = card.y + shown.lowered + RISE * away;
         values.push([card.x, y, card.width, card.height]);
     }
+    // the lightning, which the shaders and the text both follow
+    let strike = shown.strike;
+    values.push([
+        strike.flash,
+        if strike.bolt { 1.0 } else { 0.0 },
+        strike.across,
+        strike.seed,
+    ]);
     values
 }
 
@@ -495,6 +506,7 @@ fn card(
     index: usize,
     arrived: Since,
     lowered: f32,
+    lights: f32,
     child: impl Widget + 'static,
 ) -> Box<dyn Widget> {
     let mut place = CARDS[index];
@@ -505,7 +517,15 @@ fn card(
         .fill(card_fill())
         .border(1.0, accent(110))
         .align_child(Center, Center)
-        .child(child);
+        // the text alone dims when the lightning flickers the lights
+        .child(
+            Rectangle::new()
+                .width(place.width)
+                .height(place.height)
+                .align_child(Center, Center)
+                .opacity(lights)
+                .child(child),
+        );
     let body = angled(body, ROUND.min(place.height / 2.0), SHARP);
     at(
         place,
@@ -930,13 +950,14 @@ fn layers(shown: &Shown, arrived: Since, testing: bool, live: bool) -> Stack {
     }
 
     let lowered = shown.lowered;
+    let lights = shown.strike.lights;
     let mut layers: Vec<Box<dyn Widget>> = vec![
         Box::new(sky),
-        card(0, arrived, lowered, now_card(shown)),
-        card(1, arrived, lowered, astronomy_card(shown)),
-        card(2, arrived, lowered, details_card(shown)),
-        card(3, arrived, lowered, hourly_card(shown)),
-        card(4, arrived, lowered, daily_card(shown)),
+        card(0, arrived, lowered, lights, now_card(shown)),
+        card(1, arrived, lowered, lights, astronomy_card(shown)),
+        card(2, arrived, lowered, lights, details_card(shown)),
+        card(3, arrived, lowered, lights, hourly_card(shown)),
+        card(4, arrived, lowered, lights, daily_card(shown)),
     ];
     // it takes no input, so clicks pass through the water to what is under it
     if let Some(shaders) = shaders {

@@ -36,7 +36,8 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   menu grows into it in place, in the bar's window, which `BAR_WINDOW_HEIGHT` must
   leave room for; a separate hidden layer window was tried and its button stopped
   working after a theme switch),
-  `src/weather_scene.rs` (weather to effect amounts, plain std) and `src/shaders/`
+  `src/weather_scene.rs` (weather to effect amounts, and the lightning schedule that
+  the shaders and the text flicker both follow, plain std) and `src/shaders/`
   (Vulkan GLSL drawing flat themed effects behind and over its boxes, with no
   background of their own so the menu's panel shows; `weather_common.glsl` lists
   the `values` layout and repeats the box corner radii of `weather_app.rs`; a test
@@ -105,6 +106,8 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `config.toml` (greetd), `tuigreet.toml` (needs tuigreet 0.11+; ANSI color names
   only), `greeter` (launcher: console palette, katakana unimap, intro, fallback to a
   plain tuigreet; deliberately no `set -e`).
+- `bin/goad-os`: the `goad-os` command (`bar --restart|--start|--stop`),
+  installed to `~/.local/bin` by `install.sh`; add subcommands there.
 - `amane compile` (the upstream Amane tool) builds against another Amane and
   fails on this branch: build with `install.sh`, which uses `vendor/amane`.
 - `install.sh` (builds, then installs `scripts/ rofi/ kitty/` to `~/.config/amane`

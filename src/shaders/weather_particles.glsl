@@ -6,9 +6,9 @@
 //
 // Amane runs this once for each particle every frame and draws what it leaves
 // (vendor/amane, gpu/particles.rs). It reads the values weather_common.glsl
-// lists, and two rows after the five cards:
-//   10: pointer x and y, its speed along x and y in pixels a second
-//   11: how much the pointer counts (0 to 1), the last click's x and y, and its
+// lists, and two rows after the lightning:
+//   11: pointer x and y, its speed along x and y in pixels a second
+//   12: how much the pointer counts (0 to 1), the last click's x and y, and its
 //       age in seconds
 //
 // What a particle keeps: place is its head and the way to the end of its tail;
@@ -43,18 +43,18 @@ float chance(float id, float which) {
 // how the pointer pushes something here, moving like this, in pixels a second squared
 vec2 shoved(vec2 at, vec2 speed) {
     vec2 push = vec2(0.0);
-    float counts = values[11].x;
-    vec2 from = at - values[10].xy;
+    float counts = values[12].x;
+    vec2 from = at - values[11].xy;
     float far = length(from);
     if (counts > 0.0 && far < REACH) {
         float close = 1.0 - far / REACH;
         vec2 away = far > 0.5 ? from / far : vec2(0.0, -1.0);
-        vec2 hand = values[10].zw;
+        vec2 hand = values[11].zw;
         float sweeping = min(length(hand) / 260.0, 1.0);
         push += (away * 5600.0 * close * close + (hand - speed) * 16.0 * close * sweeping) * counts;
     }
-    float age = values[11].w;
-    vec2 out_of = at - values[11].yz;
+    float age = values[12].w;
+    vec2 out_of = at - values[12].yz;
     float off = length(out_of);
     if (age < 0.14 && off < BLAST) {
         vec2 away = off > 0.5 ? out_of / off : vec2(0.0, -1.0);

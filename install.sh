@@ -160,6 +160,7 @@ printf 'Building Amane...\n'
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 cargo build --release --locked --manifest-path "$ROOT/Cargo.toml" --target-dir "$TARGET_DIR"
 install_file "$TARGET_DIR/release/amane-shell" "$BIN_HOME/amane-shell" 'local-bin/amane-shell'
+install_file "$ROOT/bin/goad-os" "$BIN_HOME/goad-os" 'local-bin/goad-os'
 
 printf 'Installing Amane user configuration...\n'
 for dir in scripts rofi kitty qt hyprlock hyprfm/variants; do

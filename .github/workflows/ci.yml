@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check shell syntax
-        run: for f in install.sh bundle.sh greetd/greeter amane-additions/apply.sh; do bash -n "$f"; done
+        run: for f in install.sh bundle.sh greetd/greeter amane-additions/apply.sh bin/goad-os; do bash -n "$f"; done
       - name: Check the Amane additions are in place
         run: amane-additions/apply.sh | grep -q "already applied"
       - name: Check Python syntax

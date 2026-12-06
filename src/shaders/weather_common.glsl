@@ -9,7 +9,9 @@
 //   2: sun or moon x and y (parts of the size), 1 at night, moon cycle
 //   3: thunder, number of cards, theme accent red, green
 //   4: theme accent blue, theme bright red, green, blue
-//   5 and on: the cards as x, y, width, height
+//   5 to 9: the cards as x, y, width, height
+//   10: the lightning, see strike() below
+//   11 and 12, for the particles only: the pointer, see weather_particles.glsl
 
 // the theme's colors; the page's effects are flat shapes in them
 vec3 theme_accent() {
@@ -111,32 +113,9 @@ float fbm(vec2 p) {
     return total / 0.96875;
 }
 
-// A lightning strike now and then: x is how bright its flash is, y whether the
-// bolt itself shows, z where it comes down (part of the width), w its shape.
+// The lightning, worked out in src/weather_scene.rs so that the text can flicker
+// with it: x is how bright its flash is, y whether the bolt itself shows, z where
+// it comes down (part of the width) and w its shape.
 vec4 strike() {
-    float thunder = values[3].x;
-    if (thunder <= 0.0) {
-        return vec4(0.0);
-    }
-    float period = 4.6;
-    float clock = values[0].x;
-    float turn = floor(clock / period);
-    float seed = turn + 11.0;
-    // the first one comes soon after the page opens
-    bool first = turn < 0.5;
-    if (!first && hash11(seed * 17.31) > 0.3 + 0.45 * thunder) {
-        return vec4(0.0);
-    }
-    float start = first ? 0.8 : 0.3 + hash11(seed * 3.17) * (period - 1.5);
-    float age = clock - turn * period - start;
-    if (age < 0.0 || age > 1.0) {
-        return vec4(0.0);
-    }
-    // two flickers, the second a little weaker, then it dies away
-    float flash = exp(-age * 12.0);
-    if (age > 0.19) {
-        flash += 0.7 * exp(-(age - 0.19) * 8.0);
-    }
-    float bolt = (age < 0.11 || (age > 0.19 && age < 0.36)) ? 1.0 : 0.0;
-    return vec4(min(flash, 1.0), bolt, 0.5 + 0.44 * hash11(seed * 7.77), seed);
+    return values[10];
 }

@@ -108,6 +108,13 @@ location=Chicago
 units=F
 ```
 
+### The goad-os command
+
+`./install.sh` also puts a `goad-os` command next to `amane-shell` in
+`~/.local/bin`. `goad-os bar --restart` stops the bar if it is running and starts
+it again, for example after installing an update; `--stop` and `--start` do the
+two halves. Run `goad-os help` for the list.
+
 ### The weather view
 
 Click the weather in the center menu and the same menu stretches into a large
@@ -128,7 +135,9 @@ weather, and **Sky** switches between now, day and night; press **Test** again t
 return to the real weather. Like the rest of the center menu, it folds back into
 the bar when you press Escape, the cross or the strip along its top, or when the
 pointer leaves it. It redraws continuously while open, and not at all once
-closed. Storms flash the view; close it or avoid the **Storm** preview if
+closed. Storms flash the view, and each strike
+flickers the text in the boxes like a TV on a bad power supply: it stutters, often
+goes out for a moment, and comes back; the strikes come at uneven times. Close the view or avoid the **Storm** preview if
 flashing light bothers you.
 
 The effects are Vulkan shaders (`src/shaders`), and Amane now draws with Vulkan,
