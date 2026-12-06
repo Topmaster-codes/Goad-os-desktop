@@ -89,10 +89,15 @@ Qt5CT/Qt6CT, and HyprFM. The main-monitor picker also uses `xrandr` from
 `xorg-xrandr`.
 
 Click the clock in the middle of the bar to stretch it into the center menu:
-date, weather, media controls, a small visualizer, volume, microphone mute, and
-the audio device menu. Click the top of the menu to fold it back, or just move
-the pointer away. The visualizer needs `cava` (optional; it only runs while the
-menu is open). Weather needs `curl` and `jq` and comes from
+date, weather, media controls, a small visualizer, volume, microphone mute, the
+audio device menu, and a calendar. Click the top of the menu to fold it back, or
+just move the pointer away. Escape closes it too. The visualizer needs `cava`
+(optional; it only runs while the menu is open). The Calendar button swaps the
+controls for a month view. A day with reminders is boxed and badged with how
+many it has. Click any day to list its reminders with their times (scroll if
+there are many), and **‹ Month** to go back. Use the arrows to change month and
+Back to return to the controls. A reminder leaves the calendar once it has gone
+off. Weather needs `curl` and `jq` and comes from
 [wttr.in](https://wttr.in), refreshed every 15 minutes while the bar runs. By
 default wttr.in guesses the location from your IP address, and the locale picks
 the units. To set either, create `~/.config/amane/weather.conf`, then restart
@@ -102,6 +107,58 @@ the bar:
 location=Chicago
 units=F
 ```
+
+Click NTF in the bar to open the notification list, then **+ Reminder** to set
+a reminder. Type what to be reminded of, then the date (`2026-12-25`,
+`12/25/2026`, `today` or `tomorrow`) and the time (`14:30`, `2:30 pm` or `2pm`),
+and press Enter or **Set reminder**. The date starts as today and the time as
+the next full hour. **12-hour** switches the time field to a 12-hour clock: type
+`2:30` and pick **AM** or **PM**. **24-hour** switches back, and the choice is
+saved in `~/.local/state/amane/time-format`. When the moment comes, the reminder
+appears as a normal notification through `notify-send` (so Mako shows it and it
+lands in the list) and stays until you dismiss it. Reminders are saved in
+`~/.local/state/amane/reminders`, one per line, and one that came due while the
+bar was not running goes off the next time it starts.
+
+### Google Calendar sync
+
+The calendar has a **Sync** button that syncs with your primary Google Calendar.
+It only runs when you press it: nothing syncs in the background. One press
+
+- adds the events of the next 60 days to your reminders, so they go off when
+  they start (all-day events at 09:00), and updates or removes the ones you moved
+  or deleted in Google Calendar;
+- sends the reminders you made here to Google Calendar as 15-minute events,
+  without Google's own alerts, since Amane already fires them.
+
+Events that have already started are skipped, and a reminder that has gone off is
+not sent. The button reads *Syncing…* while it works and then *Synced* or *Failed*;
+the details (what was added, or what went wrong) arrive as a notification.
+
+Set it up once. It needs `python3` (and `xdg-utils`, to open the browser).
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a
+   project, turn on the **Google Calendar API**, and set up the OAuth consent
+   screen (add yourself as a test user while the app is unpublished).
+2. Create credentials: **OAuth client ID**, application type **Desktop app**.
+3. Put the client ID and secret in `~/.config/amane/google-calendar.json`, or save
+   the JSON file Google lets you download there:
+
+   ```
+   { "client_id": "…apps.googleusercontent.com", "client_secret": "…" }
+   ```
+
+   Pressing Sync once without this file creates it empty and tells you where it is.
+
+The first sync opens your browser to sign in and allow Amane to manage your
+calendar events (the `calendar.events` scope). The sign-in is kept in
+`~/.local/state/amane/google-calendar-token.json`, readable only by you; delete
+that file to sign out. While an OAuth app is in testing, Google ends the sign-in
+after 7 days, and the next sync simply asks again.
+
+Each synced reminder carries its Google event's id as a third column in the
+`reminders` file. A reminder with an id follows Google Calendar: change or delete
+the event there and the next sync follows.
 
 The `NTF` button stretches into the recent notification list the same way. Click
 the top of the list or move the pointer away to fold it back. Only one of the two

@@ -17,6 +17,19 @@ pub struct Spring {
 }
 
 impl Spring {
+    pub const fn new() -> Self {
+        Self {
+            value: 0.0,
+            velocity: 0.0,
+            last_step: None,
+        }
+    }
+
+    // a shove: it sets off at this speed and springs back to its target
+    pub fn kick(&mut self, velocity: f32) {
+        self.velocity += velocity;
+    }
+
     // returns whether it is still moving
     fn step(&mut self, target: f32, stiffness: f32, damping: f32, elapsed: f32) -> bool {
         const SLICE: f32 = 1.0 / 240.0;

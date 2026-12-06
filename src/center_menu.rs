@@ -12,6 +12,8 @@ use amane::{
     Row, Service, Stack, Start, Widget, window_size,
 };
 
+use crate::bounce::pressable;
+use crate::calendar;
 use crate::morph::{Morph, mix, ramp};
 use crate::visualizer::{self, Visualizer};
 use crate::weather::{self, Weather};
@@ -24,7 +26,7 @@ const OPEN_HEIGHT: f32 = 238.0;
 const OPEN_RADIUS: f32 = 18.0;
 // where the pill sits inside the bar: centered in BAR_HEIGHT
 const PILL_TOP: f32 = (BAR_HEIGHT - PANEL_HEIGHT) / 2.0;
-const CONTENT_WIDTH: f32 = 388.0;
+pub const CONTENT_WIDTH: f32 = 388.0;
 // reaches the top edge, so the spot that opened the menu also closes it
 const HEADER_HEIGHT: f32 = 66.0;
 const HEADER_INSET: f32 = 10.0;
@@ -75,6 +77,8 @@ pub fn pins_bar() -> bool {
 fn open() {
     PINS_BAR.store(true, Ordering::Relaxed);
     crate::notifications::close();
+    // every opening starts on the player, not on the calendar left from last time
+    crate::calendar::reset();
     CenterMenu::write().open = true;
 }
 
@@ -214,18 +218,39 @@ fn section(height: f32, amount: f32, child: impl Widget + 'static) -> Rectangle 
 }
 
 fn menu_face(open: bool, reveal: f32) -> Rectangle {
-    let rows: Vec<Box<dyn Widget>> = vec![
+    let mut rows: Vec<Box<dyn Widget>> = vec![
         Box::new(section(
             HEADER_HEIGHT,
             ramp(reveal, 0.22, 0.62),
             header(open),
         )),
         Box::new(section(1.0, ramp(reveal, 0.3, 0.65), divider())),
-        Box::new(section(34.0, ramp(reveal, 0.4, 0.75), now_playing())),
-        Box::new(section(36.0, ramp(reveal, 0.5, 0.85), spectrum())),
-        Box::new(section(24.0, ramp(reveal, 0.58, 0.92), volume_row())),
-        Box::new(section(24.0, ramp(reveal, 0.66, 0.98), device_row())),
     ];
+    if calendar::is_shown() {
+        // one block as tall as the four rows it stands in for, so the menu keeps its size
+        rows.push(Box::new(section(
+            calendar::HEIGHT,
+            ramp(reveal, 0.4, 0.9),
+            calendar::page(),
+        )));
+    } else {
+        rows.push(Box::new(section(
+            34.0,
+            ramp(reveal, 0.4, 0.75),
+            now_playing(),
+        )));
+        rows.push(Box::new(section(36.0, ramp(reveal, 0.5, 0.85), spectrum())));
+        rows.push(Box::new(section(
+            24.0,
+            ramp(reveal, 0.58, 0.92),
+            volume_row(),
+        )));
+        rows.push(Box::new(section(
+            24.0,
+            ramp(reveal, 0.66, 0.98),
+            device_row(),
+        )));
+    }
 
     Rectangle::new()
         .width(OPEN_WIDTH)
@@ -351,7 +376,13 @@ fn weather_summary() -> Column {
     Column::new(rows).gap(2.0).align(End)
 }
 
-fn button(width: f32, height: f32, text: impl Into<String>, size: f32, active: bool) -> Rectangle {
+pub fn button(
+    width: f32,
+    height: f32,
+    text: impl Into<String>,
+    size: f32,
+    active: bool,
+) -> Rectangle {
     let (fill, color) = if active {
         (palette().accent, Color::WHITE)
     } else {
@@ -432,9 +463,24 @@ fn now_playing() -> Row {
     } else {
         "\u{f040a}"
     };
-    let previous = button(30.0, 26.0, "\u{f04ae}", 14.0, false).on_click(|_| Media::previous());
-    let play = button(36.0, 26.0, play_icon, 15.0, track.playing).on_click(|_| Media::play_pause());
-    let next = button(30.0, 26.0, "\u{f04ad}", 14.0, false).on_click(|_| Media::next());
+    let previous = pressable(
+        button(30.0, 26.0, "\u{f04ae}", 14.0, false),
+        ("media-previous", 0),
+        0.16,
+        Media::previous,
+    );
+    let play = pressable(
+        button(36.0, 26.0, play_icon, 15.0, track.playing),
+        ("media-play", 0),
+        0.14,
+        Media::play_pause,
+    );
+    let next = pressable(
+        button(30.0, 26.0, "\u{f04ad}", 14.0, false),
+        ("media-next", 0),
+        0.16,
+        Media::next,
+    );
 
     Row::new(vec![
         Box::new(
@@ -538,7 +584,12 @@ fn volume_row() -> Row {
     drop(audio);
 
     let icon = if muted { "\u{f0581}" } else { "\u{f057e}" };
-    let mute = button(34.0, 24.0, icon, 14.0, muted).on_click(|_| Audio::toggle_mute());
+    let mute = pressable(
+        button(34.0, 24.0, icon, 14.0, muted),
+        ("volume-mute", 0),
+        0.16,
+        Audio::toggle_mute,
+    );
     let percent = Rectangle::new()
         .width(36.0)
         .height(24.0)
@@ -561,16 +612,36 @@ fn device_row() -> Row {
     } else {
         ("\u{f036c}", "Mic on")
     };
-    let half = (CONTENT_WIDTH - 8.0) / 2.0;
-    let microphone = button(half, 24.0, format!("{icon}  {text}"), 9.0, muted)
-        .on_click(|_| Audio::toggle_microphone_mute());
-    let devices = button(half, 24.0, "Audio devices…", 9.0, false).on_click(|_| {
-        // Rofi takes over the screen, so the menu folds out of its way
-        close();
-        crate::launch_audio_device_menu();
-    });
+    let third = (CONTENT_WIDTH - 16.0) / 3.0;
+    let microphone = pressable(
+        button(third, 24.0, format!("{icon}  {text}"), 9.0, muted),
+        ("microphone-mute", 0),
+        0.08,
+        Audio::toggle_microphone_mute,
+    );
+    let devices = pressable(
+        button(third, 24.0, "Audio devices…", 9.0, false),
+        ("audio-devices", 0),
+        0.08,
+        || {
+            // Rofi takes over the screen, so the menu folds out of its way
+            close();
+            crate::launch_audio_device_menu();
+        },
+    );
+    let calendar_button = pressable(
+        button(third, 24.0, "\u{f00ed}  Calendar", 9.0, false),
+        ("calendar-open", 0),
+        0.08,
+        calendar::show,
+    );
 
-    Row::new(vec![Box::new(microphone), Box::new(devices)]).gap(8.0)
+    Row::new(vec![
+        Box::new(microphone),
+        Box::new(devices),
+        Box::new(calendar_button),
+    ])
+    .gap(8.0)
 }
 
 #[cfg(test)]
