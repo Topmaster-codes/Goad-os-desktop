@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Swap the cursor in XWayland apps that are already running.
+
+    x11-cursor-refresh <theme> <size>
+
+`hyprctl setcursor` changes what Hyprland draws, but an X client keeps the
+cursors it loaded, and Hyprland sets the XWayland root cursor only when XWayland
+starts. libXcursor tags each cursor it loads with its name, so XFixes can replace
+them all by name, which is how other desktops switch cursor themes live.
+"""
+
+import ctypes
+import ctypes.util
+import os
+import sys
+from pathlib import Path
+
+
+def load(name, soname):
+    return ctypes.CDLL(ctypes.util.find_library(name) or soname)
+
+
+def main():
+    if len(sys.argv) != 3 or not sys.argv[2].isdigit():
+        sys.exit("usage: x11-cursor-refresh <theme> <size>")
+    theme, size = sys.argv[1], int(sys.argv[2])
+    cursors = Path.home() / ".local/share/icons" / theme / "cursors"
+    if not os.environ.get("DISPLAY") or not cursors.is_dir():
+        return
+
+    try:
+        x11 = load("X11", "libX11.so.6")
+        xcursor = load("Xcursor", "libXcursor.so.1")
+        xfixes = load("Xfixes", "libXfixes.so.3")
+    except OSError as error:
+        sys.exit(f"x11-cursor-refresh: {error}")
+
+    p, i, xid, text = ctypes.c_void_p, ctypes.c_int, ctypes.c_ulong, ctypes.c_char_p
+
+    def sig(lib, name, restype, *argtypes):
+        function = getattr(lib, name)
+        function.restype, function.argtypes = restype, list(argtypes)
+
+    handler_type = ctypes.CFUNCTYPE(i, p, p)
+    sig(x11, "XSetErrorHandler", p, handler_type)
+    sig(x11, "XOpenDisplay", p, text)
+    sig(x11, "XDefaultRootWindow", xid, p)
+    sig(x11, "XDefineCursor", i, p, xid, xid)
+    sig(x11, "XSync", i, p, i)
+    sig(x11, "XCloseDisplay", i, p)
+    sig(xcursor, "XcursorSetTheme", i, p, text)
+    sig(xcursor, "XcursorSetDefaultSize", i, p, i)
+    sig(xcursor, "XcursorLibraryLoadCursor", xid, p, text)
+    sig(xfixes, "XFixesQueryExtension", i, p, ctypes.POINTER(i), ctypes.POINTER(i))
+    sig(xfixes, "XFixesChangeCursorByName", None, p, xid, text)
+
+    display = x11.XOpenDisplay(None)
+    if not display:
+        return
+    # Xlib's default handler ends the process; one refused request shouldn't.
+    ignore = handler_type(lambda _display, _event: 0)
+    x11.XSetErrorHandler(ignore)
+
+    event, error = i(), i()
+    if xfixes.XFixesQueryExtension(display, ctypes.byref(event), ctypes.byref(error)):
+        xcursor.XcursorSetTheme(display, theme.encode())
+        xcursor.XcursorSetDefaultSize(display, size)
+        for entry in sorted(cursors.iterdir()):
+            name = entry.name.encode()
+            cursor = xcursor.XcursorLibraryLoadCursor(display, name)
+            if cursor:
+                xfixes.XFixesChangeCursorByName(display, cursor, name)
+        # Windows that set no cursor of their own show the root window's.
+        root_cursor = xcursor.XcursorLibraryLoadCursor(display, b"left_ptr")
+        if root_cursor:
+            x11.XDefineCursor(display, x11.XDefaultRootWindow(display), root_cursor)
+        x11.XSync(display, 0)
+    x11.XCloseDisplay(display)
+
+
+if __name__ == "__main__":
+    main()

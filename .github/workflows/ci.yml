@@ -52,4 +52,4 @@ jobs:
       - name: Check the Amane additions are in place
         run: amane-additions/apply.sh | grep -q "already applied"
       - name: Check Python syntax
-        run: python3 -m py_compile scripts/audio-applications scripts/google-calendar-sync
+        run: python3 -m py_compile scripts/audio-applications scripts/google-calendar-sync scripts/x11-cursor-refresh cursors/build.py cursors/shapes.py

@@ -216,6 +216,13 @@ for version in 5 6; do
     rm -f -- "$tmp"
 done
 
+# Both color variants, as hyprcursor and XCursor themes, in ~/.local/share/icons
+# with links in ~/.icons. scripts/apply-theme picks the one to use.
+printf 'Building the cursor themes...\n'
+if ! command -v python3 >/dev/null 2>&1 || ! python3 "$ROOT/cursors/build.py"; then
+    printf '  note: the cursor themes were not built, so your current cursor is unchanged. They need python, librsvg and cairo.\n'
+fi
+
 mkdir -p "$HYPR_HOME"
 # Hyprland reads hyprland.lua in preference to hyprland.conf.
 had_hyprland_lua=0
@@ -398,7 +405,7 @@ check_tools() {
     need_tool notify-send libnotify 'menu messages and reminders'
     need_tool wpctl wireplumber 'audio menu and volume keys'
     need_tool pw-dump pipewire 'application volume menu'
-    need_tool python3 python 'application volume menu and Google Calendar sync'
+    need_tool python3 python 'application volume menu, Google Calendar sync and cursor themes'
     need_tool xdg-open xdg-utils 'Google Calendar sign-in (optional)'
     need_tool xrandr xorg-xrandr 'main monitor menu'
     need_tool curl curl 'weather'
