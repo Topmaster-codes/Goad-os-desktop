@@ -106,6 +106,11 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `164c58`/`581a28`, accent `1e7a98`/`c42345`, bright `62b7c9`/`ff8094`, ink
   `d8edf1`/`f5e1e4`, muted `84b1bc`/`d9909c`. The full set is at the top of the Discord
   themes in `vencordandotherdiscordclients-themes/`.
+- `cursors/`: the cursor themes `goad-os-blue` and `goad-os-red`. `shapes.py` holds
+  the palettes, geometry and animation, `build.py` writes hyprcursor and XCursor
+  into one folder per theme (`~/.local/share/icons`, linked from `~/.icons` because
+  not every libXcursor searches the former). Only the source is in git; `install.sh`
+  builds it, `apply-theme` and `deep-current.lua` select it. See its README.
 - `greetd/`: themed login screen, installed by `install.sh --system-greeter`.
   `config.toml` (greetd), `tuigreet.toml` (needs tuigreet 0.11+; ANSI color names
   only), `greeter` (launcher: console palette, katakana unimap, intro, fallback to a

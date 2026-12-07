@@ -42,6 +42,35 @@ if [[ -f "$GREETER_THEME" && -w "$GREETER_THEME" ]]; then
     fi
 fi
 
+# The cursor theme, built by install.sh from cursors/ in both hyprcursor and
+# XCursor form. Hyprland switches at once; XWayland and GTK apps that are already
+# open keep the old color until restarted. A failure doesn't stop the rest.
+case "$theme" in
+    ragebait-red) cursor_theme='goad-os-red' ;;
+    *) cursor_theme='goad-os-blue' ;;
+esac
+if [[ -r "$HOME/.local/share/icons/$cursor_theme/manifest.hl" ]]; then
+    cursor_size="${HYPRCURSOR_SIZE:-${XCURSOR_SIZE:-24}}"
+    [[ "$cursor_size" =~ ^[1-9][0-9]*$ ]] || cursor_size=24
+    if command -v hyprctl >/dev/null 2>&1; then
+        hyprctl setcursor "$cursor_theme" "$cursor_size" >/dev/null 2>&1 \
+            || printf 'Could not set the Hyprland cursor theme: %s\n' "$cursor_theme" >&2
+    fi
+    if command -v gsettings >/dev/null 2>&1; then
+        gsettings set org.gnome.desktop.interface cursor-theme "$cursor_theme" >/dev/null 2>&1 || true
+        gsettings set org.gnome.desktop.interface cursor-size "$cursor_size" >/dev/null 2>&1 || true
+    fi
+    if [[ -n "${DISPLAY:-}" ]] && command -v xrdb >/dev/null 2>&1; then
+        printf 'Xcursor.theme: %s\nXcursor.size: %s\n' "$cursor_theme" "$cursor_size" \
+            | xrdb -merge >/dev/null 2>&1 || true
+    fi
+    # Apps started by D-Bus or systemd don't inherit Hyprland's environment.
+    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+        XCURSOR_THEME="$cursor_theme" HYPRCURSOR_THEME="$cursor_theme" \
+            dbus-update-activation-environment --systemd XCURSOR_THEME HYPRCURSOR_THEME >/dev/null 2>&1 || true
+    fi
+fi
+
 # HyprFM, Qt and hyprlock each read a fixed file name that the user's own
 # settings point to, so the selected colors are copied over that file. HyprFM
 # reloads its theme live; Qt apps pick it up when they next start. A failure

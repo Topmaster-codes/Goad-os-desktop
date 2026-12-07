@@ -21,11 +21,13 @@ end
 -- override its border colors. Delete this block to use your own.
 local border_active = { "rgba(1e7a98ff)", "rgba(0a2832ff)" }
 local border_inactive = "rgba(103c48aa)"
+local cursor_theme = "goad-os-blue"
 local theme_state = io.open(state_home .. "/amane/theme", "r")
 if theme_state then
     if theme_state:read("*l") == "ragebait-red" then
         border_active = { "rgba(c42345ff)", "rgba(260b0fff)" }
         border_inactive = "rgba(481520aa)"
+        cursor_theme = "goad-os-red"
     end
     theme_state:close()
 end
@@ -37,6 +39,16 @@ hl.config({
         },
     },
 })
+
+-- The Goad-OS cursor theme, once install.sh has built it. This covers apps
+-- started from now on; scripts/apply-theme switches the running session.
+-- Delete this block and the cursor block in apply-theme to use your own.
+local cursor_manifest = io.open((os.getenv("HOME") or "") .. "/.local/share/icons/" .. cursor_theme .. "/manifest.hl", "r")
+if cursor_manifest then
+    cursor_manifest:close()
+    hl.env("XCURSOR_THEME", cursor_theme)
+    hl.env("HYPRCURSOR_THEME", cursor_theme)
+end
 
 -- Use the Qt 6 configuration tool for Qt applications.
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
