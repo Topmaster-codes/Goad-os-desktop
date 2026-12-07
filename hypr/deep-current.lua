@@ -41,12 +41,18 @@ hl.config({
 })
 
 -- The Goad-OS cursor theme, once install.sh has built it. This covers apps
--- started from now on; scripts/apply-theme switches the running session.
+-- started from now on; scripts/apply-theme switches the running session. XCursor
+-- gets the fixed name "goad-os", a link that apply-theme points at the color.
 -- Delete this block and the cursor block in apply-theme to use your own.
-local cursor_manifest = io.open((os.getenv("HOME") or "") .. "/.local/share/icons/" .. cursor_theme .. "/manifest.hl", "r")
+local icons = (os.getenv("HOME") or "") .. "/.local/share/icons/"
+local cursor_manifest = io.open(icons .. cursor_theme .. "/manifest.hl", "r")
 if cursor_manifest then
     cursor_manifest:close()
-    hl.env("XCURSOR_THEME", cursor_theme)
+    local cursor_alias = io.open(icons .. "goad-os/index.theme", "r")
+    if cursor_alias then
+        cursor_alias:close()
+    end
+    hl.env("XCURSOR_THEME", cursor_alias and "goad-os" or cursor_theme)
     hl.env("HYPRCURSOR_THEME", cursor_theme)
 end
 

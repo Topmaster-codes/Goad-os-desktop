@@ -43,8 +43,9 @@ if [[ -f "$GREETER_THEME" && -w "$GREETER_THEME" ]]; then
 fi
 
 # The cursor theme, built by install.sh from cursors/ in both hyprcursor and
-# XCursor form. Hyprland switches at once; XWayland and GTK apps that are already
-# open keep the old color until restarted. A failure doesn't stop the rest.
+# XCursor form. Hyprland, GTK apps and XWayland apps switch at once; an app that
+# drew its own copy of the cursor keeps it until restarted. A failure doesn't
+# stop the rest.
 case "$theme" in
     ragebait-red) cursor_theme='goad-os-red' ;;
     *) cursor_theme='goad-os-blue' ;;
@@ -52,6 +53,18 @@ esac
 if [[ -r "$HOME/.local/share/icons/$cursor_theme/manifest.hl" ]]; then
     cursor_size="${HYPRCURSOR_SIZE:-${XCURSOR_SIZE:-24}}"
     [[ "$cursor_size" =~ ^[1-9][0-9]*$ ]] || cursor_size=24
+    # XCursor users (XWayland apps) read the theme name once, at startup, and
+    # load each shape from it later. So they get the name "goad-os", which stays
+    # the same, and the link behind it moves. Hyprland and GTK get the real name,
+    # because a change of name is what makes them reload.
+    xcursor_theme="$cursor_theme"
+    cursor_alias="$HOME/.local/share/icons/goad-os"
+    if [[ -L "$cursor_alias" || ! -e "$cursor_alias" ]] \
+        && ln -sfn -- "$cursor_theme" "$cursor_alias"; then
+        xcursor_theme='goad-os'
+    fi
+    # The bar and Mako restarted below inherit these.
+    export XCURSOR_THEME="$xcursor_theme" HYPRCURSOR_THEME="$cursor_theme"
     if command -v hyprctl >/dev/null 2>&1; then
         hyprctl setcursor "$cursor_theme" "$cursor_size" >/dev/null 2>&1 \
             || printf 'Could not set the Hyprland cursor theme: %s\n' "$cursor_theme" >&2
@@ -61,13 +74,17 @@ if [[ -r "$HOME/.local/share/icons/$cursor_theme/manifest.hl" ]]; then
         gsettings set org.gnome.desktop.interface cursor-size "$cursor_size" >/dev/null 2>&1 || true
     fi
     if [[ -n "${DISPLAY:-}" ]] && command -v xrdb >/dev/null 2>&1; then
-        printf 'Xcursor.theme: %s\nXcursor.size: %s\n' "$cursor_theme" "$cursor_size" \
+        printf 'Xcursor.theme: %s\nXcursor.size: %s\n' "$xcursor_theme" "$cursor_size" \
             | xrdb -merge >/dev/null 2>&1 || true
+    fi
+    refresh="$(dirname -- "${BASH_SOURCE[0]}")/x11-cursor-refresh"
+    if [[ -n "${DISPLAY:-}" && -x "$refresh" ]] && command -v python3 >/dev/null 2>&1; then
+        timeout 10 "$refresh" "$xcursor_theme" "$cursor_size" \
+            || printf 'Could not update the cursor in running XWayland apps.\n' >&2
     fi
     # Apps started by D-Bus or systemd don't inherit Hyprland's environment.
     if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-        XCURSOR_THEME="$cursor_theme" HYPRCURSOR_THEME="$cursor_theme" \
-            dbus-update-activation-environment --systemd XCURSOR_THEME HYPRCURSOR_THEME >/dev/null 2>&1 || true
+        dbus-update-activation-environment --systemd XCURSOR_THEME HYPRCURSOR_THEME >/dev/null 2>&1 || true
     fi
 fi
 

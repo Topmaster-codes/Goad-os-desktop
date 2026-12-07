@@ -9,6 +9,14 @@ and Wayland apps) and XCursor (XWayland apps, and apps that draw their own).
 `install.sh` does the build, and the theme picker switches between the two. The
 size comes from `HYPRCURSOR_SIZE` / `XCURSOR_SIZE`; 24 or more shows the detail.
 
+## Switching with the theme picker
+
+`scripts/apply-theme` gives Hyprland and GTK the new theme name. XWayland apps
+instead use the name `goad-os` throughout: `apply-theme` points that link at the
+new color, so shapes loaded later are right, and runs
+`scripts/x11-cursor-refresh` to swap the ones already loaded. An app that made
+its own copy of a cursor image keeps it until restarted.
+
 ## How the morphing works
 
 A cursor theme can only describe an animation per shape; it is never told which

@@ -66,7 +66,7 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `main()`. Buttons run scripts through `launch_amane_script(name)`: audio-device-menu,
   network-manager-menu, power-profile-menu, power-menu, monitor-manager-menu.
 - `scripts/` (installed to `~/.config/amane/scripts`; bash, except the Python
-  `audio-applications` and `google-calendar-sync`):
+  `audio-applications`, `google-calendar-sync` and `x11-cursor-refresh`):
   - `rofi-single`: every menu goes through it. Picks `rofi-wayland`, else `rofi`;
     flock single-instance lock; chooses `rofi/amane.rasi` or `amane-red.rasi` from the
     saved theme.
@@ -111,6 +111,9 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   into one folder per theme (`~/.local/share/icons`, linked from `~/.icons` because
   not every libXcursor searches the former). Only the source is in git; `install.sh`
   builds it, `apply-theme` and `deep-current.lua` select it. See its README.
+  Switching live also needs `XCURSOR_THEME=goad-os`, a link in
+  `~/.local/share/icons` that `apply-theme` retargets (X apps keep the name they
+  started with), and `scripts/x11-cursor-refresh` for cursors already loaded.
 - `greetd/`: themed login screen, installed by `install.sh --system-greeter`.
   `config.toml` (greetd), `tuigreet.toml` (needs tuigreet 0.11+; ANSI color names
   only), `greeter` (launcher: console palette, katakana unimap, intro, fallback to a

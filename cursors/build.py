@@ -25,6 +25,7 @@ import shapes  # noqa: E402
 
 XCURSOR_SIZES = (16, 20, 24, 32, 48, 64)
 VERSION = "1.0"
+ALIAS = "goad-os"          # the XCursor name applications keep across switches
 
 
 # --- SVG to pixels ---------------------------------------------------------
@@ -149,6 +150,26 @@ def write_hlc(path, aliases, frames):
 
 # --- themes ----------------------------------------------------------------
 
+def link_alias(out, theme, legacy):
+    """`goad-os` points at the active colour. apply-theme moves it, so X apps
+    never have to learn a new theme name."""
+    alias = out / ALIAS
+    if alias.exists() and not alias.is_symlink():
+        print(f"  note: {alias} exists and is not a link; XWayland apps won't switch live")
+        return
+    if not alias.exists():             # missing, or left pointing at nothing
+        if alias.is_symlink():
+            alias.unlink()
+        alias.symlink_to(theme)
+    if legacy:
+        link = legacy / ALIAS
+        if link.is_symlink():
+            link.unlink()
+        if not link.exists():
+            legacy.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(alias.absolute())      # not resolved: follow the alias
+
+
 def link_legacy(target, legacy):
     """Not every libXcursor searches ~/.local/share/icons, and XWayland apps use
     libXcursor, so each theme is also linked into ~/.icons."""
@@ -215,7 +236,9 @@ def main():
 
     libs = libraries()
     args.out.mkdir(parents=True, exist_ok=True)
-    for theme in args.theme or sorted(shapes.PALETTES):
+    themes = args.theme or sorted(shapes.PALETTES)
+    legacy = args.link or (Path.home() / ".icons" if args.out == default_out else None)
+    for theme in themes:
         target = args.out / theme
         index = target / "index.theme"
         if target.exists() and not (index.is_file() and f"Name={theme}\n" in index.read_text()):
@@ -227,9 +250,9 @@ def main():
                 shutil.rmtree(target)
             built.rename(target)
         print(f"  built cursor theme: {target}")
-        legacy = args.link or (Path.home() / ".icons" if args.out == default_out else None)
         if legacy:
             link_legacy(target, legacy)
+    link_alias(args.out, themes[0], legacy)
 
 
 if __name__ == "__main__":
