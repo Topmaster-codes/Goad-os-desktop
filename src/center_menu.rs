@@ -15,7 +15,7 @@ use amane::{
 use crate::bounce::pressable;
 use crate::calendar;
 use crate::morph::{Morph, mix, ramp};
-use crate::theme::{self, ChipCorners, Panel};
+use crate::theme::{self, Panel};
 use crate::visualizer::{self, Visualizer};
 use crate::weather::{self, Weather};
 use crate::weather_app;
@@ -182,12 +182,10 @@ pub fn view(open: bool) -> Rectangle {
         // the thunder jolts the whole menu
         .translate(shake.0, shake.1)
         .child(Stack::new(faces));
-    let corners = (
-        mix(theme::BAR_ROUND, theme::MENU_ROUND, reveal),
-        mix(theme::BAR_SHARP, theme::MENU_SHARP, reveal),
-    );
+    // round all over, so every corner is the same
+    let round = mix(theme::PILL_ROUND, theme::MENU_ROUND, reveal);
     let tint = mix(theme::BAR_TINT, theme::MENU_TINT, reveal);
-    pill = theme::dressed(pill, Panel::Menu, corners, palette().panel, tint);
+    pill = theme::dressed(pill, Panel::Menu, (round, round), palette().panel, tint);
     pill = theme::lights_up(pill, Panel::Menu);
     // Open, only the header closes it (see header), so a near miss on a control
     // does nothing.
@@ -437,15 +435,15 @@ pub fn button(
     } else {
         (palette().panel_soft, palette().ink)
     };
-    let body = Rectangle::new()
+    Rectangle::new()
         .width(width)
         .height(height)
         .fill(fill)
+        .radius(7.0)
         .border(1.0, accent(90))
         .align_child(Center, Center)
         .cursor(Cursor::Pointer)
-        .child(label(text, size, color));
-    body.chip_corners()
+        .child(label(text, size, color))
 }
 
 // The player's state is copied here on its own thread: Amane's Media service

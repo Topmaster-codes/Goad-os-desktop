@@ -18,12 +18,13 @@ use crate::center_menu::button;
 use crate::dates;
 use crate::morph::{Morph, Spring, mix, ramp};
 use crate::reminders::{self, Reminders};
-use crate::theme::{self, CHIP_ROUND, CHIP_SHARP, ChipCorners, Panel};
+use crate::theme::{self, BarButton, Panel};
 use crate::{BAR_HEIGHT, PANEL_HEIGHT, accent, label, palette};
 
 // The NTF chip's place in the bar. status_panel leaves a gap exactly there.
 pub const CHIP_WIDTH: f32 = 48.0;
 pub const CHIP_HEIGHT: f32 = 22.0;
+const CHIP_RADIUS: f32 = 8.0;
 const CHIP_TOP: f32 = (BAR_HEIGHT - CHIP_HEIGHT) / 2.0;
 // from the bar's right edge: the panel's inner edge and the two buttons after it
 const CHIP_RIGHT: f32 =
@@ -463,21 +464,18 @@ pub fn view(frame: Frame) -> Rectangle {
         .align_child(End, Start)
         .clip()
         .child(Stack::new(faces));
-    let corners = (
-        mix(CHIP_ROUND, theme::MENU_ROUND, shape),
-        mix(CHIP_SHARP, theme::MENU_SHARP, shape),
-    );
     let base = Color::blend(palette().panel_soft, palette().panel, shape);
     // a button like the others while it sits in the bar, a panel once it grows
     let chip = if shape > 0.01 {
+        let corners = (
+            mix(CHIP_RADIUS, theme::MENU_ROUND, shape),
+            mix(theme::BAR_SHARP, theme::MENU_SHARP, shape),
+        );
         let tint = mix(theme::BAR_TINT, theme::MENU_TINT, shape);
         theme::dressed(chip, Panel::Notices, corners, base, tint)
     } else {
-        theme::angled(
-            chip.fill(base).border(1.0, accent(80)),
-            corners.0,
-            corners.1,
-        )
+        // it sits in the status panel, and lights up with it
+        chip.fill(base).bar_button(Panel::Status)
     };
     // Open, it swallows clicks so they don't reach the buttons hidden under it;
     // only the header closes it.
@@ -608,7 +606,7 @@ fn field_box(width: f32, child: impl Widget + 'static) -> Rectangle {
         .width(width)
         .height(FIELD_HEIGHT)
         .fill(palette().panel_soft)
-        .chip_corners()
+        .radius(5.0)
         .border(1.0, accent(70))
         .padding(Padding {
             top: 0.0,
@@ -941,7 +939,7 @@ fn notification_row(entry: String, index: usize, row_width: f32, open: bool) -> 
         .width(Parent)
         .height(ROW_HEIGHT)
         .fill(palette().panel_soft)
-        .chip_corners()
+        .radius(5.0)
         .padding(Padding {
             top: 2.0,
             right: 6.0,

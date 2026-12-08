@@ -17,7 +17,6 @@ use crate::center_menu::{CONTENT_WIDTH, button};
 use crate::dates;
 use crate::morph::Spring;
 use crate::reminders::{self, Reminders};
-use crate::theme::ChipCorners;
 use crate::{accent, label, palette};
 
 // as tall as the four rows it replaces (34 + 36 + 24 + 24 and three gaps of 8),
@@ -458,7 +457,7 @@ fn day_cell(
         .width(PILL_WIDTH)
         .height(PILL_HEIGHT)
         .fill(fill)
-        .chip_corners()
+        .radius(6.0)
         .border(1.0, edge)
         .align_child(Center, Center)
         .child(Row::new(content).gap(3.0).align(Center));
@@ -498,7 +497,7 @@ fn entry(when: &str, text: String) -> (f32, Rectangle) {
         .width(CONTENT_WIDTH)
         .height(height)
         .fill(palette().panel_soft)
-        .chip_corners()
+        .radius(7.0)
         .border(1.0, accent(70))
         .padding(amane::Padding {
             top: 0.0,

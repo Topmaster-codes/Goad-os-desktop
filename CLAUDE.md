@@ -62,9 +62,12 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   animates its own slides.
   Don't run processes inside a view or while holding a service's write lock.
 - `src/theme.rs`: the look shared by the bar, its menus and the weather boxes
-  (angled corners, accent glass, `shaders/edge.glsl`'s glowing edge, brighter
-  under the pointer). New panels go through `dressed` and `lights_up`, new
-  buttons through `chip_corners`. `edge.glsl` must not contain the word `time`,
+  (accent glass and `shaders/edge.glsl`'s glowing edge, brighter under the
+  pointer). Shape follows `Panel`: left bar angled like the weather boxes, right
+  bar and notification menu mirrored, clock pill and its menu round all over,
+  as the user asked. New panels go through `dressed` and `lights_up`, bar
+  buttons through `bar_button`. Buttons and rows inside menus keep plain
+  symmetric `radius`: the user wants their old shape. `edge.glsl` must not contain the word `time`,
   or Amane redraws the bar without end; the glass shader reads the glow from
   `values[11]`.
 - `src/main.rs`: the rest of the bar. `Palette` (blue/red), `Service` structs (clock,

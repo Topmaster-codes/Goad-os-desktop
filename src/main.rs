@@ -30,7 +30,7 @@ use amane::{
 use crate::bounce::pressable;
 use crate::center_menu::NowPlaying;
 use crate::reminders::Reminders;
-use crate::theme::{ChipCorners, Panel};
+use crate::theme::{BarButton, Panel};
 use crate::weather::Weather;
 
 #[derive(Clone, Copy)]
@@ -529,8 +529,7 @@ fn metric_chip(value: String) -> Rectangle {
         .width(42.0)
         .height(22.0)
         .fill(palette().panel_soft)
-        .chip_corners()
-        .border(1.0, accent(80))
+        .bar_button(Panel::Workspaces)
         .align_child(Center, Center)
         .child(label(value, 8.0, palette().ink))
 }
@@ -580,8 +579,7 @@ fn workspace_panel() -> Rectangle {
             .width(19.0)
             .height(22.0)
             .fill(fill)
-            .chip_corners()
-            .border(1.0, accent(90))
+            .bar_button(Panel::Workspaces)
             .align_child(Center, Center)
             .child(label(format!("{index}"), 10.0, text_color));
         let cell = pressable(cell, ("workspace", id as u32), 0.16, move || {
@@ -711,8 +709,7 @@ fn network_chip(live: bool) -> Option<Rectangle> {
         .width(48.0)
         .height(22.0)
         .fill(palette().panel_soft)
-        .chip_corners()
-        .border(1.0, accent(80))
+        .bar_button(Panel::Status)
         .align_child(Center, Center)
         .child(label("NETD ON", 8.2, palette().accent));
     Some(script_button(chip, "network-manager-menu", live))
@@ -761,8 +758,7 @@ fn battery_chip() -> Option<Rectangle> {
             .width(42.0)
             .height(22.0)
             .fill(palette().panel_soft)
-            .chip_corners()
-            .border(1.0, accent(80))
+            .bar_button(Panel::Status)
             .align_child(Center, Center)
             .child(label(
                 format!("BAT {percent:02}%{marker}"),
@@ -896,8 +892,7 @@ fn power_chip(live: bool) -> Option<Rectangle> {
         .width(48.0)
         .height(22.0)
         .fill(palette().panel_soft)
-        .chip_corners()
-        .border(1.0, accent(100))
+        .bar_button(Panel::Status)
         .align_child(Center, Center)
         .child(label(value, 7.2, color));
     Some(script_button(chip, "power-profile-menu", live))
@@ -908,8 +903,7 @@ fn power_menu_button(live: bool) -> Rectangle {
         .width(POWER_WIDTH)
         .height(22.0)
         .fill(palette().panel_soft)
-        .chip_corners()
-        .border(1.0, accent(120))
+        .bar_button(Panel::Status)
         .align_child(Center, Center)
         .child(label("⏻", 12.0, palette().accent));
     script_button(chip, "power-menu", live)
@@ -920,8 +914,7 @@ fn monitor_button(live: bool) -> Rectangle {
         .width(MONITOR_WIDTH)
         .height(22.0)
         .fill(palette().panel_soft)
-        .chip_corners()
-        .border(1.0, accent(100))
+        .bar_button(Panel::Status)
         .align_child(Center, Center)
         .child(label("MON", 7.2, palette().ink));
     script_button(chip, "monitor-manager-menu", live)
