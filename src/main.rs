@@ -89,11 +89,11 @@ fn accent(alpha: u8) -> Color {
     let color = palette().accent;
     Color::rgba(color.red(), color.green(), color.blue(), alpha)
 }
-const BAR_HEIGHT: f32 = 30.0;
+const BAR_HEIGHT: f32 = 34.0;
 // The gap above the resting bar. It is inside the window, which starts at the
 // screen's top edge: a margin on the window would cut the slides off below it.
 const TOP_MARGIN: i32 = 3;
-const PANEL_HEIGHT: f32 = 28.0;
+const PANEL_HEIGHT: f32 = 32.0;
 // The bar's window is taller than the bar so its menus have room to grow into
 // (springs overshoot a little). Only the bar strip, plus a menu while it is
 // open, takes the pointer.
@@ -407,9 +407,9 @@ set -u
 # BAR_REVEAL_PX and BAR_BOTTOM_PX come from TOP_MARGIN and the bar height in
 # main.rs. Fall back to the current layout if they are missing or not numbers.
 reveal="${BAR_REVEAL_PX:-3}"
-bottom="${BAR_BOTTOM_PX:-33}"
+bottom="${BAR_BOTTOM_PX:-37}"
 case "$reveal$bottom" in
-    *[!0-9]*) reveal=3; bottom=33 ;;
+    *[!0-9]*) reveal=3; bottom=37 ;;
 esac
 
 # If Hyprland is temporarily unavailable, fail open (show the bar).
