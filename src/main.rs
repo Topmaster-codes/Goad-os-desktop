@@ -520,7 +520,7 @@ fn panel(
         .align_child(horizontal, Center)
         .child(child);
     let corners = (theme::BAR_ROUND, theme::BAR_SHARP);
-    let body = theme::dressed(body, which, corners, palette().panel, theme::BAR_TINT);
+    let body = theme::dressed(body, which, corners, palette().panel, theme::BAR_TINT, 0.0);
     theme::lights_up(body, which)
 }
 

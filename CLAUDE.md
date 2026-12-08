@@ -72,7 +72,8 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   (`STATUS_EDGE`) and the bar stays 30px tall. The
   weather page's temperature box is round and bracketed at all four corners
   (`all_round` in `weather_common.glsl`). New panels go through `dressed` and
-  `lights_up`. `edge.glsl` must not contain the word `time`,
+  `lights_up`; the pill's border draws in (`slim`) under the weather page, which
+  the user found crowded. `edge.glsl` must not contain the word `time`,
   or Amane redraws the bar without end; the glass shader reads the glow from
   `values[11]`.
 - `src/main.rs`: the rest of the bar. `Palette` (blue/red), `Service` structs (clock,

@@ -185,7 +185,16 @@ pub fn view(open: bool) -> Rectangle {
     // every corner is the same
     let round = mix(theme::PILL_ROUND, theme::PILL_OPEN_ROUND, reveal);
     let tint = mix(theme::BAR_TINT, theme::MENU_TINT, reveal);
-    pill = theme::dressed(pill, Panel::Menu, (round, round), palette().panel, tint);
+    // the border draws in as the weather's boxes arrive with borders of their own
+    let slim = growth.down.clamp(0.0, 1.0) * reveal;
+    pill = theme::dressed(
+        pill,
+        Panel::Menu,
+        (round, round),
+        palette().panel,
+        tint,
+        slim,
+    );
     pill = theme::lights_up(pill, Panel::Menu);
     // Open, only the header closes it (see header), so a near miss on a control
     // does nothing.

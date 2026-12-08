@@ -160,7 +160,7 @@ fn edge_shader() -> Option<&'static Path> {
 }
 
 // as shaders/edge.glsl lists them
-fn edge_values(panel: Panel, radii: [f32; 4], glow: f32) -> Vec<[f32; 4]> {
+fn edge_values(panel: Panel, radii: [f32; 4], glow: f32, slim: f32) -> Vec<[f32; 4]> {
     static START: OnceLock<Instant> = OnceLock::new();
     let run = START.get_or_init(Instant::now).elapsed().as_secs_f32();
     let part = |channel: u8| f32::from(channel) / 255.0;
@@ -175,32 +175,34 @@ fn edge_values(panel: Panel, radii: [f32; 4], glow: f32) -> Vec<[f32; 4]> {
     vec![
         radii,
         panel.lights(),
-        [glow, (run * SPARK_SPEED).fract(), 0.0, 0.0],
+        [glow, (run * SPARK_SPEED).fract(), slim, 0.0],
         rgb(palette().accent),
         rgb(palette().bright),
     ]
 }
 
 // the border round a body that already has these corners
-fn edged(body: Rectangle, panel: Panel, radii: [f32; 4]) -> Rectangle {
+fn edged(body: Rectangle, panel: Panel, radii: [f32; 4], slim: f32) -> Rectangle {
     match edge_shader() {
-        Some(shader) => body
-            .shader(shader)
-            .shader_values(edge_values(panel, radii, glow(panel))),
+        Some(shader) => {
+            body.shader(shader)
+                .shader_values(edge_values(panel, radii, glow(panel), slim))
+        }
         None => body.border(1.0, palette().edge),
     }
 }
 
 // Gives a rectangle a panel's corners, glass and border. The border lights only
-// where `lights_up` has been put.
+// where `lights_up` has been put, and draws in as `slim` goes from 0 to 1.
 pub fn dressed(
     rectangle: Rectangle,
     panel: Panel,
     (round, sharp): (f32, f32),
     base: Color,
     tint: f32,
+    slim: f32,
 ) -> Rectangle {
     let radii = panel.radii(round, sharp);
     let body = cornered(rectangle.fill(glass(base, tint)), radii);
-    edged(body, panel, radii)
+    edged(body, panel, radii, slim)
 }

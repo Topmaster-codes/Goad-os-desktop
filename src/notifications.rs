@@ -472,7 +472,7 @@ pub fn view(frame: Frame) -> Rectangle {
             mix(CHIP_RADIUS, theme::MENU_SHARP, shape),
         );
         let tint = mix(theme::BAR_TINT, theme::MENU_TINT, shape);
-        theme::dressed(chip, Panel::Notices, corners, base, tint)
+        theme::dressed(chip, Panel::Notices, corners, base, tint, 0.0)
     } else {
         chip.fill(base).radius(CHIP_RADIUS).border(1.0, accent(80))
     };

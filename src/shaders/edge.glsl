@@ -7,7 +7,7 @@
 // values, as src/theme.rs fills them (corners clockwise from the top left):
 //   0: their radii
 //   1: 1 for each corner that has a bracket, 0 for the others
-//   2: glow (0 to 1), where the spark is (0 to 1)
+//   2: glow (0 to 1), where the spark is (0 to 1), how far drawn in (0 to 1)
 //   3: theme accent
 //   4: theme bright
 // Amane redraws without end for a shader that names its clock, so this one is
@@ -34,6 +34,10 @@ void main() {
     // the bracket is 34 pixels long on a big box, and shorter on a small one so
     // that it stays at its corner
     float arm = clamp(min(size.x, size.y) * 0.5, 8.0, 34.0);
+    // The weather page is full of borders of its own, so round it this one draws
+    // in: a finer line, shorter brackets and less glow.
+    float slim = values[2].z;
+    arm = mix(arm, 14.0, slim);
     float reach = arm * 62.0 / 34.0;
     vec4 lights = values[1];
     vec2 spots[4] = vec2[4](vec2(0.0), vec2(size.x, 0.0), size, vec2(0.0, size.y));
@@ -53,7 +57,7 @@ void main() {
     // line on a big box, and finer on the bar's panels.
     float thick = clamp(size.y * 0.08, 1.8, 4.2);
     float thin = clamp(size.y * 0.04, 1.0, 1.8);
-    float wide = (near < arm ? thick : thin) + 0.3 * hover;
+    float wide = mix(near < arm ? thick : thin, near < arm ? 1.5 : 0.8, slim) + 0.3 * hover;
     float inside = 1.0 - smoothstep(-0.5, 0.5, away);
     float line = inside * smoothstep(-wide - 0.5, -wide + 0.5, away);
     float rim = inside * smoothstep(-1.5, -0.5, away);
@@ -64,8 +68,9 @@ void main() {
     vec3 pale = mix(bright, vec3(1.0), 0.68);
 
     // premultiplied: the box's own thin border, the glow, then the neon line
-    vec4 laid = vec4(accent, 1.0) * (rim * 0.43);
+    vec4 laid = vec4(accent, 1.0) * (rim * mix(0.43, 0.25, slim));
     float haze = glow * min(0.05 + 0.34 * corner + 0.4 * spark + 0.3 * hover, 1.0);
+    haze *= 1.0 - 0.7 * slim;
     laid = vec4(bright, 1.0) * haze + laid * (1.0 - haze);
     float solid = line * min(0.2 + 0.9 * corner + spark + 0.6 * hover, 1.0);
     vec3 tint = mix(bright, pale, max(spark, 0.6 * hover));
