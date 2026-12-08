@@ -11,6 +11,7 @@
 //   4: theme accent blue, theme bright red, green, blue
 //   5 to 9: the cards as x, y, width, height
 //   10: the lightning, see strike() below
+//   11, for the glass only: x is how lit the edges are under the pointer
 //   11 and 12, for the particles only: the pointer, see weather_particles.glsl
 
 // the theme's colors; the page's effects are flat shapes in them

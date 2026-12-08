@@ -6,6 +6,7 @@ mod dates;
 mod morph;
 mod notifications;
 mod reminders;
+mod theme;
 mod visualizer;
 mod weather;
 mod weather_app;
@@ -29,6 +30,7 @@ use amane::{
 use crate::bounce::pressable;
 use crate::center_menu::NowPlaying;
 use crate::reminders::Reminders;
+use crate::theme::{ChipCorners, Panel};
 use crate::weather::Weather;
 
 #[derive(Clone, Copy)]
@@ -499,13 +501,15 @@ fn label(value: impl Into<String>, size: f32, color: Color) -> Text {
 
 // Hyprland supplies the backdrop blur through the amane-bar layer rule.
 // Keep the widget fill translucent and do not apply Amane's own blur here.
-fn panel(width: f32, horizontal: impl Into<Align>, child: impl Widget + 'static) -> Rectangle {
-    Rectangle::new()
+fn panel(
+    which: Panel,
+    width: f32,
+    horizontal: impl Into<Align>,
+    child: impl Widget + 'static,
+) -> Rectangle {
+    let body = Rectangle::new()
         .width(width)
         .height(PANEL_HEIGHT)
-        .fill(palette().panel)
-        .radius(8.0)
-        .border(1.0, palette().edge)
         .opacity(1.0)
         .padding(Padding {
             top: 1.0,
@@ -514,7 +518,10 @@ fn panel(width: f32, horizontal: impl Into<Align>, child: impl Widget + 'static)
             left: STATUS_EDGE,
         })
         .align_child(horizontal, Center)
-        .child(child)
+        .child(child);
+    let corners = (theme::BAR_ROUND, theme::BAR_SHARP);
+    let body = theme::dressed(body, which, corners, palette().panel, theme::BAR_TINT);
+    theme::lights_up(body, which)
 }
 
 fn metric_chip(value: String) -> Rectangle {
@@ -522,7 +529,7 @@ fn metric_chip(value: String) -> Rectangle {
         .width(42.0)
         .height(22.0)
         .fill(palette().panel_soft)
-        .radius(5.0)
+        .chip_corners()
         .border(1.0, accent(80))
         .align_child(Center, Center)
         .child(label(value, 8.0, palette().ink))
@@ -573,7 +580,7 @@ fn workspace_panel() -> Rectangle {
             .width(19.0)
             .height(22.0)
             .fill(fill)
-            .radius(5.0)
+            .chip_corners()
             .border(1.0, accent(90))
             .align_child(Center, Center)
             .child(label(format!("{index}"), 10.0, text_color));
@@ -595,7 +602,7 @@ fn workspace_panel() -> Rectangle {
 
     // CPU/RAM + 19px per actual workspace, gaps, and inner edge padding.
     let width = 97.0 + workspace_count as f32 * 22.0;
-    panel(width, Start, Row::new(cells).gap(3.0))
+    panel(Panel::Workspaces, width, Start, Row::new(cells).gap(3.0))
 }
 
 // Amane reports positive Scroll.y for downward scrolling. Raising the wheel
@@ -704,7 +711,7 @@ fn network_chip(live: bool) -> Option<Rectangle> {
         .width(48.0)
         .height(22.0)
         .fill(palette().panel_soft)
-        .radius(5.0)
+        .chip_corners()
         .border(1.0, accent(80))
         .align_child(Center, Center)
         .child(label("NETD ON", 8.2, palette().accent));
@@ -729,6 +736,7 @@ fn set_bar_hovered(hovering: bool) {
     BAR_HOVERED.store(hovering, Ordering::Relaxed);
     if !hovering {
         bounce::unhover();
+        theme::unhover();
     }
 }
 
@@ -753,7 +761,7 @@ fn battery_chip() -> Option<Rectangle> {
             .width(42.0)
             .height(22.0)
             .fill(palette().panel_soft)
-            .radius(5.0)
+            .chip_corners()
             .border(1.0, accent(80))
             .align_child(Center, Center)
             .child(label(
@@ -888,7 +896,7 @@ fn power_chip(live: bool) -> Option<Rectangle> {
         .width(48.0)
         .height(22.0)
         .fill(palette().panel_soft)
-        .radius(7.0)
+        .chip_corners()
         .border(1.0, accent(100))
         .align_child(Center, Center)
         .child(label(value, 7.2, color));
@@ -900,7 +908,7 @@ fn power_menu_button(live: bool) -> Rectangle {
         .width(POWER_WIDTH)
         .height(22.0)
         .fill(palette().panel_soft)
-        .radius(5.0)
+        .chip_corners()
         .border(1.0, accent(120))
         .align_child(Center, Center)
         .child(label("⏻", 12.0, palette().accent));
@@ -912,7 +920,7 @@ fn monitor_button(live: bool) -> Rectangle {
         .width(MONITOR_WIDTH)
         .height(22.0)
         .fill(palette().panel_soft)
-        .radius(5.0)
+        .chip_corners()
         .border(1.0, accent(100))
         .align_child(Center, Center)
         .child(label("MON", 7.2, palette().ink));
@@ -950,7 +958,7 @@ fn status_panel(live: bool) -> Rectangle {
     let width = STATUS_EDGE * 2.0
         + item_widths.iter().sum::<f32>()
         + items.len().saturating_sub(1) as f32 * STATUS_GAP;
-    panel(width, End, Row::new(items).gap(STATUS_GAP))
+    panel(Panel::Status, width, End, Row::new(items).gap(STATUS_GAP))
 }
 
 fn input_region(menu_open: bool) -> Vec<InputArea> {

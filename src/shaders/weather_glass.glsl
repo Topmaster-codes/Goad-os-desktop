@@ -4,7 +4,7 @@
 // Clear everywhere else. The drops themselves are weather_particles.glsl's.
 
 // a glowing line round a box, brightest at its round corners, with a spark of
-// light travelling round it
+// light travelling round it; the pointer over the menu brightens all of it
 void neon(vec2 p, vec4 box, float which) {
     vec2 half_size = box.zw * 0.5;
     vec2 from = p - box.xy - half_size;
@@ -19,13 +19,14 @@ void neon(vec2 p, vec4 box, float which) {
     float corner = exp(-first / 62.0) + exp(-last / 62.0);
     float around = atan(from.y / half_size.y, from.x / half_size.x) / 6.28318;
     float spark = pow(max(1.0 - abs(fract(around - values[0].x * 0.11 + which * 0.27) - 0.5) * 9.0, 0.0), 2.0);
-    float thick = first < 34.0 || last < 34.0 ? 2.1 : 0.9;
+    float hover = values[11].x;
+    float thick = (first < 34.0 || last < 34.0 ? 2.1 : 0.9) + 0.5 * hover;
     float line = 1.0 - smoothstep(thick - 0.5, thick + 0.5, abs(away));
     float glow = exp(-abs(away) / (away > 0.0 ? 5.5 : 2.5));
     // the lightning makes the whole line blaze
     float lit = strike().x;
-    lay(theme_bright(), glow * min(0.05 + 0.34 * corner + 0.4 * spark + 0.9 * lit, 1.0));
-    lay(mix(theme_bright(), theme_pale(), max(spark, lit)), line * min(0.2 + 0.9 * corner + spark + lit, 1.0));
+    lay(theme_bright(), glow * min(0.05 + 0.34 * corner + 0.4 * spark + 0.9 * lit + 0.3 * hover, 1.0));
+    lay(mix(theme_bright(), theme_pale(), max(max(spark, lit), 0.6 * hover)), line * min(0.2 + 0.9 * corner + spark + lit + 0.6 * hover, 1.0));
 }
 
 // the water lying along a top edge: a flat band with a slow, even swell
