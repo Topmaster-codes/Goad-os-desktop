@@ -89,17 +89,17 @@ fn accent(alpha: u8) -> Color {
     let color = palette().accent;
     Color::rgba(color.red(), color.green(), color.blue(), alpha)
 }
-const BAR_HEIGHT: f32 = 34.0;
+const BAR_HEIGHT: f32 = 30.0;
 // The gap above the resting bar. It is inside the window, which starts at the
 // screen's top edge: a margin on the window would cut the slides off below it.
 const TOP_MARGIN: i32 = 3;
-const PANEL_HEIGHT: f32 = 32.0;
+const PANEL_HEIGHT: f32 = 28.0;
 // The bar's window is taller than the bar so its menus have room to grow into
 // (springs overshoot a little). Only the bar strip, plus a menu while it is
 // open, takes the pointer.
 const BAR_WINDOW_HEIGHT: f32 = 660.0;
 // the right-hand panel, whose NTF chip stretches into the notification list
-const STATUS_EDGE: f32 = 5.0;
+const STATUS_EDGE: f32 = 12.0;
 const STATUS_GAP: f32 = 2.0;
 const MONITOR_WIDTH: f32 = 34.0;
 const POWER_WIDTH: f32 = 28.0;
@@ -407,9 +407,9 @@ set -u
 # BAR_REVEAL_PX and BAR_BOTTOM_PX come from TOP_MARGIN and the bar height in
 # main.rs. Fall back to the current layout if they are missing or not numbers.
 reveal="${BAR_REVEAL_PX:-3}"
-bottom="${BAR_BOTTOM_PX:-37}"
+bottom="${BAR_BOTTOM_PX:-33}"
 case "$reveal$bottom" in
-    *[!0-9]*) reveal=3; bottom=37 ;;
+    *[!0-9]*) reveal=3; bottom=33 ;;
 esac
 
 # If Hyprland is temporarily unavailable, fail open (show the bar).
@@ -530,6 +530,7 @@ fn metric_chip(value: String) -> Rectangle {
         .height(22.0)
         .fill(palette().panel_soft)
         .radius(5.0)
+        .border(1.0, accent(80))
         .align_child(Center, Center)
         .child(label(value, 8.0, palette().ink))
 }
@@ -580,6 +581,7 @@ fn workspace_panel() -> Rectangle {
             .height(22.0)
             .fill(fill)
             .radius(5.0)
+            .border(1.0, accent(90))
             .align_child(Center, Center)
             .child(label(format!("{index}"), 10.0, text_color));
         let cell = pressable(cell, ("workspace", id as u32), 0.16, move || {
@@ -599,7 +601,7 @@ fn workspace_panel() -> Rectangle {
     let_go_if_moved(shown);
 
     // CPU/RAM + 19px per actual workspace, gaps, and inner edge padding.
-    let width = 97.0 + workspace_count as f32 * 22.0;
+    let width = STATUS_EDGE * 2.0 + 87.0 + workspace_count as f32 * 22.0;
     panel(Panel::Workspaces, width, Start, Row::new(cells).gap(3.0))
 }
 
@@ -710,6 +712,7 @@ fn network_chip(live: bool) -> Option<Rectangle> {
         .height(22.0)
         .fill(palette().panel_soft)
         .radius(5.0)
+        .border(1.0, accent(80))
         .align_child(Center, Center)
         .child(label("NETD ON", 8.2, palette().accent));
     Some(script_button(chip, "network-manager-menu", live))
@@ -759,6 +762,7 @@ fn battery_chip() -> Option<Rectangle> {
             .height(22.0)
             .fill(palette().panel_soft)
             .radius(5.0)
+            .border(1.0, accent(80))
             .align_child(Center, Center)
             .child(label(
                 format!("BAT {percent:02}%{marker}"),
@@ -893,6 +897,7 @@ fn power_chip(live: bool) -> Option<Rectangle> {
         .height(22.0)
         .fill(palette().panel_soft)
         .radius(7.0)
+        .border(1.0, accent(100))
         .align_child(Center, Center)
         .child(label(value, 7.2, color));
     Some(script_button(chip, "power-profile-menu", live))
@@ -904,6 +909,7 @@ fn power_menu_button(live: bool) -> Rectangle {
         .height(22.0)
         .fill(palette().panel_soft)
         .radius(5.0)
+        .border(1.0, accent(120))
         .align_child(Center, Center)
         .child(label("⏻", 12.0, palette().accent));
     script_button(chip, "power-menu", live)
@@ -915,6 +921,7 @@ fn monitor_button(live: bool) -> Rectangle {
         .height(22.0)
         .fill(palette().panel_soft)
         .radius(5.0)
+        .border(1.0, accent(100))
         .align_child(Center, Center)
         .child(label("MON", 7.2, palette().ink));
     script_button(chip, "monitor-manager-menu", live)

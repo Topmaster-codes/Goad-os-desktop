@@ -474,7 +474,7 @@ pub fn view(frame: Frame) -> Rectangle {
         let tint = mix(theme::BAR_TINT, theme::MENU_TINT, shape);
         theme::dressed(chip, Panel::Notices, corners, base, tint)
     } else {
-        chip.fill(base).radius(CHIP_RADIUS)
+        chip.fill(base).radius(CHIP_RADIUS).border(1.0, accent(80))
     };
     // Open, it swallows clicks so they don't reach the buttons hidden under it;
     // only the header closes it.

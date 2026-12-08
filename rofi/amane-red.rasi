@@ -17,7 +17,7 @@ configuration {
 window {
     location: north;
     anchor: north;
-    y-offset: 44px;
+    y-offset: 40px;
     width: 600px;
     border: 1px;
     border-color: #c4234596;

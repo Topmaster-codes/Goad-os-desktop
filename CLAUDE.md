@@ -67,7 +67,9 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   bar angled like the weather boxes, right bar and notification menu mirrored.
   The user wants the clock pill (radius 8, open 18, brackets on all four
   corners) and every button in the bar and menus as plain rounded rectangles,
-  not angled or pill-shaped; buttons in the bar have no border at all. The
+  not angled or pill-shaped; buttons in the bar keep their plain 1px accent
+  outline, not the bracketed border. The side bars have 12px inside each end
+  (`STATUS_EDGE`) and the bar stays 30px tall. The
   weather page's temperature box is round and bracketed at all four corners
   (`all_round` in `weather_common.glsl`). New panels go through `dressed` and
   `lights_up`. `edge.glsl` must not contain the word `time`,
