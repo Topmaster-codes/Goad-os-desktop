@@ -182,8 +182,8 @@ pub fn view(open: bool) -> Rectangle {
         // the thunder jolts the whole menu
         .translate(shake.0, shake.1)
         .child(Stack::new(faces));
-    // round all over, so every corner is the same
-    let round = mix(theme::PILL_ROUND, theme::MENU_ROUND, reveal);
+    // every corner is the same
+    let round = mix(theme::PILL_ROUND, theme::PILL_OPEN_ROUND, reveal);
     let tint = mix(theme::BAR_TINT, theme::MENU_TINT, reveal);
     pill = theme::dressed(pill, Panel::Menu, (round, round), palette().panel, tint);
     pill = theme::lights_up(pill, Panel::Menu);

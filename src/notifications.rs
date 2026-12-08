@@ -24,7 +24,7 @@ use crate::{BAR_HEIGHT, PANEL_HEIGHT, accent, label, palette};
 // The NTF chip's place in the bar. status_panel leaves a gap exactly there.
 pub const CHIP_WIDTH: f32 = 48.0;
 pub const CHIP_HEIGHT: f32 = 22.0;
-const CHIP_RADIUS: f32 = 8.0;
+const CHIP_RADIUS: f32 = 5.0;
 const CHIP_TOP: f32 = (BAR_HEIGHT - CHIP_HEIGHT) / 2.0;
 // from the bar's right edge: the panel's inner edge and the two buttons after it
 const CHIP_RIGHT: f32 =
@@ -469,13 +469,13 @@ pub fn view(frame: Frame) -> Rectangle {
     let chip = if shape > 0.01 {
         let corners = (
             mix(CHIP_RADIUS, theme::MENU_ROUND, shape),
-            mix(theme::BAR_SHARP, theme::MENU_SHARP, shape),
+            mix(CHIP_RADIUS, theme::MENU_SHARP, shape),
         );
         let tint = mix(theme::BAR_TINT, theme::MENU_TINT, shape);
         theme::dressed(chip, Panel::Notices, corners, base, tint)
     } else {
         // it sits in the status panel, and lights up with it
-        chip.fill(base).bar_button(Panel::Status)
+        chip.fill(base).bar_button(Panel::Status, CHIP_RADIUS)
     };
     // Open, it swallows clicks so they don't reach the buttons hidden under it;
     // only the header closes it.

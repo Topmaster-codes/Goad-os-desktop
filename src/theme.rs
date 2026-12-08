@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The look the bar and its menus share with the weather page's boxes: tinted
-//! glass that takes up the accent toward the bottom, and a glowing edge that
-//! brightens under the pointer. The left panel is round at the top left and
-//! bottom right like those boxes, the right one mirrors it, and the middle is
-//! round all over.
+//! glass that takes up the accent toward the bottom, and their bracketed border,
+//! which brightens under the pointer. The left panel is round at the top left and
+//! bottom right like those boxes and the right one mirrors it; the middle and
+//! the buttons are plain rounded rectangles.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,14 +16,12 @@ use crate::morph::Spring;
 use crate::{accent, palette};
 
 // the corners of a panel in the bar, and of the menu it grows into
-pub const PILL_ROUND: f32 = 14.0;
+pub const PILL_ROUND: f32 = 8.0;
+pub const PILL_OPEN_ROUND: f32 = 18.0;
 pub const BAR_ROUND: f32 = 12.0;
 pub const BAR_SHARP: f32 = 3.0;
 pub const MENU_ROUND: f32 = 22.0;
 pub const MENU_SHARP: f32 = 4.0;
-// the corners of the bar's buttons
-const CHIP_ROUND: f32 = 8.0;
-const CHIP_SHARP: f32 = 2.0;
 // how much accent the bottom takes up: less on a tall menu, behind its content
 pub const BAR_TINT: f32 = 0.45;
 pub const MENU_TINT: f32 = 0.2;
@@ -52,12 +50,12 @@ impl Panel {
         }
     }
 
-    // how much of the corner light each of them takes
+    // which of its corners have a bracket
     fn lights(self) -> [f32; 4] {
         match self {
             Self::Workspaces => [1.0, 0.0, 1.0, 0.0],
             Self::Status | Self::Notices => [0.0, 1.0, 0.0, 1.0],
-            Self::Menu => [0.6; 4],
+            Self::Menu => [1.0; 4],
         }
     }
 }
@@ -162,7 +160,7 @@ fn edge_shader() -> Option<&'static Path> {
 }
 
 // as shaders/edge.glsl lists them
-fn edge_values(panel: Panel, radii: [f32; 4], glow: f32, button: bool) -> Vec<[f32; 4]> {
+fn edge_values(panel: Panel, radii: [f32; 4], glow: f32) -> Vec<[f32; 4]> {
     static START: OnceLock<Instant> = OnceLock::new();
     let run = START.get_or_init(Instant::now).elapsed().as_secs_f32();
     let part = |channel: u8| f32::from(channel) / 255.0;
@@ -177,30 +175,24 @@ fn edge_values(panel: Panel, radii: [f32; 4], glow: f32, button: bool) -> Vec<[f
     vec![
         radii,
         panel.lights(),
-        [
-            glow,
-            (run * SPARK_SPEED).fract(),
-            if button { 1.0 } else { 0.0 },
-            0.0,
-        ],
+        [glow, (run * SPARK_SPEED).fract(), 0.0, 0.0],
         rgb(palette().accent),
         rgb(palette().bright),
     ]
 }
 
-// the glowing edge round a body that already has these corners
-fn edged(body: Rectangle, panel: Panel, radii: [f32; 4], button: bool) -> Rectangle {
+// the border round a body that already has these corners
+fn edged(body: Rectangle, panel: Panel, radii: [f32; 4]) -> Rectangle {
     match edge_shader() {
-        Some(shader) => {
-            body.shader(shader)
-                .shader_values(edge_values(panel, radii, glow(panel), button))
-        }
+        Some(shader) => body
+            .shader(shader)
+            .shader_values(edge_values(panel, radii, glow(panel))),
         None => body.border(1.0, palette().edge),
     }
 }
 
-// Gives a rectangle a panel's corners, glass and glowing edge. The edge lights
-// only where `lights_up` has been put.
+// Gives a rectangle a panel's corners, glass and border. The border lights only
+// where `lights_up` has been put.
 pub fn dressed(
     rectangle: Rectangle,
     panel: Panel,
@@ -210,17 +202,17 @@ pub fn dressed(
 ) -> Rectangle {
     let radii = panel.radii(round, sharp);
     let body = cornered(rectangle.fill(glass(base, tint)), radii);
-    edged(body, panel, radii, false)
+    edged(body, panel, radii)
 }
 
-// a button in the bar, with its panel's corners and edge, lit along with it
+// a rounded button in the bar, with its panel's border, lit along with it
 pub trait BarButton {
-    fn bar_button(self, panel: Panel) -> Self;
+    fn bar_button(self, panel: Panel, radius: f32) -> Self;
 }
 
 impl BarButton for Rectangle {
-    fn bar_button(self, panel: Panel) -> Self {
-        let radii = panel.radii(CHIP_ROUND, CHIP_SHARP);
-        edged(cornered(self, radii), panel, radii, true)
+    fn bar_button(self, panel: Panel, radius: f32) -> Self {
+        let radii = [radius; 4];
+        edged(cornered(self, radii), panel, radii)
     }
 }
