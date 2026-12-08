@@ -33,7 +33,7 @@ const TEST_ROW: f32 = 36.0;
 // the strip along the top, which folds the menu like the center menu's header
 const TOP_STRIP: f32 = 48.0;
 // the boxes' corners, which weather_glass.glsl follows: round at the top left and
-// bottom right, cut close at the other two
+// bottom right, cut close at the other two (the temperature box is round at all)
 const ROUND: f32 = 22.0;
 const SHARP: f32 = 4.0;
 // rain, snow or motes: enough to fill the page and little work for the GPU
@@ -513,7 +513,13 @@ fn card(
         .border(1.0, accent(110))
         .align_child(Center, Center)
         .child(child);
-    let body = angled(body, ROUND.min(place.height / 2.0), SHARP);
+    let round = ROUND.min(place.height / 2.0);
+    // the temperature box, the first, is the same at all four corners
+    let body = if index == 0 {
+        body.radius(round)
+    } else {
+        angled(body, round, SHARP)
+    };
     at(
         place,
         arriving(

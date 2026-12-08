@@ -2,8 +2,8 @@
 //! The look the bar and its menus share with the weather page's boxes: tinted
 //! glass that takes up the accent toward the bottom, and their bracketed border,
 //! which brightens under the pointer. The left panel is round at the top left and
-//! bottom right like those boxes and the right one mirrors it; the middle and
-//! the buttons are plain rounded rectangles.
+//! bottom right like those boxes and the right one mirrors it; the middle is a
+//! plain rounded rectangle.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -203,16 +203,4 @@ pub fn dressed(
     let radii = panel.radii(round, sharp);
     let body = cornered(rectangle.fill(glass(base, tint)), radii);
     edged(body, panel, radii)
-}
-
-// a rounded button in the bar, with its panel's border, lit along with it
-pub trait BarButton {
-    fn bar_button(self, panel: Panel, radius: f32) -> Self;
-}
-
-impl BarButton for Rectangle {
-    fn bar_button(self, panel: Panel, radius: f32) -> Self {
-        let radii = [radius; 4];
-        edged(cornered(self, radii), panel, radii)
-    }
 }

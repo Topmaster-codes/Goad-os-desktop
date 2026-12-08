@@ -67,8 +67,10 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   bar angled like the weather boxes, right bar and notification menu mirrored.
   The user wants the clock pill (radius 8, open 18, brackets on all four
   corners) and every button in the bar and menus as plain rounded rectangles,
-  not angled or pill-shaped. New panels go through `dressed` and `lights_up`,
-  bar buttons through `bar_button`. `edge.glsl` must not contain the word `time`,
+  not angled or pill-shaped; buttons in the bar have no border at all. The
+  weather page's temperature box is round and bracketed at all four corners
+  (`all_round` in `weather_common.glsl`). New panels go through `dressed` and
+  `lights_up`. `edge.glsl` must not contain the word `time`,
   or Amane redraws the bar without end; the glass shader reads the glow from
   `values[11]`.
 - `src/main.rs`: the rest of the bar. `Palette` (blue/red), `Service` structs (clock,

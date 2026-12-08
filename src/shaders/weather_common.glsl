@@ -60,7 +60,7 @@ float covered(float away) {
 }
 
 // the corners of the page's boxes: round at the top left and bottom right, cut
-// close at the others
+// close at the others, except the temperature box, which is round at all four
 const float ROUND = 22.0;
 const float SHARP = 4.0;
 
@@ -69,10 +69,15 @@ float round_of(vec4 box) {
     return min(ROUND, box.w * 0.5);
 }
 
+// whether this is the temperature box, the first of the cards
+bool all_round(vec4 box) {
+    return box.x == values[5].x && box.z == values[5].z;
+}
+
 // how high a box's top edge is at x, following its corners
 float top_edge(vec4 box, float x) {
     bool left = x - box.x < box.z * 0.5;
-    float r = left ? round_of(box) : SHARP;
+    float r = left || all_round(box) ? round_of(box) : SHARP;
     float into = clamp(left ? r - (x - box.x) : r - (box.x + box.z - x), 0.0, r);
     return box.y + r - sqrt(r * r - into * into);
 }

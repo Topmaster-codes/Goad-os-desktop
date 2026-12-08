@@ -8,7 +8,8 @@
 void neon(vec2 p, vec4 box, float which) {
     vec2 half_size = box.zw * 0.5;
     vec2 from = p - box.xy - half_size;
-    float r = (from.x < 0.0) == (from.y < 0.0) ? round_of(box) : SHARP;
+    bool even = all_round(box);
+    float r = even || (from.x < 0.0) == (from.y < 0.0) ? round_of(box) : SHARP;
     vec2 q = abs(from) - half_size + vec2(r);
     float away = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
     if (away > 22.0 || away < -9.0) {
@@ -17,10 +18,18 @@ void neon(vec2 p, vec4 box, float which) {
     float first = length(p - box.xy);
     float last = length(p - box.xy - box.zw);
     float corner = exp(-first / 62.0) + exp(-last / 62.0);
+    // how far the nearest bracketed corner is
+    float near = min(first, last);
+    if (even) {
+        float right = length(p - box.xy - vec2(box.z, 0.0));
+        float left = length(p - box.xy - vec2(0.0, box.w));
+        corner += exp(-right / 62.0) + exp(-left / 62.0);
+        near = min(near, min(right, left));
+    }
     float around = atan(from.y / half_size.y, from.x / half_size.x) / 6.28318;
     float spark = pow(max(1.0 - abs(fract(around - values[0].x * 0.11 + which * 0.27) - 0.5) * 9.0, 0.0), 2.0);
     float hover = values[11].x;
-    float thick = (first < 34.0 || last < 34.0 ? 2.1 : 0.9) + 0.5 * hover;
+    float thick = (near < 34.0 ? 2.1 : 0.9) + 0.5 * hover;
     float line = 1.0 - smoothstep(thick - 0.5, thick + 0.5, abs(away));
     float glow = exp(-abs(away) / (away > 0.0 ? 5.5 : 2.5));
     // the lightning makes the whole line blaze

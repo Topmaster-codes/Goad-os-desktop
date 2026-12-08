@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The border of the weather page's boxes, as neon() in weather_glass.glsl draws
-// it, round the bar's panels, buttons and menus: a thin line with a thick bracket
+// it, round the bar's panels and menus: a thin line with a thick bracket
 // and a glow at each lit corner. Under the pointer the whole line brightens and a
 // spark runs round it.
 //
@@ -50,7 +50,7 @@ void main() {
     float spark = pow(max(1.0 - abs(fract(around - values[2].y) - 0.5) * 9.0, 0.0), 2.0) * hover;
 
     // All of it lies inside, so it is as wide as both halves of the weather's
-    // line on a big box, and finer on the bar's panels and buttons.
+    // line on a big box, and finer on the bar's panels.
     float thick = clamp(size.y * 0.08, 1.8, 4.2);
     float thin = clamp(size.y * 0.04, 1.0, 1.8);
     float wide = (near < arm ? thick : thin) + 0.3 * hover;

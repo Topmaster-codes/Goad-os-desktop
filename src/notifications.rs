@@ -18,7 +18,7 @@ use crate::center_menu::button;
 use crate::dates;
 use crate::morph::{Morph, Spring, mix, ramp};
 use crate::reminders::{self, Reminders};
-use crate::theme::{self, BarButton, Panel};
+use crate::theme::{self, Panel};
 use crate::{BAR_HEIGHT, PANEL_HEIGHT, accent, label, palette};
 
 // The NTF chip's place in the bar. status_panel leaves a gap exactly there.
@@ -474,8 +474,7 @@ pub fn view(frame: Frame) -> Rectangle {
         let tint = mix(theme::BAR_TINT, theme::MENU_TINT, shape);
         theme::dressed(chip, Panel::Notices, corners, base, tint)
     } else {
-        // it sits in the status panel, and lights up with it
-        chip.fill(base).bar_button(Panel::Status, CHIP_RADIUS)
+        chip.fill(base).radius(CHIP_RADIUS)
     };
     // Open, it swallows clicks so they don't reach the buttons hidden under it;
     // only the header closes it.
