@@ -95,7 +95,7 @@ hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = tr
 hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
 
 -- screenshots
-hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("hyprshot -m window"))
+hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("hyprshot -m region"))
 
 --------------------------------
 ---- WINDOWS AND WORKSPACES ----
