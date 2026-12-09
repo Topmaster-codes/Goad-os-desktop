@@ -27,7 +27,7 @@ use amane::{
     Stack, Start, Text, Vertical, Widget, Workspaces, Zone, request_frame,
 };
 
-use crate::bounce::{self, pressable};
+use crate::bounce::pressable;
 use crate::center_menu::NowPlaying;
 use crate::reminders::Reminders;
 use crate::theme::Panel;
