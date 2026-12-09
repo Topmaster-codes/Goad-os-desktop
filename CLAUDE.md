@@ -61,6 +61,21 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   with `input_region`, so the `amane-bar` layer rule needs `no_anim` and the bar
   animates its own slides.
   Don't run processes inside a view or while holding a service's write lock.
+- `src/theme.rs`: the look shared by the bar, its menus and the weather boxes
+  (accent glass and the weather boxes' bracketed border, drawn by
+  `shaders/edge.glsl`, brighter under the pointer). Shape follows `Panel`: left
+  bar angled like the weather boxes, right bar and notification menu mirrored.
+  The user wants the clock pill (radius 8, open 18, brackets on all four
+  corners) and every button in the bar and menus as plain rounded rectangles,
+  not angled or pill-shaped; buttons in the bar keep their plain 1px accent
+  outline, not the bracketed border. The side bars have 12px inside each end
+  (`STATUS_EDGE`) and the bar stays 30px tall. The
+  weather page's temperature box is round and bracketed at all four corners
+  (`all_round` in `weather_common.glsl`). New panels go through `dressed` and
+  `lights_up`; the pill's border draws in (`slim`) under the weather page, which
+  the user found crowded. `edge.glsl` must not contain the word `time`,
+  or Amane redraws the bar without end; the glass shader reads the glow from
+  `values[11]`.
 - `src/main.rs`: the rest of the bar. `Palette` (blue/red), `Service` structs (clock,
   CPU/RAM, networkd, power daemon), chips and panels, `bar()`,
   `main()`. Buttons run scripts through `launch_amane_script(name)`: audio-device-menu,
@@ -191,8 +206,11 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
    `cargo test -p amane-shell`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
    and `py_compile` of the two Python scripts only. Run `bash -n` on any script you touch.
-4. **Rofi:** the user runs plain `rofi` 2.0.0. Rofi 2.1.1 broke the squash/stretch
-   resize animation when the number of listed items changes.
+4. **Rofi:** the user runs plain `rofi` 2.1.2; a flag fixed the squash/stretch resize
+   animation that 2.1.1 broke. Which flag is unconfirmed: both themes set
+   `click-to-exit: false`, which 2.1.0 turned on for Wayland, so keep it. The themes draw the bar's
+   bracketed outline from borders alone: `head`, `body` and `foot` each draw their
+   part, so new widgets go inside `body`.
 5. **Video wallpapers:** one mpvpaper process per monitor, tracked by PID file.
    Overrides: `AMANE_MPVPAPER_OPTIONS`, `AMANE_MPVPAPER_ARGS`. `--auto-pause` is opt-in
    because its syntax differs between mpvpaper versions.

@@ -6,6 +6,7 @@ mod dates;
 mod morph;
 mod notifications;
 mod reminders;
+mod theme;
 mod visualizer;
 mod weather;
 mod weather_app;
@@ -29,6 +30,7 @@ use amane::{
 use crate::bounce::pressable;
 use crate::center_menu::NowPlaying;
 use crate::reminders::Reminders;
+use crate::theme::Panel;
 use crate::weather::Weather;
 
 #[derive(Clone, Copy)]
@@ -97,7 +99,7 @@ const PANEL_HEIGHT: f32 = 28.0;
 // open, takes the pointer.
 const BAR_WINDOW_HEIGHT: f32 = 660.0;
 // the right-hand panel, whose NTF chip stretches into the notification list
-const STATUS_EDGE: f32 = 5.0;
+const STATUS_EDGE: f32 = 12.0;
 const STATUS_GAP: f32 = 2.0;
 const MONITOR_WIDTH: f32 = 34.0;
 const POWER_WIDTH: f32 = 28.0;
@@ -499,13 +501,15 @@ fn label(value: impl Into<String>, size: f32, color: Color) -> Text {
 
 // Hyprland supplies the backdrop blur through the amane-bar layer rule.
 // Keep the widget fill translucent and do not apply Amane's own blur here.
-fn panel(width: f32, horizontal: impl Into<Align>, child: impl Widget + 'static) -> Rectangle {
-    Rectangle::new()
+fn panel(
+    which: Panel,
+    width: f32,
+    horizontal: impl Into<Align>,
+    child: impl Widget + 'static,
+) -> Rectangle {
+    let body = Rectangle::new()
         .width(width)
         .height(PANEL_HEIGHT)
-        .fill(palette().panel)
-        .radius(8.0)
-        .border(1.0, palette().edge)
         .opacity(1.0)
         .padding(Padding {
             top: 1.0,
@@ -514,7 +518,10 @@ fn panel(width: f32, horizontal: impl Into<Align>, child: impl Widget + 'static)
             left: STATUS_EDGE,
         })
         .align_child(horizontal, Center)
-        .child(child)
+        .child(child);
+    let corners = (theme::BAR_ROUND, theme::BAR_SHARP);
+    let body = theme::dressed(body, which, corners, palette().panel, theme::BAR_TINT, 0.0);
+    theme::lights_up(body, which)
 }
 
 fn metric_chip(value: String) -> Rectangle {
@@ -594,8 +601,8 @@ fn workspace_panel() -> Rectangle {
     let_go_if_moved(shown);
 
     // CPU/RAM + 19px per actual workspace, gaps, and inner edge padding.
-    let width = 97.0 + workspace_count as f32 * 22.0;
-    panel(width, Start, Row::new(cells).gap(3.0))
+    let width = STATUS_EDGE * 2.0 + 87.0 + workspace_count as f32 * 22.0;
+    panel(Panel::Workspaces, width, Start, Row::new(cells).gap(3.0))
 }
 
 // Amane reports positive Scroll.y for downward scrolling. Raising the wheel
@@ -729,6 +736,7 @@ fn set_bar_hovered(hovering: bool) {
     BAR_HOVERED.store(hovering, Ordering::Relaxed);
     if !hovering {
         bounce::unhover();
+        theme::unhover();
     }
 }
 
@@ -950,7 +958,7 @@ fn status_panel(live: bool) -> Rectangle {
     let width = STATUS_EDGE * 2.0
         + item_widths.iter().sum::<f32>()
         + items.len().saturating_sub(1) as f32 * STATUS_GAP;
-    panel(width, End, Row::new(items).gap(STATUS_GAP))
+    panel(Panel::Status, width, End, Row::new(items).gap(STATUS_GAP))
 }
 
 fn input_region(menu_open: bool) -> Vec<InputArea> {

@@ -81,11 +81,10 @@ Rust crate dependencies, so it needs an internet connection and the system
 development libraries for Fontconfig, PulseAudio, Wayland, libxkbcommon, and
 Vulkan. Running the bar needs a Vulkan driver. Menus and services use Rofi, Mako, Hyprpaper,
 Hyprland utilities, PipeWire/WirePlumber (`wpctl` and `pw-dump`), Python 3,
-`flock`, `jq`, `notify-send`, and standard shell utilities. Use Rofi 2.0.0 if you
-want the menu resize animation; 2.1.1 breaks it. The installer lists any tools it
-can't find, with what each is for. `mpvpaper` is optional and only needed
-for video wallpapers. Optional themes are for Fastfetch,
-Qt5CT/Qt6CT, and HyprFM. The main-monitor picker also uses `xrandr` from
+`flock`, `jq`, `notify-send`, and standard shell utilities. The installer lists
+any tools it can't find, with what each is for. `mpvpaper` is optional and only
+needed for video wallpapers. Optional themes are for Fastfetch, Qt5CT/Qt6CT, and
+HyprFM. The main-monitor picker also uses `xrandr` from
 `xorg-xrandr`.
 
 Click the clock in the middle of the bar to stretch it into the center menu:

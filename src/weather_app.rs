@@ -19,6 +19,7 @@ use amane::{
 use crate::bounce::{self, Entrance, Since, arriving, pressable};
 use crate::center_menu::{self, button};
 use crate::morph::{Morph, Spring, ramp};
+use crate::theme::{self, Panel, angled, shader_dir};
 use crate::weather::{self, Day, Hour, Reading, Weather};
 use crate::weather_pointer::Pointer;
 use crate::weather_scene::{self, Conditions, Preview, Sky, Strike};
@@ -32,7 +33,7 @@ const TEST_ROW: f32 = 36.0;
 // the strip along the top, which folds the menu like the center menu's header
 const TOP_STRIP: f32 = 48.0;
 // the boxes' corners, which weather_glass.glsl follows: round at the top left and
-// bottom right, cut close at the other two
+// bottom right, cut close at the other two (the temperature box is round at all)
 const ROUND: f32 = 22.0;
 const SHARP: f32 = 4.0;
 // rain, snow or motes: enough to fill the page and little work for the GPU
@@ -284,15 +285,6 @@ const SKY: &str = include_str!("shaders/weather_sky.glsl");
 const GLASS: &str = include_str!("shaders/weather_glass.glsl");
 const MOVING: &str = include_str!("shaders/weather_particles.glsl");
 
-fn shader_dir() -> Option<PathBuf> {
-    let set = |name| std::env::var_os(name).filter(|value| !value.is_empty());
-    let base = set("XDG_RUNTIME_DIR")
-        .or_else(|| set("XDG_CACHE_HOME"))
-        .map(PathBuf::from)
-        .or_else(|| set("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
-    Some(base.join("amane-shaders"))
-}
-
 fn write_shader(path: &Path, body: &str) -> std::io::Result<()> {
     let partial = path.with_extension("part");
     fs::write(&partial, format!("{COMMON}\n{body}"))?;
@@ -494,15 +486,6 @@ fn glass_fill(alpha: u8) -> Color {
     Color::rgba(panel.red(), panel.green(), panel.blue(), alpha)
 }
 
-// round at the top left and bottom right, cut close at the others
-fn angled(rectangle: Rectangle, round: f32, sharp: f32) -> Rectangle {
-    rectangle
-        .radius_top_left(round)
-        .radius_top_right(sharp)
-        .radius_bottom_right(round)
-        .radius_bottom_left(sharp)
-}
-
 // smoked glass that takes up the theme's color toward the bottom
 fn card_fill() -> Gradient {
     Gradient::linear(
@@ -530,7 +513,13 @@ fn card(
         .border(1.0, accent(110))
         .align_child(Center, Center)
         .child(child);
-    let body = angled(body, ROUND.min(place.height / 2.0), SHARP);
+    let round = ROUND.min(place.height / 2.0);
+    // the temperature box, the first, is the same at all four corners
+    let body = if index == 0 {
+        body.radius(round)
+    } else {
+        angled(body, round, SHARP)
+    };
     at(
         place,
         arriving(
@@ -994,12 +983,15 @@ fn layers(shown: &Shown, arrived: Since, testing: bool, live: bool) -> Stack {
     ];
     // it takes no input, so clicks pass through the water to what is under it
     if let Some(shaders) = shaders {
+        // the glass also reads how lit the menu's edges are under the pointer
+        let mut glass = values.clone();
+        glass.push([theme::glow(Panel::Menu), 0.0, 0.0, 0.0]);
         layers.push(Box::new(
             Rectangle::new()
                 .width(WIDTH)
                 .height(height)
                 .shader(&shaders.glass)
-                .shader_values(values.clone()),
+                .shader_values(glass),
         ));
         layers.push(Box::new(particles(
             &shaders.particles,
@@ -1090,6 +1082,11 @@ layout(std430, set = 0, binding = 4) buffer Particles { Particle particles[]; };
             let source = format!("{INPUTS}{COMMON}\n{body}");
             check_glsl(name, ShaderStage::Fragment, &source);
         }
+        let edge = include_str!("shaders/edge.glsl");
+        check_glsl("edge", ShaderStage::Fragment, &format!("{INPUTS}{edge}"));
+        // the word alone would have Amane redraw the whole bar without end
+        let mut words = edge.split(|letter: char| !letter.is_alphanumeric() && letter != '_');
+        assert!(words.all(|word| word != "time"));
         let source = format!("{MOVING_INPUTS}{COMMON}\n{MOVING}");
         check_glsl("particles", ShaderStage::Compute, &source);
         let painter = naga::front::wgsl::parse_str(PAINTER)

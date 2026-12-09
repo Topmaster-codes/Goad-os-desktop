@@ -18,6 +18,7 @@ use crate::center_menu::button;
 use crate::dates;
 use crate::morph::{Morph, Spring, mix, ramp};
 use crate::reminders::{self, Reminders};
+use crate::theme::{self, Panel};
 use crate::{BAR_HEIGHT, PANEL_HEIGHT, accent, label, palette};
 
 // The NTF chip's place in the bar. status_panel leaves a gap exactly there.
@@ -35,7 +36,6 @@ const MAX_WIDTH: f32 = 390.0;
 const MIN_WIDTH: f32 = 220.0;
 const CLOCK_GAP: f32 = 8.0;
 const OPEN_TOP: f32 = (BAR_HEIGHT - PANEL_HEIGHT) / 2.0;
-const OPEN_RADIUS: f32 = 14.0;
 const SIDE: f32 = 10.0;
 const BOTTOM: f32 = 10.0;
 // reaches over the spot the chip was in, so clicking there again closes the list
@@ -461,12 +461,21 @@ pub fn view(frame: Frame) -> Rectangle {
     let chip = Rectangle::new()
         .width(width)
         .height(height)
-        .fill(Color::blend(palette().panel_soft, palette().panel, shape))
-        .radius(mix(CHIP_RADIUS, OPEN_RADIUS, shape))
-        .border(1.0, Color::blend(accent(80), palette().edge, shape))
         .align_child(End, Start)
         .clip()
         .child(Stack::new(faces));
+    let base = Color::blend(palette().panel_soft, palette().panel, shape);
+    // a button like the others while it sits in the bar, a panel once it grows
+    let chip = if shape > 0.01 {
+        let corners = (
+            mix(CHIP_RADIUS, theme::MENU_ROUND, shape),
+            mix(CHIP_RADIUS, theme::MENU_SHARP, shape),
+        );
+        let tint = mix(theme::BAR_TINT, theme::MENU_TINT, shape);
+        theme::dressed(chip, Panel::Notices, corners, base, tint, 0.0)
+    } else {
+        chip.fill(base).radius(CHIP_RADIUS).border(1.0, accent(80))
+    };
     // Open, it swallows clicks so they don't reach the buttons hidden under it;
     // only the header closes it.
     let chip = if frame.open {
@@ -494,7 +503,11 @@ pub fn view(frame: Frame) -> Rectangle {
             left: 0.0,
         })
         .align_child(End, Start)
-        .child(chip)
+        // around the chip, whose own hover is the bouncy button's
+        .child(theme::lights_up(
+            Rectangle::new().width(width).height(height).child(chip),
+            Panel::Notices,
+        ))
 }
 
 // the chip exactly as it sits in the bar

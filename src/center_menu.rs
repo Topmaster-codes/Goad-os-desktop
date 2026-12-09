@@ -15,16 +15,15 @@ use amane::{
 use crate::bounce::pressable;
 use crate::calendar;
 use crate::morph::{Morph, mix, ramp};
+use crate::theme::{self, Panel};
 use crate::visualizer::{self, Visualizer};
 use crate::weather::{self, Weather};
 use crate::weather_app;
 use crate::{BAR_HEIGHT, Clock, PANEL_HEIGHT, accent, label, palette};
 
 pub const CLOSED_WIDTH: f32 = 230.0;
-const CLOSED_RADIUS: f32 = 8.0;
 const OPEN_WIDTH: f32 = 420.0;
 const OPEN_HEIGHT: f32 = 238.0;
-const OPEN_RADIUS: f32 = 18.0;
 // where the pill sits inside the bar: centered in BAR_HEIGHT
 pub const PILL_TOP: f32 = (BAR_HEIGHT - PANEL_HEIGHT) / 2.0;
 pub const CONTENT_WIDTH: f32 = 388.0;
@@ -142,7 +141,6 @@ pub fn view(open: bool) -> Rectangle {
     let full_height = mix(OPEN_HEIGHT, page_height, growth.down);
     let width = mix(CLOSED_WIDTH, full_width, across);
     let height = mix(PANEL_HEIGHT, full_height, down).max(PANEL_HEIGHT - 4.0);
-    let radius = mix(CLOSED_RADIUS, OPEN_RADIUS, down.clamp(0.0, 1.0));
     let reveal = down.clamp(0.0, 1.0);
 
     // Every face is laid out at its final size and the growing pill uncovers
@@ -179,14 +177,25 @@ pub fn view(open: bool) -> Rectangle {
     let mut pill = Rectangle::new()
         .width(width)
         .height(height)
-        .fill(palette().panel)
-        .radius(radius)
-        .border(1.0, palette().edge)
         .align_child(Center, Start)
         .clip()
         // the thunder jolts the whole menu
         .translate(shake.0, shake.1)
         .child(Stack::new(faces));
+    // every corner is the same
+    let round = mix(theme::PILL_ROUND, theme::PILL_OPEN_ROUND, reveal);
+    let tint = mix(theme::BAR_TINT, theme::MENU_TINT, reveal);
+    // the border draws in as the weather's boxes arrive with borders of their own
+    let slim = growth.down.clamp(0.0, 1.0) * reveal;
+    pill = theme::dressed(
+        pill,
+        Panel::Menu,
+        (round, round),
+        palette().panel,
+        tint,
+        slim,
+    );
+    pill = theme::lights_up(pill, Panel::Menu);
     // Open, only the header closes it (see header), so a near miss on a control
     // does nothing.
     if !open {
