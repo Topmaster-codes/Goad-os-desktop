@@ -206,8 +206,11 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
    `cargo test -p amane-shell`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
    and `py_compile` of the two Python scripts only. Run `bash -n` on any script you touch.
-4. **Rofi:** the user runs plain `rofi` 2.0.0. Rofi 2.1.1 broke the squash/stretch
-   resize animation when the number of listed items changes.
+4. **Rofi:** the user runs plain `rofi` 2.1.2; a flag fixed the squash/stretch resize
+   animation that 2.1.1 broke. Which flag is unconfirmed: both themes set
+   `click-to-exit: false`, which 2.1.0 turned on for Wayland, so keep it. The themes draw the bar's
+   bracketed outline from borders alone: `head`, `body` and `foot` each draw their
+   part, so new widgets go inside `body`.
 5. **Video wallpapers:** one mpvpaper process per monitor, tracked by PID file.
    Overrides: `AMANE_MPVPAPER_OPTIONS`, `AMANE_MPVPAPER_ARGS`. `--auto-pause` is opt-in
    because its syntax differs between mpvpaper versions.

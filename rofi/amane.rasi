@@ -19,17 +19,89 @@ window {
     anchor: north;
     y-offset: 40px;
     width: 600px;
-    border: 1px;
-    border-color: #1e7a9896;
-    border-radius: 12px;
-    background-color: #0a2830d9;
-    padding: 12px;
+    padding: 0px;
+    border: 0px;
+    border-radius: 17px;
+    background-color: transparent;
+    background-image: linear-gradient(to top, #0e3845d9, #0a2830d9, #0a2830d9);
 }
 
+/* The outline is the bar's: a thin line with a thick bracket at each corner.
+   Rofi can't lay one box over another, so head, body and foot each draw their
+   part of it. */
 mainbox {
+    orientation: vertical;
+    children: [ head, body, foot ];
+    spacing: 0px;
+    background-color: transparent;
+}
+
+head, foot {
+    orientation: horizontal;
+    expand: false;
+    spacing: 0px;
+    background-color: transparent;
+}
+
+head {
+    children: [ corner-top-left, edge-top, corner-top-right ];
+}
+
+foot {
+    children: [ corner-bottom-left, edge-bottom, corner-bottom-right ];
+}
+
+/* a corner is 26px wide and 24px tall: its padding and its border */
+corner-top-left, corner-top-right, corner-bottom-left, corner-bottom-right {
+    expand: false;
+    width: 26px;
+    border-color: #62b7c9ff;
+    background-color: transparent;
+}
+
+corner-top-left {
+    padding: 21px 0px 0px 0px;
+    border: 3px 0px 0px 3px;
+    border-radius: 16px 0px 0px 0px;
+}
+
+corner-top-right {
+    padding: 21px 0px 0px 0px;
+    border: 3px 3px 0px 0px;
+    border-radius: 0px 16px 0px 0px;
+}
+
+corner-bottom-right {
+    padding: 21px 0px 0px 0px;
+    border: 0px 3px 3px 0px;
+    border-radius: 0px 0px 16px 0px;
+}
+
+corner-bottom-left {
+    padding: 21px 0px 0px 0px;
+    border: 0px 0px 3px 3px;
+    border-radius: 0px 0px 0px 16px;
+}
+
+edge-top {
+    border: 1px 0px 0px 0px;
+    border-color: #1e7a98b0;
+    background-color: transparent;
+}
+
+edge-bottom {
+    border: 0px 0px 1px 0px;
+    border-color: #1e7a98b0;
+    background-color: transparent;
+}
+
+body {
     orientation: vertical;
     children: [ inputbar, listview ];
     spacing: 10px;
+    padding: 0px 12px;
+    border: 0px 1px;
+    border-color: #1e7a98b0;
     background-color: transparent;
 }
 
