@@ -97,7 +97,7 @@ edge-bottom {
 
 body {
     orientation: vertical;
-    children: [ inputbar, listview ];
+    children: [ header, inputbar, listview ];
     spacing: 10px;
     padding: 0px 12px;
     border: 0px 1px;
@@ -105,18 +105,55 @@ body {
     background-color: transparent;
 }
 
-inputbar {
-    children: [ prompt, entry ];
+/* the mode or menu name, a rule, and how many entries match */
+header {
+    orientation: horizontal;
+    children: [ prompt, textbox-rule, num-filtered-rows, textbox-of, num-rows ];
     spacing: 8px;
-    padding: 9px 12px;
-    border: 1px;
-    border-color: #1e7a9896;
-    border-radius: 8px;
-    background-color: #103c48d9;
+    expand: false;
+    background-color: transparent;
 }
 
 prompt {
-    text-color: #1e7a98ff;
+    font: "JetBrainsMono Nerd Font 8";
+    text-color: #62b7c9ff;
+    background-color: transparent;
+}
+
+textbox-rule {
+    expand: true;
+    border: 0px 0px 1px 0px;
+    border-color: #1e7a98b0;
+    margin: 0px 0px 6px 0px;
+    background-color: transparent;
+}
+
+textbox-of {
+    str: "/";
+    font: "JetBrainsMono Nerd Font 8";
+    text-color: #84b1bcff;
+    background-color: transparent;
+}
+
+num-filtered-rows, num-rows {
+    font: "JetBrainsMono Nerd Font 8";
+    text-color: #84b1bcff;
+    background-color: transparent;
+}
+
+/* no outline: a soft fill under the entry */
+inputbar {
+    children: [ textbox-chevron, entry ];
+    spacing: 10px;
+    padding: 10px 14px;
+    border: 0px;
+    border-radius: 8px;
+    background-color: #1e7a9824;
+}
+
+textbox-chevron {
+    str: "›";
+    text-color: #62b7c9ff;
     background-color: transparent;
 }
 
@@ -133,18 +170,22 @@ listview {
     background-color: transparent;
 }
 
+/* the left border is there at rest too, unseen, so the text doesn't shift */
 element {
     padding: 8px 10px;
+    border: 0px 0px 0px 3px;
+    border-color: transparent;
     border-radius: 8px;
     background-color: transparent;
     text-color: #d8edf1ff;
 }
 
 element selected {
-    background-color: #1e7a987a;
+    background-color: #1e7a9847;
     text-color: #ffffffff;
-    border: 1px;
-    border-color: #62b7c98c;
+    border: 0px 0px 0px 3px;
+    border-color: #62b7c9ff;
+    border-radius: 0px 8px 8px 0px;
 }
 
 element-icon {

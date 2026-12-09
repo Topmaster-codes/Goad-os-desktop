@@ -464,7 +464,13 @@ pub fn view(frame: Frame) -> Rectangle {
         .align_child(End, Start)
         .clip()
         .child(Stack::new(faces));
-    let base = Color::blend(palette().panel_soft, palette().panel, shape);
+    // nothing at rest and the accent under the pointer, until it grows into a panel
+    let resting = Color::blend(
+        accent(0),
+        accent(95),
+        bounce::lit(("notifications-chip", 0)),
+    );
+    let base = Color::blend(resting, palette().panel, shape);
     // a button like the others while it sits in the bar, a panel once it grows
     let chip = if shape > 0.01 {
         let corners = (
@@ -474,7 +480,7 @@ pub fn view(frame: Frame) -> Rectangle {
         let tint = mix(theme::BAR_TINT, theme::MENU_TINT, shape);
         theme::dressed(chip, Panel::Notices, corners, base, tint, 0.0)
     } else {
-        chip.fill(base).radius(CHIP_RADIUS).border(1.0, accent(80))
+        chip.fill(base).radius(CHIP_RADIUS)
     };
     // Open, it swallows clicks so they don't reach the buttons hidden under it;
     // only the header closes it.

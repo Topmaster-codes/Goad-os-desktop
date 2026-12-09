@@ -67,8 +67,12 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   bar angled like the weather boxes, right bar and notification menu mirrored.
   The user wants the clock pill (radius 8, open 18, brackets on all four
   corners) and every button in the bar and menus as plain rounded rectangles,
-  not angled or pill-shaped; buttons in the bar keep their plain 1px accent
-  outline, not the bracketed border. The side bars have 12px inside each end
+  not angled or pill-shaped. Items in the bar have no outline: nothing at rest and
+  an accent fill under the pointer (`quiet` in `main.rs`, from `bounce::lit`), so
+  brackets are only on panels. CPU and memory are one chip with a segmented meter
+  (`metric_chip`; its width is `METRICS_WIDTH`). The user liked this look in a
+  render, so keep the bar showing less rather than more. The side bars have 12px
+  inside each end
   (`STATUS_EDGE`) and the bar stays 30px tall. The
   weather page's temperature box is round and bracketed at all four corners
   (`all_round` in `weather_common.glsl`). New panels go through `dressed` and
@@ -210,7 +214,12 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
    animation that 2.1.1 broke. Which flag is unconfirmed: both themes set
    `click-to-exit: false`, which 2.1.0 turned on for Wayland, so keep it. The themes draw the bar's
    bracketed outline from borders alone: `head`, `body` and `foot` each draw their
-   part, so new widgets go inside `body`.
+   part, so new widgets go inside `body`. Inside it, `header` holds the menu or mode
+   name (`prompt`), a rule and the match count (`num-filtered-rows` / `num-rows`);
+   the field has a soft fill, no outline; the selected row is marked by a 3px bar on
+   its left (every row has an unseen 3px left border so text doesn't shift). The
+   theme can't be run in the sandbox: check changes against Rofi 2.1.2's drawing
+   code (`source/widgets/widget.c`) and the user's screen.
 5. **Video wallpapers:** one mpvpaper process per monitor, tracked by PID file.
    Overrides: `AMANE_MPVPAPER_OPTIONS`, `AMANE_MPVPAPER_ARGS`. `--auto-pause` is opt-in
    because its syntax differs between mpvpaper versions.

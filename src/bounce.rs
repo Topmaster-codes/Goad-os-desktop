@@ -168,6 +168,12 @@ fn lift(id: Id) -> f32 {
     spring.value
 }
 
+// How lit a button is under the pointer, 0 at rest to 1 on it: for the quiet
+// buttons, which have no outline and take a fill from the accent instead.
+pub fn lit(id: Id) -> f32 {
+    lift(id).clamp(0.0, 1.0)
+}
+
 // Makes a rectangle a bouncy button: it grows by `growth` (0.1 is a tenth) under
 // the pointer, and dips and springs back when clicked.
 pub fn pressable(
