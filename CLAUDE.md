@@ -119,7 +119,8 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   Fastfetch uses ANSI slots, so it follows Kitty.
 - `wallpapers/`: six designs in blue and red (`emblem`, `current`, `trench`, `sonar`,
   `swell`, and `rings` from the mockup), 2560x1440 WebP drawn by `build.py` (SVG
-  rendered with Playwright; rerun it rather than editing images). `install.sh` copies
+  rendered with Playwright; rerun it rather than editing images; `svg/` holds the
+  vector sources, rewritten by `build.py --svg wallpapers/svg`, and `install.sh` ignores it). `install.sh` copies
   them into `~/Pictures/wallpapers` when missing. While nothing is saved and
   `hyprpaper.conf` sets nothing, `default_wallpaper` (`wallpaper-lib`) shows the
   emblem in the theme's color, at login and on theme switch, without saving it. App
