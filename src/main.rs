@@ -22,9 +22,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use amane::{
-    Align, App, Battery, Center, Color, End, Full, Horizontal, InputArea, Key, Keyboard, Layer,
-    LayerWindow, Margin, Padding, Parent, Rectangle, Row, Scroll, Service, SpaceBetween, Stack,
-    Start, Text, Vertical, Widget, Workspaces, Zone, request_frame,
+    Align, App, Battery, Blend, Center, Color, End, Full, Horizontal, InputArea, Key, Keyboard,
+    Layer, LayerWindow, Margin, Padding, Parent, Rectangle, Row, Scroll, Service, SpaceBetween,
+    Stack, Start, Text, Vertical, Widget, Workspaces, Zone, request_frame,
 };
 
 use crate::bounce::pressable;
@@ -94,6 +94,8 @@ const BAR_HEIGHT: f32 = 30.0;
 // screen's top edge: a margin on the window would cut the slides off below it.
 const TOP_MARGIN: i32 = 3;
 const PANEL_HEIGHT: f32 = 28.0;
+// the CPU and memory chip: label, meter, load and memory
+const METRICS_WIDTH: f32 = 130.0;
 // The bar's window is taller than the bar so its menus have room to grow into
 // (springs overshoot a little). Only the bar strip, plus a menu while it is
 // open, takes the pointer.
@@ -524,15 +526,48 @@ fn panel(
     theme::lights_up(body, which)
 }
 
-fn metric_chip(value: String) -> Rectangle {
+// the fill of a button with no outline: nothing at rest, the accent under the pointer
+fn quiet(id: bounce::Id) -> Color {
+    Color::blend(accent(0), accent(95), bounce::lit(id))
+}
+
+// eight small segments, as many lit as the load fills
+fn meter(percent: u8) -> Row {
+    let lit = ((usize::from(percent) + 6) * 8 / 100).min(8);
+    let bright = palette().bright;
+    let segments = (0..8)
+        .map(|index| {
+            let color = if index < lit {
+                bright
+            } else {
+                Color::rgba(bright.red(), bright.green(), bright.blue(), 50)
+            };
+            Box::new(
+                Rectangle::new()
+                    .width(3.0)
+                    .height(10.0)
+                    .radius(1.0)
+                    .fill(color),
+            ) as Box<dyn Widget>
+        })
+        .collect();
+    Row::new(segments).gap(2.0).align(Center)
+}
+
+// the processor and memory in one chip, so the bar shows less at rest
+fn metric_chip(cpu: u8, ram: u8) -> Rectangle {
+    let cells: Vec<Box<dyn Widget>> = vec![
+        Box::new(label("CPU", 8.0, palette().muted)),
+        Box::new(meter(cpu)),
+        Box::new(label(format!("{cpu}%"), 8.0, palette().ink)),
+        Box::new(label(format!("RAM {ram}%"), 8.0, palette().ink)),
+    ];
     Rectangle::new()
-        .width(42.0)
+        .width(METRICS_WIDTH)
         .height(22.0)
-        .fill(palette().panel_soft)
-        .radius(5.0)
-        .border(1.0, accent(80))
+        .fill(accent(0))
         .align_child(Center, Center)
-        .child(label(value, 8.0, palette().ink))
+        .child(Row::new(cells).gap(5.0).align(Center))
 }
 
 // A cell that comes or goes moves the buttons after it, and a button moved from
@@ -551,14 +586,10 @@ fn let_go_if_moved(shown: Vec<i64>) {
 fn workspace_panel() -> Rectangle {
     let mut cells: Vec<Box<dyn Widget>> = Vec::new();
     let resources = ResourceStats::read();
-    cells.push(Box::new(metric_chip(format!(
-        "CPU {}%",
-        resources.cpu_percent
-    ))));
-    cells.push(Box::new(metric_chip(format!(
-        "RAM {}%",
-        resources.ram_percent
-    ))));
+    cells.push(Box::new(metric_chip(
+        resources.cpu_percent,
+        resources.ram_percent,
+    )));
     drop(resources);
     let workspaces = Workspaces::read();
     let mut shown = Vec::new();
@@ -573,7 +604,7 @@ fn workspace_panel() -> Rectangle {
         let (fill, text_color) = if focused {
             (palette().accent, Color::WHITE)
         } else {
-            (palette().panel_soft, palette().muted)
+            (quiet(("workspace", id as u32)), palette().muted)
         };
 
         let cell = Rectangle::new()
@@ -581,7 +612,6 @@ fn workspace_panel() -> Rectangle {
             .height(22.0)
             .fill(fill)
             .radius(5.0)
-            .border(1.0, accent(90))
             .align_child(Center, Center)
             .child(label(format!("{index}"), 10.0, text_color));
         let cell = pressable(cell, ("workspace", id as u32), 0.16, move || {
@@ -600,8 +630,8 @@ fn workspace_panel() -> Rectangle {
     drop(workspaces);
     let_go_if_moved(shown);
 
-    // CPU/RAM + 19px per actual workspace, gaps, and inner edge padding.
-    let width = STATUS_EDGE * 2.0 + 87.0 + workspace_count as f32 * 22.0;
+    // the chip + 19px per actual workspace, gaps, and inner edge padding.
+    let width = STATUS_EDGE * 2.0 + METRICS_WIDTH + workspace_count as f32 * 22.0;
     panel(Panel::Workspaces, width, Start, Row::new(cells).gap(3.0))
 }
 
@@ -710,9 +740,8 @@ fn network_chip(live: bool) -> Option<Rectangle> {
     let chip = Rectangle::new()
         .width(48.0)
         .height(22.0)
-        .fill(palette().panel_soft)
+        .fill(accent(0))
         .radius(5.0)
-        .border(1.0, accent(80))
         .align_child(Center, Center)
         .child(label("NETD ON", 8.2, palette().accent));
     Some(script_button(chip, "network-manager-menu", live))
@@ -725,7 +754,10 @@ fn script_button(chip: Rectangle, script: &'static str, live: bool) -> Rectangle
     if !live {
         return chip;
     }
-    pressable(chip, (script, 0), 0.12, move || launch_amane_script(script))
+    let id = (script, 0);
+    pressable(chip.fill(quiet(id)), id, 0.12, move || {
+        launch_amane_script(script)
+    })
 }
 
 // Hovering the bar or an open menu keeps the bar shown and the menu open. Only
@@ -760,9 +792,8 @@ fn battery_chip() -> Option<Rectangle> {
         Rectangle::new()
             .width(42.0)
             .height(22.0)
-            .fill(palette().panel_soft)
+            .fill(accent(0))
             .radius(5.0)
-            .border(1.0, accent(80))
             .align_child(Center, Center)
             .child(label(
                 format!("BAT {percent:02}%{marker}"),
@@ -895,9 +926,8 @@ fn power_chip(live: bool) -> Option<Rectangle> {
     let chip = Rectangle::new()
         .width(48.0)
         .height(22.0)
-        .fill(palette().panel_soft)
+        .fill(accent(0))
         .radius(7.0)
-        .border(1.0, accent(100))
         .align_child(Center, Center)
         .child(label(value, 7.2, color));
     Some(script_button(chip, "power-profile-menu", live))
@@ -907,9 +937,8 @@ fn power_menu_button(live: bool) -> Rectangle {
     let chip = Rectangle::new()
         .width(POWER_WIDTH)
         .height(22.0)
-        .fill(palette().panel_soft)
+        .fill(accent(0))
         .radius(5.0)
-        .border(1.0, accent(120))
         .align_child(Center, Center)
         .child(label("⏻", 12.0, palette().accent));
     script_button(chip, "power-menu", live)
@@ -919,9 +948,8 @@ fn monitor_button(live: bool) -> Rectangle {
     let chip = Rectangle::new()
         .width(MONITOR_WIDTH)
         .height(22.0)
-        .fill(palette().panel_soft)
+        .fill(accent(0))
         .radius(5.0)
-        .border(1.0, accent(100))
         .align_child(Center, Center)
         .child(label("MON", 7.2, palette().ink));
     script_button(chip, "monitor-manager-menu", live)
