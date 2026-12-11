@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The look the bar and its menus share with the weather page's boxes: tinted
-//! glass that takes up the accent toward the bottom, and their bracketed border,
-//! which brightens under the pointer. The left panel is round at the top left and
-//! bottom right like those boxes and the right one mirrors it; the middle is a
-//! plain rounded rectangle.
+//! The look the bar and its menus share: dark glass that lifts a little toward
+//! the bottom, a thin accent line, and a fine glowing bracket at the lit corners,
+//! all brighter under the pointer. The left panel is round at the top left and
+//! bottom right and the right one mirrors it; the middle is a plain rounded
+//! rectangle.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
-use amane::{Blend, Color, Gradient, Rectangle, request_frame};
+use amane::{Color, Gradient, Rectangle, request_frame};
 
 use crate::morph::Spring;
 use crate::{accent, palette};
@@ -20,13 +20,8 @@ pub const PILL_ROUND: f32 = 8.0;
 pub const PILL_OPEN_ROUND: f32 = 18.0;
 pub const BAR_ROUND: f32 = 12.0;
 pub const BAR_SHARP: f32 = 3.0;
-pub const MENU_ROUND: f32 = 22.0;
+pub const MENU_ROUND: f32 = 18.0;
 pub const MENU_SHARP: f32 = 4.0;
-// how much accent the bottom takes up: less on a tall menu, behind its content
-pub const BAR_TINT: f32 = 0.45;
-pub const MENU_TINT: f32 = 0.2;
-// how far round a panel the spark gets in a second
-const SPARK_SPEED: f32 = 0.11;
 
 const EDGE: &str = include_str!("shaders/edge.glsl");
 
@@ -98,8 +93,7 @@ pub fn glow(panel: Panel) -> f32 {
     let glow = &mut glows[panel as usize];
     let target = if glow.under_pointer { 1.0 } else { 0.0 };
     let easing = glow.spring.advance(target, 220.0, 30.0, Instant::now());
-    // the spark keeps running for as long as the pointer stays
-    if easing || glow.under_pointer {
+    if easing {
         request_frame();
     }
     glow.spring.value.clamp(0.0, 1.0)
@@ -122,10 +116,10 @@ pub fn angled(rectangle: Rectangle, round: f32, sharp: f32) -> Rectangle {
     cornered(rectangle, Panel::Workspaces.radii(round, sharp))
 }
 
-// glass of the base color that takes up the theme's accent toward the bottom
-fn glass(base: Color, tint: f32) -> Gradient {
-    let bottom = Color::blend(base, accent(base.alpha()), tint);
-    Gradient::linear(0.0, [(0.0, bottom), (0.6, base), (1.0, base)])
+// dark glass, lifted toward the bottom
+fn glass() -> Gradient {
+    let base = palette().panel;
+    Gradient::linear(0.0, [(0.0, palette().lo), (0.55, base), (1.0, base)])
 }
 
 // where the shaders built into the shell are written out, for Amane to load
@@ -161,8 +155,6 @@ fn edge_shader() -> Option<&'static Path> {
 
 // as shaders/edge.glsl lists them
 fn edge_values(panel: Panel, radii: [f32; 4], glow: f32, slim: f32) -> Vec<[f32; 4]> {
-    static START: OnceLock<Instant> = OnceLock::new();
-    let run = START.get_or_init(Instant::now).elapsed().as_secs_f32();
     let part = |channel: u8| f32::from(channel) / 255.0;
     let rgb = |color: Color| {
         [
@@ -175,7 +167,7 @@ fn edge_values(panel: Panel, radii: [f32; 4], glow: f32, slim: f32) -> Vec<[f32;
     vec![
         radii,
         panel.lights(),
-        [glow, (run * SPARK_SPEED).fract(), slim, 0.0],
+        [glow, slim, 0.0, 0.0],
         rgb(palette().accent),
         rgb(palette().bright),
     ]
@@ -188,7 +180,7 @@ fn edged(body: Rectangle, panel: Panel, radii: [f32; 4], slim: f32) -> Rectangle
             body.shader(shader)
                 .shader_values(edge_values(panel, radii, glow(panel), slim))
         }
-        None => body.border(1.0, palette().edge),
+        None => body.border(1.0, accent(115)),
     }
 }
 
@@ -198,11 +190,9 @@ pub fn dressed(
     rectangle: Rectangle,
     panel: Panel,
     (round, sharp): (f32, f32),
-    base: Color,
-    tint: f32,
     slim: f32,
 ) -> Rectangle {
     let radii = panel.radii(round, sharp);
-    let body = cornered(rectangle.fill(glass(base, tint)), radii);
+    let body = cornered(rectangle.fill(glass()), radii);
     edged(body, panel, radii, slim)
 }

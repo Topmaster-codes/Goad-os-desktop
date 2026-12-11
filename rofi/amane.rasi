@@ -1,16 +1,17 @@
 configuration {
     modi: "drun,run,window";
     show-icons: true;
-    drun-display-format: "{name}";
+    drun-display-format: "{name}\t<span size='smaller' foreground='#84b1bc'>{generic}</span>";
+    window-format: "{t:36}\t<span size='smaller' foreground='#84b1bc'>{c}</span>";
     display-drun: "Apps";
     display-run: "Run";
     display-window: "Windows";
-    font: "JetBrainsMono Nerd Font 10";
+    font: "JetBrainsMono Nerd Font 13px";
     click-to-exit: false;
 }
 
 * {
-    background-color: #0a2830d9;
+    background-color: transparent;
     text-color: #d8edf1ff;
 }
 
@@ -21,138 +22,208 @@ window {
     width: 600px;
     padding: 0px;
     border: 0px;
-    border-radius: 17px;
+    border-radius: 18px;
     background-color: transparent;
-    background-image: linear-gradient(to top, #0e3845d9, #0a2830d9, #0a2830d9);
+    background-image: linear-gradient(to top, #0f3a48d1, #0a2832d6, #0a2832d6);
 }
 
-/* The outline is the bar's: a thin line with a thick bracket at each corner.
-   Rofi can't lay one box over another, so head, body and foot each draw their
-   part of it. */
+/* The outline is the bar's. Its corners are pictures in assets/, which
+   rofi-single hands to head, foot, textbox-ticks and the chosen row: Rofi only
+   finds a picture by its full path. The struts keep each row's height fixed, so
+   that the pictures line up. */
 mainbox {
     orientation: vertical;
     children: [ head, body, foot ];
     spacing: 0px;
-    background-color: transparent;
 }
 
 head, foot {
     orientation: horizontal;
     expand: false;
     spacing: 0px;
-    background-color: transparent;
 }
 
 head {
-    children: [ corner-top-left, edge-top, corner-top-right ];
+    children: [ head-strut, header ];
 }
 
-foot {
-    children: [ corner-bottom-left, edge-bottom, corner-bottom-right ];
-}
-
-/* a corner is 26px wide and 24px tall: its padding and its border */
-corner-top-left, corner-top-right, corner-bottom-left, corner-bottom-right {
+head-strut {
     expand: false;
-    width: 26px;
-    border-color: #62b7c9ff;
-    background-color: transparent;
+    padding: 43px 0px 0px 0px;
 }
 
-corner-top-left {
-    padding: 21px 0px 0px 0px;
-    border: 3px 0px 0px 3px;
-    border-radius: 16px 0px 0px 0px;
+header {
+    orientation: horizontal;
+    spacing: 12px;
+    padding: 17px 19px 10px 37px;
+    children: [ prompt, textbox-ticks, count ];
 }
 
-corner-top-right {
-    padding: 21px 0px 0px 0px;
-    border: 3px 3px 0px 0px;
-    border-radius: 0px 16px 0px 0px;
+prompt {
+    font: "JetBrainsMono Nerd Font 10px";
+    text-color: #62b7c9ff;
+    text-transform: uppercase;
+    vertical-align: 0.5;
 }
 
-corner-bottom-right {
-    padding: 21px 0px 0px 0px;
-    border: 0px 3px 3px 0px;
-    border-radius: 0px 0px 16px 0px;
+textbox-ticks {
+    content: "";
+    expand: true;
+    font: "JetBrainsMono Nerd Font 10px";
 }
 
-corner-bottom-left {
-    padding: 21px 0px 0px 0px;
-    border: 0px 0px 3px 3px;
-    border-radius: 0px 0px 0px 16px;
+count {
+    orientation: horizontal;
+    expand: false;
+    spacing: 0px;
+    children: [ count-strut, num-filtered-rows, textbox-of, num-rows ];
 }
 
-edge-top {
-    border: 1px 0px 0px 0px;
-    border-color: #1e7a98b0;
-    background-color: transparent;
+count-strut {
+    expand: false;
+    padding: 16px 0px 0px 0px;
 }
 
-edge-bottom {
-    border: 0px 0px 1px 0px;
-    border-color: #1e7a98b0;
-    background-color: transparent;
+num-filtered-rows, textbox-of, num-rows {
+    expand: false;
+    font: "JetBrainsMono Nerd Font 11px";
+    text-color: #84b1bcff;
+    vertical-align: 0.5;
+}
+
+textbox-of {
+    content: " / ";
+    width: 3ch;
 }
 
 body {
     orientation: vertical;
-    children: [ inputbar, listview ];
+    children: [ inputbar, message, listview ];
     spacing: 10px;
-    padding: 0px 12px;
+    padding: 0px 18px;
     border: 0px 1px;
-    border-color: #1e7a98b0;
-    background-color: transparent;
+    border-color: #1e7a9873;
 }
 
 inputbar {
-    children: [ prompt, entry ];
-    spacing: 8px;
-    padding: 9px 12px;
-    border: 1px;
-    border-color: #1e7a9896;
+    children: [ input-strut, textbox-arrow, entry ];
+    spacing: 12px;
+    padding: 0px 14px 0px 4px;
     border-radius: 8px;
-    background-color: #103c48d9;
+    background-color: #1e7a9824;
 }
 
-prompt {
-    text-color: #1e7a98ff;
-    background-color: transparent;
+input-strut {
+    expand: false;
+    padding: 40px 0px 0px 0px;
+}
+
+textbox-arrow {
+    content: "›";
+    expand: false;
+    width: 1ch;
+    font: "JetBrainsMono Nerd Font 16px";
+    text-color: #62b7c9ff;
+    vertical-align: 0.5;
 }
 
 entry {
-    text-color: #d8edf1ff;
-    background-color: transparent;
+    vertical-align: 0.5;
+    cursor: text;
+    cursor-width: 2px;
+    cursor-color: #62b7c9ff;
+    blink: false;
+    placeholder: "";
+}
+
+message {
+    padding: 4px 14px;
+}
+
+textbox {
+    text-color: #84b1bcff;
 }
 
 listview {
-    lines: 9;
+    lines: 8;
     fixed-height: false;
     scrollbar: false;
-    spacing: 4px;
-    background-color: transparent;
+    spacing: 2px;
 }
 
 element {
-    padding: 8px 10px;
+    padding: 8px 42px 8px 12px;
+    spacing: 12px;
     border-radius: 8px;
-    background-color: transparent;
-    text-color: #d8edf1ff;
 }
 
 element selected {
-    background-color: #1e7a987a;
+    background-color: #1e7a9847;
     text-color: #ffffffff;
-    border: 1px;
-    border-color: #62b7c98c;
 }
 
 element-icon {
-    size: 20px;
-    background-color: transparent;
+    size: 16px;
+    padding: 4px;
+    border-radius: 6px;
+    background-image: linear-gradient(55deg, #1e7a98ff, #103c48ff);
 }
 
 element-text {
     text-color: inherit;
-    background-color: transparent;
+    vertical-align: 0.5;
+    tab-stops: [ 370px ];
+    highlight: None;
+}
+
+foot {
+    children: [ foot-strut, footer ];
+}
+
+foot-strut {
+    expand: false;
+    padding: 49px 0px 0px 0px;
+}
+
+footer {
+    orientation: horizontal;
+    padding: 16px 19px 14px 19px;
+    spacing: 16px;
+    children: [ textbox-keys, mode-switcher ];
+}
+
+textbox-keys {
+    markup: true;
+    content: "<span foreground='#62b7c9'>ENTER</span> launch   <span foreground='#62b7c9'>TAB</span> mode   <span foreground='#62b7c9'>ESC</span> close";
+    font: "JetBrainsMono Nerd Font 10px";
+    text-color: #84b1bcff;
+    vertical-align: 0.5;
+}
+
+textbox-choose {
+    markup: true;
+    content: "<span foreground='#62b7c9'>ENTER</span> choose   <span foreground='#62b7c9'>ESC</span> close";
+    font: "JetBrainsMono Nerd Font 10px";
+    text-color: #84b1bcff;
+    vertical-align: 0.5;
+}
+
+mode-switcher {
+    expand: false;
+    spacing: 16px;
+}
+
+button {
+    expand: false;
+    padding: 0px 0px 2px 0px;
+    border: 0px 0px 2px 0px;
+    border-color: transparent;
+    font: "JetBrainsMono Nerd Font 11px";
+    text-color: #84b1bcff;
+    cursor: pointer;
+}
+
+button selected {
+    text-color: #62b7c9ff;
+    border-color: #62b7c9ff;
 }

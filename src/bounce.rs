@@ -140,6 +140,10 @@ pub fn unhover() {
     buttons().hovered = None;
 }
 
+pub fn is_hovered(id: Id) -> bool {
+    buttons().hovered == Some(id)
+}
+
 fn hover(id: Id, inside: bool) {
     let mut buttons = buttons();
     if inside {

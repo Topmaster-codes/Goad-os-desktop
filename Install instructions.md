@@ -51,7 +51,8 @@ Hyprland then uses that instead. Move over any settings you need.
 
 Press `Super+W` to open the wallpaper and theme picker. It can apply one image
 or video to all monitors or choose a monitor and assign it its own image or
-video from `~/Pictures/wallpapers`. Per-monitor assignments and the all-monitor
+video from `~/Pictures/wallpapers`. The installer puts a Goad-OS wallpaper there
+in blue and in red. Per-monitor assignments and the all-monitor
 fallback are restored at login. The picker also switches the Rofi menus between
 Default Blue and Ragebait Red; the theme updates the Amane bar, Mako
 notifications, Kitty, HyprFM, Qt apps, the lock screen and window borders.

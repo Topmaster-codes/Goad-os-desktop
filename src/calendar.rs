@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The month calendar. It takes the place of the player, visualizer, volume and
-//! device rows inside the open center menu, and days that have a reminder are
+//! The month calendar. It takes the place of everything under the heading inside
+//! the open center menu, and days that have a reminder are
 //! boxed and badged with how many. Clicking a day lists its reminders. The Sync
 //! button brings Google Calendar in and sends it the reminders made here; it
 //! works only when pressed.
@@ -17,35 +17,34 @@ use crate::center_menu::{CONTENT_WIDTH, button};
 use crate::dates;
 use crate::morph::Spring;
 use crate::reminders::{self, Reminders};
-use crate::{accent, label, palette};
+use crate::ui::{self, Tone};
+use crate::{Clock, accent, label, palette};
 
-// as tall as the four rows it replaces (34 + 36 + 24 + 24 and three gaps of 8),
-// so the menu keeps its size
-pub const HEIGHT: f32 = 142.0;
+// as tall as what it replaces, so the menu keeps its size
+pub const HEIGHT: f32 = 288.0;
 
-const NAV_HEIGHT: f32 = 22.0;
-const NAV_BUTTON: f32 = 28.0;
-const SYNC_BUTTON: f32 = 64.0;
-const BACK_BUTTON: f32 = 54.0;
+const NAV_HEIGHT: f32 = 28.0;
+const NAV_BUTTON: f32 = 32.0;
+const SYNC_BUTTON: f32 = 80.0;
+const BACK_BUTTON: f32 = 60.0;
 const NAV_GAP: f32 = 6.0;
-const WEEKDAY_HEIGHT: f32 = 12.0;
-const WEEK_HEIGHT: f32 = 16.0;
+const WEEKDAY_HEIGHT: f32 = 18.0;
+const WEEK_HEIGHT: f32 = 39.0;
 const CELL_WIDTH: f32 = CONTENT_WIDTH / 7.0;
 const WEEKS: usize = 6;
 const WEEKDAYS: [&str; 7] = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-const PILL_WIDTH: f32 = 38.0;
-// a hair short of the week, so boxed days in a column stay apart
-const PILL_HEIGHT: f32 = WEEK_HEIGHT - 1.0;
-const BADGE: f32 = 11.0;
+const PILL_WIDTH: f32 = 52.0;
+const PILL_HEIGHT: f32 = 30.0;
+const BADGE: f32 = 15.0;
 
 // the list of one day's reminders, which fills the page under its own top row
 const LIST_HEIGHT: f32 = HEIGHT - NAV_HEIGHT - 4.0;
-const MONTH_BUTTON: f32 = 64.0;
-const ENTRY_HEIGHT: f32 = 26.0;
+const MONTH_BUTTON: f32 = 84.0;
+const ENTRY_HEIGHT: f32 = 34.0;
 const ENTRY_GAP: f32 = 4.0;
 const ENTRY_SIDE: f32 = 8.0;
 const STRIPE: f32 = 3.0;
-const TIME_WIDTH: f32 = 52.0;
+const TIME_WIDTH: f32 = 62.0;
 const TEXT_WIDTH: f32 = CONTENT_WIDTH - ENTRY_SIDE * 4.0 - STRIPE - TIME_WIDTH;
 // how far one line of scrolling moves the list
 const SCROLL_LINE: f32 = 15.0;
@@ -327,8 +326,9 @@ fn sync_button() -> Rectangle {
         SyncState::Done => ("Synced", false),
         SyncState::Failed => ("Failed", false),
     };
-    let sync_button = button(SYNC_BUTTON, NAV_HEIGHT, text, 9.0, active);
-    pressable(sync_button, ("calendar-sync", 0), 0.08, sync)
+    let sync_button = button(SYNC_BUTTON, NAV_HEIGHT, text, 12.0, active);
+    let tone = if active { Tone::On } else { Tone::Fill };
+    ui::press(sync_button, ("calendar-sync", 0), tone, 0.08, sync)
 }
 
 // a name in the middle of a page's top row, bouncing in when the page turns
@@ -337,7 +337,7 @@ fn title(width: f32, text: String, arrived: Since, side: f32) -> Rectangle {
         .width(width)
         .height(NAV_HEIGHT)
         .align_child(Center, Center)
-        .child(label(text, 11.0, palette().ink));
+        .child(label(text, 13.0, palette().ink));
     let from = Entrance {
         x: side * 24.0,
         y: if side == 0.0 { -10.0 } else { 0.0 },
@@ -348,21 +348,24 @@ fn title(width: f32, text: String, arrived: Since, side: f32) -> Rectangle {
 
 fn navigation(year: i32, month: u32, arrived: Since, side: f32) -> Row {
     let title_width = CONTENT_WIDTH - NAV_BUTTON * 2.0 - SYNC_BUTTON - BACK_BUTTON - NAV_GAP * 4.0;
-    let previous = pressable(
-        button(NAV_BUTTON, NAV_HEIGHT, "‹", 12.0, false),
+    let previous = ui::press(
+        button(NAV_BUTTON, NAV_HEIGHT, "‹", 15.0, false),
         ("calendar-previous", 0),
+        Tone::Fill,
         0.16,
         || shift_month(-1),
     );
-    let next = pressable(
-        button(NAV_BUTTON, NAV_HEIGHT, "›", 12.0, false),
+    let next = ui::press(
+        button(NAV_BUTTON, NAV_HEIGHT, "›", 15.0, false),
         ("calendar-next", 0),
+        Tone::Fill,
         0.16,
         || shift_month(1),
     );
-    let back = pressable(
-        button(BACK_BUTTON, NAV_HEIGHT, "Back", 9.0, false),
+    let back = ui::press(
+        button(BACK_BUTTON, NAV_HEIGHT, "Back", 12.0, false),
         ("calendar-back", 0),
+        Tone::Fill,
         0.08,
         hide,
     );
@@ -388,7 +391,7 @@ fn weekday_row() -> Row {
                     .width(CELL_WIDTH)
                     .height(WEEKDAY_HEIGHT)
                     .align_child(Center, Center)
-                    .child(label(*name, 8.0, palette().muted)),
+                    .child(label(*name, 10.0, palette().muted)),
             ) as Box<dyn Widget>
         })
         .collect();
@@ -400,7 +403,7 @@ fn badge(count: usize, is_today: bool, arrived: Since, delay: f32) -> Rectangle 
     let (fill, color) = if is_today {
         (Color::WHITE, palette().accent)
     } else {
-        (palette().accent, Color::WHITE)
+        (palette().bright, palette().deep)
     };
     let text = if count > 9 {
         String::from("9+")
@@ -416,10 +419,10 @@ fn badge(count: usize, is_today: bool, arrived: Since, delay: f32) -> Rectangle 
         // it lands after its day does
         .opacity(arrived.shown(delay + 0.14))
         .scale(arrived.pop(delay + 0.14).max(0.05))
-        .child(label(text, 7.0, color))
+        .child(label(text, 9.0, color))
 }
 
-// Today sits on an accent pill; a day with reminders is boxed and carries their
+// Today sits on a lit tile; a day with reminders is tinted and carries their
 // count. Clicking a day lists them. A slot outside the month is left empty.
 fn day_cell(
     day: Option<usize>,
@@ -441,27 +444,25 @@ fn day_cell(
     } else {
         palette().ink
     };
-    let mut content: Vec<Box<dyn Widget>> = vec![Box::new(label(day.to_string(), 9.0, color))];
+    let mut content: Vec<Box<dyn Widget>> = vec![Box::new(label(day.to_string(), 12.0, color))];
     if count > 0 {
         content.push(Box::new(badge(count, is_today, arrived, delay)));
     }
 
-    let (fill, edge) = if is_today {
-        (palette().accent, palette().accent)
+    let tone = if is_today {
+        Tone::On
     } else if count > 0 {
-        (accent(70), accent(210))
+        Tone::Fill
     } else {
-        (Color::TRANSPARENT, Color::TRANSPARENT)
+        Tone::Bare
     };
+    let day = day as u32;
     let pill = Rectangle::new()
         .width(PILL_WIDTH)
         .height(PILL_HEIGHT)
-        .fill(fill)
-        .radius(6.0)
-        .border(1.0, edge)
         .align_child(Center, Center)
-        .child(Row::new(content).gap(3.0).align(Center));
-    let day = day as u32;
+        .child(Row::new(content).gap(4.0).align(Center));
+    let pill = ui::tile(pill, ("calendar-day", day), tone);
     pressable(cell.child(pill), ("calendar-day", day), 0.22, move || {
         open_day(day);
     })
@@ -469,8 +470,14 @@ fn day_cell(
 
 // one reminder of the day: when it goes off, and all of what it says
 fn entry(when: &str, text: String) -> (f32, Rectangle) {
-    let time = dates::parse_stamp(when).map_or_else(String::new, |(_, time)| dates::clock(time));
-    let text = label(text, 9.0, palette().ink).wrap();
+    // on the clock the bar shows
+    let time = if Clock::read().twelve_hour {
+        dates::parse_stamp(when).map_or_else(String::new, |(_, time)| dates::clock(time))
+    } else {
+        when.split_once(' ')
+            .map_or_else(String::new, |(_, time)| time.to_owned())
+    };
+    let text = label(text, 12.0, palette().ink).wrap();
     // a long one takes as many lines as it needs
     let text_height = text.height_in(TEXT_WIDTH);
     let height = ENTRY_HEIGHT.max(text_height + 10.0);
@@ -478,13 +485,13 @@ fn entry(when: &str, text: String) -> (f32, Rectangle) {
     let stripe = Rectangle::new()
         .width(STRIPE)
         .height(height - 10.0)
-        .fill(palette().accent)
+        .fill(palette().bright)
         .radius(STRIPE / 2.0);
     let time = Rectangle::new()
         .width(TIME_WIDTH)
         .height(height)
         .align_child(Start, Center)
-        .child(label(time, 8.5, palette().muted));
+        .child(label(time, 11.0, palette().muted));
     let text = Rectangle::new()
         .width(TEXT_WIDTH)
         .height(text_height)
@@ -496,9 +503,8 @@ fn entry(when: &str, text: String) -> (f32, Rectangle) {
     let card = Rectangle::new()
         .width(CONTENT_WIDTH)
         .height(height)
-        .fill(palette().panel_soft)
-        .radius(7.0)
-        .border(1.0, accent(70))
+        .fill(accent(41))
+        .radius(8.0)
         .padding(amane::Padding {
             top: 0.0,
             right: ENTRY_SIDE,
@@ -540,7 +546,7 @@ fn day_list(entries: Vec<(String, String)>, arrived: Since) -> Rectangle {
             .width(CONTENT_WIDTH)
             .height(LIST_HEIGHT)
             .align_child(Center, Center)
-            .child(label("No reminders on this day", 9.5, palette().muted));
+            .child(label("No reminders on this day", 12.0, palette().muted));
         return frame.child(arriving(
             CONTENT_WIDTH,
             LIST_HEIGHT,
@@ -599,9 +605,10 @@ fn day_page(date: dates::Date, arrived: Since, side: f32) -> Column {
         count => format!("{count} reminders"),
     };
 
-    let month = pressable(
-        button(MONTH_BUTTON, NAV_HEIGHT, "‹ Month", 9.0, false),
+    let month = ui::press(
+        button(MONTH_BUTTON, NAV_HEIGHT, "‹ Month", 12.0, false),
         ("calendar-month", 0),
+        Tone::Fill,
         0.08,
         close_day,
     );
@@ -609,7 +616,7 @@ fn day_page(date: dates::Date, arrived: Since, side: f32) -> Column {
         .width(MONTH_BUTTON)
         .height(NAV_HEIGHT)
         .align_child(amane::End, Center)
-        .child(label(count, 8.5, palette().muted));
+        .child(label(count, 11.0, palette().muted));
     let name_width = CONTENT_WIDTH - MONTH_BUTTON * 2.0 - NAV_GAP * 2.0;
     let top = Row::new(vec![
         Box::new(month),

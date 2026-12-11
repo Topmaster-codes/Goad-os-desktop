@@ -17,25 +17,41 @@ if monitor_state then
 end
 
 
--- Window borders follow the theme picker. This loads after looks.lua, so these
--- override its border colors. Delete this block to use your own.
-local border_active = { "rgba(1e7a98ff)", "rgba(0a2832ff)" }
-local border_inactive = "rgba(103c48aa)"
+-- Windows get the theme's glowing edge: a 1px accent line, 10px corners and a
+-- soft halo, where the bar and its menus have brackets. Colors follow the theme
+-- picker. This loads after looks.lua, so these override it. Delete this block to
+-- use your own.
+local border_active = "rgba(1e7a9899)"
+local border_inactive = "rgba(1e7a9847)"
+local glow = 0x471e7a98
 local cursor_theme = "goad-os-blue"
 local theme_state = io.open(state_home .. "/amane/theme", "r")
 if theme_state then
     if theme_state:read("*l") == "ragebait-red" then
-        border_active = { "rgba(c42345ff)", "rgba(260b0fff)" }
-        border_inactive = "rgba(481520aa)"
+        border_active = "rgba(c4234599)"
+        border_inactive = "rgba(c4234547)"
+        glow = 0x47c42345
         cursor_theme = "goad-os-red"
     end
     theme_state:close()
 end
 hl.config({
     general = {
+        border_size = 1,
         col = {
-            active_border = { colors = border_active, angle = 45 },
+            active_border = border_active,
             inactive_border = border_inactive,
+        },
+    },
+    decoration = {
+        rounding = 10,
+        rounding_power = 2,
+        shadow = {
+            enabled = true,
+            range = 26,
+            render_power = 3,
+            color = glow,
+            color_inactive = 0x73000000,
         },
     },
 })

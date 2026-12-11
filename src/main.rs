@@ -7,6 +7,7 @@ mod morph;
 mod notifications;
 mod reminders;
 mod theme;
+mod ui;
 mod visualizer;
 mod weather;
 mod weather_app;
@@ -22,27 +23,30 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use amane::{
-    Align, App, Battery, Center, Color, End, Full, Horizontal, InputArea, Key, Keyboard, Layer,
-    LayerWindow, Margin, Padding, Parent, Rectangle, Row, Scroll, Service, SpaceBetween, Stack,
-    Start, Text, Vertical, Widget, Workspaces, Zone, request_frame,
+    Align, App, Audio, Battery, Center, Color, End, Full, Horizontal, InputArea, Key, Keyboard,
+    Layer, LayerWindow, Margin, Padding, Parent, Rectangle, Row, Scroll, Service, Shadow,
+    SpaceBetween, Stack, Start, Text, Vertical, Weight, Widget, Workspaces, Zone, request_frame,
 };
 
-use crate::bounce::pressable;
 use crate::center_menu::NowPlaying;
 use crate::reminders::Reminders;
 use crate::theme::Panel;
+use crate::ui::{Icon, Tone};
 use crate::weather::Weather;
 
 #[derive(Clone, Copy)]
 struct Palette {
     accent: Color,
-    // the theme's light color, which the weather window's water and glow take
+    // the theme's light color: brackets, icons that are lit, and the weather
+    // window's water and glow
     bright: Color,
     ink: Color,
     muted: Color,
+    // the darkest shade, for text on the light color
+    deep: Color,
+    // a panel's glass, and what it lifts to along the bottom
     panel: Color,
-    panel_soft: Color,
-    edge: Color,
+    lo: Color,
 }
 
 const BLUE_PALETTE: Palette = Palette {
@@ -50,9 +54,9 @@ const BLUE_PALETTE: Palette = Palette {
     bright: Color::rgba(98, 183, 201, 255),
     ink: Color::rgba(216, 237, 241, 255),
     muted: Color::rgba(132, 177, 188, 255),
-    panel: Color::rgba(10, 40, 50, 224),
-    panel_soft: Color::rgba(16, 60, 72, 205),
-    edge: Color::rgba(30, 122, 152, 150),
+    deep: Color::rgba(7, 27, 34, 255),
+    panel: Color::rgba(10, 40, 50, 214),
+    lo: Color::rgba(15, 58, 72, 209),
 };
 
 const RED_PALETTE: Palette = Palette {
@@ -60,9 +64,9 @@ const RED_PALETTE: Palette = Palette {
     bright: Color::rgba(255, 128, 148, 255),
     ink: Color::rgba(245, 225, 228, 255),
     muted: Color::rgba(217, 144, 156, 255),
-    panel: Color::rgba(38, 11, 15, 224),
-    panel_soft: Color::rgba(72, 21, 32, 205),
-    edge: Color::rgba(196, 35, 69, 150),
+    deep: Color::rgba(21, 6, 9, 255),
+    panel: Color::rgba(38, 11, 15, 214),
+    lo: Color::rgba(74, 16, 28, 209),
 };
 
 fn palette() -> Palette {
@@ -89,37 +93,42 @@ fn accent(alpha: u8) -> Color {
     let color = palette().accent;
     Color::rgba(color.red(), color.green(), color.blue(), alpha)
 }
-const BAR_HEIGHT: f32 = 30.0;
+const BAR_HEIGHT: f32 = 32.0;
 // The gap above the resting bar. It is inside the window, which starts at the
 // screen's top edge: a margin on the window would cut the slides off below it.
-const TOP_MARGIN: i32 = 3;
-const PANEL_HEIGHT: f32 = 28.0;
+const TOP_MARGIN: i32 = 4;
+const PANEL_HEIGHT: f32 = 32.0;
+// the gap between the screen's sides and the panels
+const SIDE_MARGIN: i32 = 10;
 // The bar's window is taller than the bar so its menus have room to grow into
 // (springs overshoot a little). Only the bar strip, plus a menu while it is
 // open, takes the pointer.
 const BAR_WINDOW_HEIGHT: f32 = 660.0;
-// the right-hand panel, whose NTF chip stretches into the notification list
-const STATUS_EDGE: f32 = 12.0;
+// from a side panel's edge to its first button
+const STATUS_EDGE: f32 = 13.0;
+// the right-hand panel, whose NTF button stretches into the notification list
 const STATUS_GAP: f32 = 2.0;
-const MONITOR_WIDTH: f32 = 34.0;
 const POWER_WIDTH: f32 = 28.0;
+// a button in a side panel, and one that holds nothing but an icon
+const BUTTON_HEIGHT: f32 = 24.0;
+const SQUARE: f32 = 28.0;
+const BUTTON_SIDE: f32 = 8.0;
+const BUTTON_GAP: f32 = 6.0;
+const BAR_TEXT: f32 = 12.0;
 
 // Amane's services redraw the bar when a service changes. This small service
 // keeps the local clock fresh without continuously redrawing the whole shell.
 struct Clock {
     date: String,
     time: String,
-    long_date: String,
+    // the time as the bar shows it: on the clock chosen for reminders
+    face: String,
+    twelve_hour: bool,
 }
 
 impl Service for Clock {
     fn new() -> Self {
-        let (date, time, long_date) = read_clock();
-        Self {
-            date,
-            time,
-            long_date,
-        }
+        read_clock()
     }
 
     fn interval() -> Duration {
@@ -127,35 +136,45 @@ impl Service for Clock {
     }
 
     fn update(&mut self) -> bool {
-        let (date, time, long_date) = read_clock();
-        if date == self.date && time == self.time && long_date == self.long_date {
+        let next = read_clock();
+        if next.date == self.date && next.time == self.time && next.face == self.face {
             return false;
         }
-        self.date = date;
-        self.time = time;
-        self.long_date = long_date;
+        *self = next;
         true
     }
 }
 
-fn read_clock() -> (String, String, String) {
+fn read_clock() -> Clock {
+    let twelve_hour = reminders::uses_twelve_hour();
     Command::new("date")
-        .arg("+%a %d %b|%I:%M %p|%A, %B %-d")
+        .arg("+%a %d %b|%I:%M %p|%H:%M")
         .output()
         .ok()
         .filter(|output| output.status.success())
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
         .and_then(|value| {
-            let (date, rest) = value.split_once('|')?;
-            let (time, long_date) = rest.split_once('|')?;
-            Some((date.to_owned(), time.to_owned(), long_date.to_owned()))
+            let mut parts = value.split('|');
+            let date = parts.next()?.to_owned();
+            let time = parts.next()?.to_owned();
+            let day = parts.next()?;
+            let face = if twelve_hour {
+                time.trim_start_matches('0').to_owned()
+            } else {
+                day.to_owned()
+            };
+            Some(Clock {
+                date,
+                time,
+                face,
+                twelve_hour,
+            })
         })
-        .unwrap_or_else(|| {
-            (
-                String::from("--- -- ---"),
-                String::from("--:-- --"),
-                String::new(),
-            )
+        .unwrap_or_else(|| Clock {
+            date: String::from("--- -- ---"),
+            time: String::from("--:-- --"),
+            face: String::from("--:--"),
+            twelve_hour,
         })
 }
 
@@ -255,7 +274,7 @@ fn read_ram_percent() -> Option<u8> {
 
 // Keep the bar visible while the pointer is over the bar or notification
 // dropdown. Fullscreen clients suppress the top-edge trigger; otherwise reveal
-// from the 3px strip and hide when a client overlaps the bar area.
+// from the 4px strip and hide when a client overlaps the bar area.
 //
 // A change only takes effect once it has held for its dwell time, so a pointer
 // that briefly slips off the bar does not make it flicker. REVEAL_DWELL is zero
@@ -406,10 +425,10 @@ fn should_show_bar() -> bool {
 set -u
 # BAR_REVEAL_PX and BAR_BOTTOM_PX come from TOP_MARGIN and the bar height in
 # main.rs. Fall back to the current layout if they are missing or not numbers.
-reveal="${BAR_REVEAL_PX:-3}"
-bottom="${BAR_BOTTOM_PX:-33}"
+reveal="${BAR_REVEAL_PX:-4}"
+bottom="${BAR_BOTTOM_PX:-36}"
 case "$reveal$bottom" in
-    *[!0-9]*) reveal=3; bottom=33 ;;
+    *[!0-9]*) reveal=4; bottom=36 ;;
 esac
 
 # If Hyprland is temporarily unavailable, fail open (show the bar).
@@ -510,29 +529,36 @@ fn panel(
     let body = Rectangle::new()
         .width(width)
         .height(PANEL_HEIGHT)
-        .opacity(1.0)
         .padding(Padding {
-            top: 1.0,
+            top: 0.0,
             right: STATUS_EDGE,
-            bottom: 1.0,
+            bottom: 0.0,
             left: STATUS_EDGE,
         })
         .align_child(horizontal, Center)
         .child(child);
     let corners = (theme::BAR_ROUND, theme::BAR_SHARP);
-    let body = theme::dressed(body, which, corners, palette().panel, theme::BAR_TINT, 0.0);
-    theme::lights_up(body, which)
+    theme::lights_up(theme::dressed(body, which, corners, 0.0), which)
 }
 
-fn metric_chip(value: String) -> Rectangle {
+// a button's room, with its parts in a row in the middle
+fn chip(width: f32, height: f32, parts: Vec<Box<dyn Widget>>) -> Rectangle {
     Rectangle::new()
-        .width(42.0)
-        .height(22.0)
-        .fill(palette().panel_soft)
-        .radius(5.0)
-        .border(1.0, accent(80))
+        .width(width)
+        .height(height)
         .align_child(Center, Center)
-        .child(label(value, 8.0, palette().ink))
+        .child(Row::new(parts).gap(BUTTON_GAP).align(Center))
+}
+
+// how wide a button is that holds these parts
+fn chip_width(parts: &[f32]) -> f32 {
+    BUTTON_SIDE * 2.0
+        + parts.iter().sum::<f32>()
+        + parts.len().saturating_sub(1) as f32 * BUTTON_GAP
+}
+
+fn bar_text(value: impl Into<String>, color: Color) -> Box<dyn Widget> {
+    Box::new(label(value, BAR_TEXT, color))
 }
 
 // A cell that comes or goes moves the buttons after it, and a button moved from
@@ -548,61 +574,146 @@ fn let_go_if_moved(shown: Vec<i64>) {
     }
 }
 
-fn workspace_panel() -> Rectangle {
-    let mut cells: Vec<Box<dyn Widget>> = Vec::new();
-    let resources = ResourceStats::read();
-    cells.push(Box::new(metric_chip(format!(
-        "CPU {}%",
-        resources.cpu_percent
-    ))));
-    cells.push(Box::new(metric_chip(format!(
-        "RAM {}%",
-        resources.ram_percent
-    ))));
-    drop(resources);
-    let workspaces = Workspaces::read();
-    let mut shown = Vec::new();
+const WORKSPACE_WIDTH: f32 = 26.0;
+const WORKSPACE_GAP: f32 = 4.0;
+// these are always on the bar, whether or not anything is on them
+const FIXED_WORKSPACES: u32 = 5;
 
-    for workspace in workspaces.list() {
-        if !workspace.active() && workspace.windows() == 0 {
-            continue;
-        }
-        let id = workspace.id();
-        let index = workspace.index();
-        let focused = workspace.focused();
-        let (fill, text_color) = if focused {
-            (palette().accent, Color::WHITE)
-        } else {
-            (palette().panel_soft, palette().muted)
-        };
-
-        let cell = Rectangle::new()
-            .width(19.0)
-            .height(22.0)
-            .fill(fill)
-            .radius(5.0)
-            .border(1.0, accent(90))
-            .align_child(Center, Center)
-            .child(label(format!("{index}"), 10.0, text_color));
-        let cell = pressable(cell, ("workspace", id as u32), 0.16, move || {
-            dismiss_rofi();
-            Workspaces::focus(id);
-        });
-        shown.push(id);
-
-        cells.push(Box::new(cell));
+// a workspace's button: lit when it has the keyboard, dotted when it has windows
+fn workspace_cell(index: u32, id: i64, focused: bool, active: bool, busy: bool) -> Rectangle {
+    let color = if focused {
+        Color::WHITE
+    } else if active {
+        palette().ink
+    } else {
+        palette().muted
+    };
+    let mut number = label(index.to_string(), BAR_TEXT, color);
+    if focused {
+        number = number.weight(Weight::SemiBold);
     }
-    let workspace_count = workspaces
-        .list()
-        .iter()
-        .filter(|workspace| workspace.active() || workspace.windows() > 0)
-        .count();
-    drop(workspaces);
-    let_go_if_moved(shown);
+    let number = Rectangle::new()
+        .width(WORKSPACE_WIDTH)
+        .height(BUTTON_HEIGHT)
+        .align_child(Center, Center)
+        .child(number);
+    let mut layers: Vec<Box<dyn Widget>> = vec![Box::new(number)];
+    if busy && !focused {
+        let dot = Rectangle::new()
+            .width(3.0)
+            .height(3.0)
+            .radius(1.5)
+            .fill(palette().bright);
+        layers.push(Box::new(
+            Rectangle::new()
+                .width(WORKSPACE_WIDTH)
+                .height(BUTTON_HEIGHT)
+                .padding(Padding {
+                    top: 0.0,
+                    right: 0.0,
+                    bottom: 2.0,
+                    left: 0.0,
+                })
+                .align_child(Center, End)
+                .child(dot),
+        ));
+    }
+    let cell = Rectangle::new()
+        .width(WORKSPACE_WIDTH)
+        .height(BUTTON_HEIGHT)
+        .child(Stack::new(layers));
+    let tone = if focused { Tone::On } else { Tone::Bare };
+    ui::press(cell, ("workspace", index), tone, 0.12, move || {
+        dismiss_rofi();
+        Workspaces::focus(id);
+    })
+}
 
-    // CPU/RAM + 19px per actual workspace, gaps, and inner edge padding.
-    let width = STATUS_EDGE * 2.0 + 87.0 + workspace_count as f32 * 22.0;
-    panel(Panel::Workspaces, width, Start, Row::new(cells).gap(3.0))
+fn workspace_panel() -> Rectangle {
+    // number, id, focused, on screen, has windows
+    let mut cells: Vec<(u32, i64, bool, bool, bool)> = (1..=FIXED_WORKSPACES)
+        .map(|index| (index, i64::from(index), false, false, false))
+        .collect();
+    for workspace in Workspaces::read().list() {
+        let busy = workspace.windows() > 0;
+        let cell = (
+            workspace.index(),
+            workspace.id(),
+            workspace.focused(),
+            workspace.active(),
+            busy,
+        );
+        match cells.iter_mut().find(|known| known.0 == cell.0) {
+            Some(known) => *known = cell,
+            None if workspace.active() || busy => cells.push(cell),
+            None => {}
+        }
+    }
+    cells.sort_by_key(|cell| cell.0);
+    let_go_if_moved(cells.iter().map(|cell| cell.1).collect());
+
+    let count = cells.len() as f32;
+    let width = STATUS_EDGE * 2.0 + count * WORKSPACE_WIDTH + (count - 1.0) * WORKSPACE_GAP;
+    let cells: Vec<Box<dyn Widget>> = cells
+        .into_iter()
+        .map(|(index, id, focused, active, busy)| {
+            Box::new(workspace_cell(index, id, focused, active, busy)) as Box<dyn Widget>
+        })
+        .collect();
+    panel(
+        Panel::Workspaces,
+        width,
+        Start,
+        Row::new(cells).gap(WORKSPACE_GAP),
+    )
+}
+
+const SEGMENTS: u8 = 8;
+
+// how many of the load meter's bars are lit
+fn lit_segments(percent: u8) -> u8 {
+    ((u16::from(percent.min(100)) * u16::from(SEGMENTS) + 50) / 100) as u8
+}
+
+// the processor's load as bars and a figure, then how full the memory is
+fn resource_readout() -> (f32, Rectangle) {
+    let (cpu, ram) = {
+        let stats = ResourceStats::read();
+        (stats.cpu_percent, stats.ram_percent)
+    };
+    let lit = lit_segments(cpu);
+    let segments: Vec<Box<dyn Widget>> = (0..SEGMENTS)
+        .map(|index| {
+            let mut segment = Rectangle::new().width(3.0).height(10.0).radius(1.0);
+            segment = if index < lit {
+                segment
+                    .fill(palette().bright)
+                    .shadow(Shadow::drop(palette().bright).blur(6.0).opacity(0.6))
+            } else {
+                segment.fill(ui::bright(0.2))
+            };
+            Box::new(segment) as Box<dyn Widget>
+        })
+        .collect();
+    let meter_width = f32::from(SEGMENTS) * 3.0 + f32::from(SEGMENTS - 1) * 2.0;
+    // padded, so the panel does not change width between 9% and 10%
+    let cpu = format!("{cpu:>2}%");
+    let ram = format!("{ram:>2}%");
+    let width = chip_width(&[
+        ui::text_width("CPU", BAR_TEXT),
+        meter_width,
+        ui::text_width(&cpu, BAR_TEXT),
+        ui::text_width("RAM", BAR_TEXT),
+        ui::text_width(&ram, BAR_TEXT),
+    ]);
+    let parts = vec![
+        bar_text("CPU", palette().muted),
+        Box::new(Row::new(segments).gap(2.0).align(Center)) as Box<dyn Widget>,
+        bar_text(cpu, palette().ink),
+        bar_text("RAM", palette().muted),
+        bar_text(ram, palette().ink),
+    ];
+    (width, chip(width, BUTTON_HEIGHT, parts))
 }
 
 // Amane reports positive Scroll.y for downward scrolling. Raising the wheel
@@ -698,34 +809,59 @@ fn networkd_ethernet_in_use() -> bool {
     })
 }
 
-fn network_chip(live: bool) -> Option<Rectangle> {
+// a square button that holds an icon and opens one of the menus
+fn icon_button(which: Icon, script: &'static str) -> (f32, Rectangle) {
+    let button = chip(
+        SQUARE,
+        SQUARE,
+        vec![Box::new(ui::icon(which, palette().ink))],
+    );
+    (SQUARE, script_button(button, script))
+}
+
+fn network_chip() -> Option<(f32, Rectangle)> {
     let status = NetworkdStatus::read();
     let active = status.active;
     let ethernet_in_use = status.ethernet_in_use;
     drop(status);
-    if !active || ethernet_in_use {
-        return None;
-    }
-
-    let chip = Rectangle::new()
-        .width(48.0)
-        .height(22.0)
-        .fill(palette().panel_soft)
-        .radius(5.0)
-        .border(1.0, accent(80))
-        .align_child(Center, Center)
-        .child(label("NETD ON", 8.2, palette().accent));
-    Some(script_button(chip, "network-manager-menu", live))
+    let which = if ethernet_in_use {
+        Icon::Ethernet
+    } else {
+        Icon::Wifi
+    };
+    active.then(|| icon_button(which, "network-manager-menu"))
 }
 
 // Makes a chip of the status panel a bouncy button that opens one of the menus.
-// While the notification list covers the panel it is left inert, or the hidden
-// chip would take the hover from the list's own buttons.
-fn script_button(chip: Rectangle, script: &'static str, live: bool) -> Rectangle {
-    if !live {
-        return chip;
-    }
-    pressable(chip, (script, 0), 0.12, move || launch_amane_script(script))
+fn script_button(chip: Rectangle, script: &'static str) -> Rectangle {
+    ui::press(chip, (script, 0), Tone::Bare, 0.1, move || {
+        launch_amane_script(script);
+    })
+}
+
+// the output volume: a click mutes it and the wheel turns it
+fn volume_button() -> (f32, Rectangle) {
+    let (volume, muted) = {
+        let audio = Audio::read();
+        (audio.volume(), audio.muted())
+    };
+    let (which, color) = if muted {
+        (Icon::SpeakerOff, palette().muted)
+    } else {
+        (Icon::Speaker, palette().ink)
+    };
+    let value = format!("{volume:>2}");
+    let width = chip_width(&[ui::ICON, ui::text_width(&value, BAR_TEXT)]);
+    let button = chip(
+        width,
+        BUTTON_HEIGHT,
+        vec![Box::new(ui::icon(which, color)), bar_text(value, color)],
+    );
+    let button = ui::press(button, ("volume", 0), Tone::Bare, 0.1, || {
+        dismiss_rofi();
+        Audio::toggle_mute();
+    });
+    (width, button.on_scroll(adjust_default_output_volume))
 }
 
 // Hovering the bar or an open menu keeps the bar shown and the menu open. Only
@@ -744,7 +880,7 @@ fn bar_hovered() -> bool {
     BAR_HOVERED.load(Ordering::Relaxed)
 }
 
-fn battery_chip() -> Option<Rectangle> {
+fn battery_chip() -> Option<(f32, Rectangle)> {
     let battery = Battery::read();
     let present = battery.present();
     let percent = battery.percent();
@@ -756,20 +892,16 @@ fn battery_chip() -> Option<Rectangle> {
     }
 
     let marker = if charging { "+" } else { "" };
-    Some(
-        Rectangle::new()
-            .width(42.0)
-            .height(22.0)
-            .fill(palette().panel_soft)
-            .radius(5.0)
-            .border(1.0, accent(80))
-            .align_child(Center, Center)
-            .child(label(
-                format!("BAT {percent:02}%{marker}"),
-                7.2,
-                palette().ink,
-            )),
-    )
+    let value = format!("{percent}%{marker}");
+    let width = chip_width(&[
+        ui::text_width("BAT", BAR_TEXT),
+        ui::text_width(&value, BAR_TEXT),
+    ]);
+    let parts = vec![
+        bar_text("BAT", palette().muted),
+        bar_text(value, palette().ink),
+    ];
+    Some((width, chip(width, BUTTON_HEIGHT, parts)))
 }
 
 struct PowerDaemon {
@@ -871,7 +1003,7 @@ fn power_profile_name() -> String {
         .unwrap_or_else(|| String::from("unavailable"))
 }
 
-fn power_chip(live: bool) -> Option<Rectangle> {
+fn power_chip() -> Option<(f32, Rectangle)> {
     let battery_present = Battery::read().present();
     if !battery_present {
         return None;
@@ -886,79 +1018,48 @@ fn power_chip(live: bool) -> Option<Rectangle> {
     }
 
     let (value, color) = match profile.as_str() {
-        "performance" => ("PWR HIGH", palette().accent),
-        "balanced" => ("PWR BAL", palette().ink),
-        "power-saver" => ("PWR SAVE", palette().muted),
-        _ => ("PWR --", palette().muted),
+        "performance" => ("HIGH", palette().bright),
+        "balanced" => ("BAL", palette().ink),
+        "power-saver" => ("SAVE", palette().muted),
+        _ => ("--", palette().muted),
     };
 
-    let chip = Rectangle::new()
-        .width(48.0)
-        .height(22.0)
-        .fill(palette().panel_soft)
-        .radius(7.0)
-        .border(1.0, accent(100))
-        .align_child(Center, Center)
-        .child(label(value, 7.2, color));
-    Some(script_button(chip, "power-profile-menu", live))
+    let width = chip_width(&[
+        ui::text_width("PWR", BAR_TEXT),
+        ui::text_width(value, BAR_TEXT),
+    ]);
+    let parts = vec![bar_text("PWR", palette().muted), bar_text(value, color)];
+    let button = chip(width, BUTTON_HEIGHT, parts);
+    Some((width, script_button(button, "power-profile-menu")))
 }
 
-fn power_menu_button(live: bool) -> Rectangle {
-    let chip = Rectangle::new()
-        .width(POWER_WIDTH)
-        .height(22.0)
-        .fill(palette().panel_soft)
-        .radius(5.0)
-        .border(1.0, accent(120))
-        .align_child(Center, Center)
-        .child(label("⏻", 12.0, palette().accent));
-    script_button(chip, "power-menu", live)
-}
-
-fn monitor_button(live: bool) -> Rectangle {
-    let chip = Rectangle::new()
-        .width(MONITOR_WIDTH)
-        .height(22.0)
-        .fill(palette().panel_soft)
-        .radius(5.0)
-        .border(1.0, accent(100))
-        .align_child(Center, Center)
-        .child(label("MON", 7.2, palette().ink));
-    script_button(chip, "monitor-manager-menu", live)
-}
-
-fn status_panel(live: bool) -> Rectangle {
-    let mut items: Vec<Box<dyn Widget>> = Vec::new();
-    let mut item_widths = Vec::new();
-
-    if let Some(network) = network_chip(live) {
-        items.push(Box::new(network));
-        item_widths.push(48.0);
-    }
-    if let Some(battery) = battery_chip() {
-        items.push(Box::new(battery));
-        item_widths.push(42.0);
-    }
-    if let Some(power) = power_chip(live) {
-        items.push(Box::new(power));
-        item_widths.push(48.0);
-    }
-    // the NTF chip is drawn over this gap by notifications::view
-    items.push(Box::new(
-        Rectangle::new()
-            .width(notifications::CHIP_WIDTH)
-            .height(notifications::CHIP_HEIGHT),
-    ));
-    item_widths.push(notifications::CHIP_WIDTH);
-    items.push(Box::new(monitor_button(live)));
-    item_widths.push(MONITOR_WIDTH);
-    items.push(Box::new(power_menu_button(live)));
-    item_widths.push(POWER_WIDTH);
+fn status_panel() -> Rectangle {
+    let (readout_width, readout) = resource_readout();
+    let mut items = vec![
+        (readout_width, readout),
+        (ui::DIVIDER_WIDTH, ui::divider()),
+        icon_button(Icon::Screen, "monitor-manager-menu"),
+    ];
+    items.extend(network_chip());
+    items.push(volume_button());
+    items.extend(battery_chip());
+    items.extend(power_chip());
+    items.push((notifications::CHIP_WIDTH, notifications::chip()));
+    items.push(icon_button(Icon::Power, "power-menu"));
 
     let width = STATUS_EDGE * 2.0
-        + item_widths.iter().sum::<f32>()
+        + items.iter().map(|(width, _)| width).sum::<f32>()
         + items.len().saturating_sub(1) as f32 * STATUS_GAP;
-    panel(Panel::Status, width, End, Row::new(items).gap(STATUS_GAP))
+    let items: Vec<Box<dyn Widget>> = items
+        .into_iter()
+        .map(|(_, item)| Box::new(item) as Box<dyn Widget>)
+        .collect();
+    panel(
+        Panel::Status,
+        width,
+        End,
+        Row::new(items).gap(STATUS_GAP).align(Center),
+    )
 }
 
 fn input_region(menu_open: bool) -> Vec<InputArea> {
@@ -984,8 +1085,7 @@ fn bar() -> LayerWindow {
     } else {
         Keyboard::None
     };
-    let status = status_panel(!notices.is_open()).opacity(notices.status_opacity());
-    let side_panels = Row::new(vec![Box::new(workspace_panel()), Box::new(status)])
+    let side_panels = Row::new(vec![Box::new(workspace_panel()), Box::new(status_panel())])
         .width(Parent)
         .height(BAR_HEIGHT)
         .justify(SpaceBetween)
@@ -1020,9 +1120,9 @@ fn bar() -> LayerWindow {
         .anchor_horizontal(Horizontal::Middle)
         .margin(Margin {
             top: 0,
-            right: 18,
+            right: SIDE_MARGIN,
             bottom: 0,
-            left: 18,
+            left: SIDE_MARGIN,
         })
         .layer(Layer::Top)
         .space(Zone::Respect)
