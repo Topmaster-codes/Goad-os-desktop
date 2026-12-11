@@ -63,6 +63,9 @@ if [[ -d "$MONITOR_WALLPAPER_STATE_DIR" ]]; then
     done < <(find "$MONITOR_WALLPAPER_STATE_DIR" -maxdepth 1 -type f -print0 2>/dev/null)
 fi
 
+# Nothing chosen yet: show the Goad-OS default.
+[[ -n "$global_wallpaper" ]] || global_wallpaper="$(default_wallpaper)"
+
 if { [[ -n "$global_wallpaper" ]] || (( ${#monitor_wallpapers[@]} > 0 )); } \
     && command -v hyprctl >/dev/null 2>&1; then
     want_images=0

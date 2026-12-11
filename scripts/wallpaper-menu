@@ -31,6 +31,18 @@ save_state() {
     fi
 }
 
+# While no wallpaper has been chosen, the default one changes with the theme.
+show_default_wallpaper() {
+    local file monitor
+    file="$(default_wallpaper)"
+    [[ -n "$file" ]] || return 0
+    hyprctl hyprpaper wallpaper ",${file},cover" >/dev/null 2>&1 || return 0
+    while IFS= read -r monitor; do
+        [[ "$monitor" =~ ^[A-Za-z0-9_.:-]+$ ]] || continue
+        hyprctl hyprpaper wallpaper "${monitor},${file},cover" >/dev/null 2>&1 || true
+    done < <(hyprctl -j monitors 2>/dev/null | jq -r '.[].name' 2>/dev/null || true)
+}
+
 if ! command -v rofi-wayland >/dev/null 2>&1 && ! command -v rofi >/dev/null 2>&1; then
     notify "Rofi is not installed. Install rofi-wayland for native Wayland support."
     exit 1
@@ -55,6 +67,7 @@ case "$choice" in
             if "$SCRIPT_DIR/apply-theme"; then
                 # Reload so deep-current.lua picks up the new border colors.
                 hyprctl reload >/dev/null 2>&1 || true
+                show_default_wallpaper
                 notify "Switched to the default blue theme."
             else
                 notify "The blue theme was saved, but Mako could not be updated."
@@ -71,6 +84,7 @@ case "$choice" in
             if "$SCRIPT_DIR/apply-theme"; then
                 # Reload so deep-current.lua picks up the new border colors.
                 hyprctl reload >/dev/null 2>&1 || true
+                show_default_wallpaper
                 notify "Switched to the ragebait red theme."
             else
                 notify "The ragebait red theme was saved, but Mako could not be updated."

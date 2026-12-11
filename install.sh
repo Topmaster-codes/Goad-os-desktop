@@ -195,9 +195,11 @@ upgrade_if_unmodified "$tmp" "$CONFIG_HOME/fastfetch/config.jsonc" 'config/fastf
     d8612c3f04fbf92dc2b99be741cffca756375768f2f633703ff63e5b727fbf3b
 rm -f -- "$tmp"
 
-# The Goad-OS wallpapers join the picker's folder (Super+W). Nothing applies them.
-for color in blue red; do
-    install_if_missing "$ROOT/wallpapers/goad-os-$color.webp" "$HOME/Pictures/wallpapers/goad-os-$color.webp" "pictures/wallpapers/goad-os-$color.webp"
+# The Goad-OS wallpapers join the picker's folder (Super+W). Until one is picked
+# there, the emblem in the theme's color is shown from the next login.
+for source in "$ROOT"/wallpapers/*.webp; do
+    name="${source##*/}"
+    install_if_missing "$source" "$HOME/Pictures/wallpapers/$name" "pictures/wallpapers/$name"
 done
 
 # App colors that follow the theme picker, installed in the saved theme so that

@@ -117,8 +117,12 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   names (`amane-teal*`, `~/.config/hypr/amane-lock-theme.conf`). Window borders are set
   in `deep-current.lua`; `wallpaper-menu` runs `hyprctl reload` to apply them.
   Fastfetch uses ANSI slots, so it follows Kitty.
-- `wallpapers/`: the mockup's wallpaper in blue and red (lossless WebP). `install.sh`
-  copies them into `~/Pictures/wallpapers` when missing and applies neither. App
+- `wallpapers/`: six designs in blue and red (`emblem`, `current`, `trench`, `sonar`,
+  `swell`, and `rings` from the mockup), 2560x1440 WebP drawn by `build.py` (SVG
+  rendered with Playwright; rerun it rather than editing images). `install.sh` copies
+  them into `~/Pictures/wallpapers` when missing. While nothing is saved and
+  `hyprpaper.conf` sets nothing, `default_wallpaper` (`wallpaper-lib`) shows the
+  emblem in the theme's color, at login and on theme switch, without saving it. App
   windows get a 1px accent line and a glow instead of brackets (`deep-current.lua`),
   and the Kitty themes set `background_opacity`.
 - Palette (blue / red): base `0a2832`/`260b0f`, mantle `103c48`/`481520`, surface

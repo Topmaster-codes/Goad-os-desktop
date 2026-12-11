@@ -32,6 +32,27 @@ read_state() {
     printf '%s' "$value"
 }
 
+# Print the wallpaper to show while none has been chosen: the Goad-OS emblem in
+# the theme's color. Prints nothing once a wallpaper has been picked here or set
+# in Hyprpaper's own config, or if install.sh's copy has been removed. The
+# default is never saved, so it keeps following the theme.
+default_wallpaper() {
+    local state="${XDG_STATE_HOME:-$HOME/.local/state}/amane"
+    local config="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprpaper.conf"
+    local colour=blue file
+    [[ -z "$(read_state "$state/wallpaper")" ]] || return 0
+    if [[ -d "$state/wallpapers-by-monitor" ]] \
+        && [[ -n "$(find "$state/wallpapers-by-monitor" -maxdepth 1 -type f -print -quit)" ]]; then
+        return 0
+    fi
+    if [[ -r "$config" ]] && grep -Eq '^[[:space:]]*(wallpaper|preload)([[:space:]]*[={]|[[:space:]]*$)' "$config"; then
+        return 0
+    fi
+    [[ "$(read_state "$state/theme")" != ragebait-red ]] || colour=red
+    file="$HOME/Pictures/wallpapers/goad-os-emblem-$colour.webp"
+    [[ ! -f "$file" ]] || printf '%s' "$file"
+}
+
 # Succeeds when the path looks like something mpvpaper should play rather than
 # a still image for Hyprpaper.
 wallpaper_is_video() {
