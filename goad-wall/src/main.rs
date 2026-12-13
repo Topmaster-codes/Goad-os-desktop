@@ -24,7 +24,7 @@ goad-wall: live Goad-OS wallpapers, drawn in real time with Vulkan shaders
 
 usage: goad-wall [options]
 
-  --fps N          most frames per second on each output (default 30)
+  --fps N          most frames per second on every output (default: each output's own refresh rate)
   --scale F        draw at this fraction of the output's resolution, 0.25 to 1 (default 1)
   --design NAME    show this design on every output instead of the saved choice
   --theme ID       with --design: default-blue or ragebait-red
@@ -102,7 +102,10 @@ fn go(args: &Args) -> Result<(), String> {
 
     let theme = args.value("--theme").unwrap_or_default();
     let options = wayland::Options {
-        fps: args.number("--fps", 30.0)?,
+        fps: args
+            .value("--fps")
+            .map(|_| args.number("--fps", 0.0))
+            .transpose()?,
         render_scale: args.number("--scale", 1.0)?,
         stay: args.has("--stay"),
         stats: args.has("--stats"),

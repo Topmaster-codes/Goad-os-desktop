@@ -5,9 +5,9 @@ time by Vulkan shaders (WGSL through wgpu) on a Wayland background layer. All
 Rust, no video.
 
 ```
-goad-wall                      follow the saved wallpaper choice
+goad-wall                      follow the saved wallpaper choice, each output at its own refresh rate
 goad-wall --design swell       show one design everywhere (--theme default-blue|ragebait-red)
-goad-wall --fps 24 --scale 0.5 cheaper: fewer frames, drawn at half size and stretched
+goad-wall --fps 30 --scale 0.5 cheaper: capped at 30 fps, drawn at half size and stretched
 goad-wall --stats              print the frame rate of each output
 goad-wall --snapshot out.png --design sonar --time 7 --size 2560x1440
 ```

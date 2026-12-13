@@ -54,7 +54,9 @@ const FADE: Duration = Duration::from_millis(800);
 const SAFETY_POLL: Duration = Duration::from_secs(5);
 
 pub struct Options {
-    pub fps: f32,
+    /// A fixed frame rate limit for every output. Without it each output follows its own refresh
+    /// rate.
+    pub fps: Option<f32>,
     /// Below 1 the wallpaper is drawn smaller and stretched by the compositor, which is cheaper.
     pub render_scale: f32,
     /// Keep running when no output has a live wallpaper.
@@ -468,21 +470,31 @@ impl App {
     // ---- outputs -------------------------------------------------------------------------
 
     fn sync_outputs(&mut self) {
-        let mut wanted: Vec<(WlOutput, String, Design)> = Vec::new();
+        let mut wanted: Vec<(WlOutput, String, Design, f32)> = Vec::new();
         for output in self.output_state.outputs() {
             let Some(info) = self.output_state.info(&output) else {
                 continue;
             };
             let name = info.name.unwrap_or_default();
+            // each monitor at its own refresh rate, unless a rate was asked for
+            let refresh = info
+                .modes
+                .iter()
+                .find(|m| m.current)
+                .map_or(0, |m| m.refresh_rate);
+            let cap = self
+                .options
+                .fps
+                .unwrap_or_else(|| pacing::refresh_cap(refresh));
             if let Some(design) = self.selection.design_for(&name) {
-                wanted.push((output, name, design));
+                wanted.push((output, name, design, cap));
             }
         }
 
         // the ones that are no longer wanted
         let mut i = 0;
         while i < self.outs.len() {
-            if wanted.iter().any(|(o, _, _)| *o == self.outs[i].output) {
+            if wanted.iter().any(|(o, ..)| *o == self.outs[i].output) {
                 i += 1;
             } else {
                 self.cancel_timer(i);
@@ -490,10 +502,12 @@ impl App {
             }
         }
 
-        for (output, name, design) in wanted {
+        for (output, name, design, cap) in wanted {
             match self.outs.iter().position(|o| o.output == output) {
                 Some(i) => {
                     self.outs[i].name = name;
+                    // a monitor can change its mode, or be swapped, while the daemon runs
+                    self.outs[i].limiter.set_fps(cap);
                     if self.outs[i].design != design {
                         self.outs[i].design = design;
                         self.outs[i].canvas = None;
@@ -501,13 +515,13 @@ impl App {
                         self.redraw_now(id);
                     }
                 }
-                None => self.open(output, name, design),
+                None => self.open(output, name, design, cap),
             }
         }
         self.trim_gpu();
     }
 
-    fn open(&mut self, output: WlOutput, name: String, design: Design) {
+    fn open(&mut self, output: WlOutput, name: String, design: Design, cap: f32) {
         let surface = self.compositor.create_surface(&self.qh);
         let layer = self.layer_shell.create_layer_surface(
             &self.qh,
@@ -575,7 +589,7 @@ impl App {
             configured: false,
             paused,
             waiting: false,
-            limiter: Limiter::new(self.options.fps),
+            limiter: Limiter::new(cap),
             timer: None,
             frames: 0,
         });

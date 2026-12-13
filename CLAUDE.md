@@ -127,7 +127,7 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   test compiles every shader with naga. Animation periods must divide 600 s: the
   daemon passes time modulo 600. `hypr.rs` stops an output completely while a
   fullscreen or monitor-sized window covers it (Hyprland IPC, events plus a 5 s
-  poll); `pacing.rs` caps frames (30 fps default); `state.rs` follows the state
+  poll); `pacing.rs` caps each output at its own refresh rate (`--fps` overrides); `state.rs` follows the state
   files with inotify. A wallpaper is saved as `live:<design>` where a path would
   go; `wallpaper_is_live` and `goad_wall_start` in `wallpaper-lib` handle it, and
   the daemon exits by itself when nothing live is left. The `goad-wall` layer

@@ -89,10 +89,11 @@ mixed with images and videos across monitors, and the choice is saved as
 `goad-wall` stays out of the way of games. In Hyprland it stops drawing on any
 monitor that a fullscreen window covers, including a borderless window the size
 of the monitor, and starts again when the window goes away or you switch
-workspace. It never draws faster than 30 frames per second, and `--fps` and
-`--scale` lower the cost further (`goad-wall --help` lists the options; put
-them in `hypr/deep-current.lua` if you start it from there). It needs a Vulkan
-driver, like the bar. `goad-os wall --status`, `--start`, `--stop` and
+workspace. Each monitor is drawn at its own refresh rate, so a 144 Hz monitor
+animates at 144 fps and a 60 Hz one at 60. If that costs too much, run
+`goad-wall --fps 30` to cap every monitor, or `--scale 0.5` to draw at half
+size (`goad-wall --help` lists the options). It needs a Vulkan driver, like the
+bar. `goad-os wall --status`, `--start`, `--stop` and
 `--restart` control it, and `goad-wall --stats` prints the frame rate of each
 monitor. Output goes to `goad-wall.log` in the runtime directory.
 
