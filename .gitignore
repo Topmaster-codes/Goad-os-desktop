@@ -16,3 +16,4 @@
 # Generated release archives
 *.tar.gz
 *.tgz
+__pycache__/
