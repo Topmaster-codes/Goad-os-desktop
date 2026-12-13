@@ -77,6 +77,25 @@ config. Monitors plugged in after login do not get the video until you pick it
 again. Output goes to `mpvpaper.log` in the runtime directory
 (`$XDG_RUNTIME_DIR`).
 
+Live wallpapers are the six Goad-OS designs animated in real time, listed first
+in the picker and marked `[live]`. They are not videos: `goad-wall`, a Rust
+program, draws each design as a Vulkan shader straight onto the desktop, so
+there is no video file, no decoder and no bitrate to worry about. The designs
+are the same as the still wallpapers (`wallpapers/svg`) and follow the theme, so
+switching between Default Blue and Ragebait Red fades the colors. They can be
+mixed with images and videos across monitors, and the choice is saved as
+`live:<design>` in the same files as any other wallpaper.
+
+`goad-wall` stays out of the way of games. In Hyprland it stops drawing on any
+monitor that a fullscreen window covers, including a borderless window the size
+of the monitor, and starts again when the window goes away or you switch
+workspace. It never draws faster than 30 frames per second, and `--fps` and
+`--scale` lower the cost further (`goad-wall --help` lists the options; put
+them in `hypr/deep-current.lua` if you start it from there). It needs a Vulkan
+driver, like the bar. `goad-os wall --status`, `--start`, `--stop` and
+`--restart` control it, and `goad-wall --stats` prints the frame rate of each
+monitor. Output goes to `goad-wall.log` in the runtime directory.
+
 Rust/Cargo and a working Hyprland Lua setup are required to build and use the
 bar. The build uses the exact versions in `Cargo.lock`. The first build downloads
 Rust crate dependencies, so it needs an internet connection and the system

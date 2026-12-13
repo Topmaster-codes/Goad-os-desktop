@@ -89,8 +89,8 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
     before `launch_amane_script`). It sends SIGTERM, so a waiting script sees exit
     143, not Escape's 1. A menu that reopens its parent on cancel must exit on 143.
   - `wallpaper-menu`: Super+W. Wallpaper picker (images via Hyprpaper, videos via
-    mpvpaper) plus the theme picker.
-  - `wallpaper-lib`: sourced helpers: `read_state`, `wallpaper_is_video`, `mpvpaper_*`.
+    mpvpaper, `[live]` designs via goad-wall) plus the theme picker.
+  - `wallpaper-lib`: sourced helpers: `read_state`, `wallpaper_is_video`, `wallpaper_is_live`, `goad_wall_start`, `mpvpaper_*`.
   - `apply-theme`: applies the saved theme to Mako and Kitty, copies it to the
     greeter's theme file if that is writable, restarts `amane-shell`.
   - `start-amane-services`: run on `hyprland.start`. Applies theme, restores main
@@ -117,6 +117,22 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   names (`amane-teal*`, `~/.config/hypr/amane-lock-theme.conf`). Window borders are set
   in `deep-current.lua`; `wallpaper-menu` runs `hyprctl reload` to apply them.
   Fastfetch uses ANSI slots, so it follows Kitty.
+- `goad-wall/` (a workspace member, all Rust, built with the shell by `cargo build`):
+  the live wallpapers, the six `wallpapers/svg` designs animated in real time by
+  WGSL shaders on wgpu's Vulkan backend, on one `wlr-layer-shell` background
+  surface per output. It is not video and must stay Rust (the user said so
+  twice). See `goad-wall/README.md`. `design.rs` reads geometry from the blue SVGs
+  (`include_str!`; red is identical, a test checks it), `shaders/` has one file per
+  design plus `common.wgsl` (the `Globals` layout is repeated in `gpu.rs`), and a
+  test compiles every shader with naga. Animation periods must divide 600 s: the
+  daemon passes time modulo 600. `hypr.rs` stops an output completely while a
+  fullscreen or monitor-sized window covers it (Hyprland IPC, events plus a 5 s
+  poll); `pacing.rs` caps frames (30 fps default); `state.rs` follows the state
+  files with inotify. A wallpaper is saved as `live:<design>` where a path would
+  go; `wallpaper_is_live` and `goad_wall_start` in `wallpaper-lib` handle it, and
+  the daemon exits by itself when nothing live is left. The `goad-wall` layer
+  rule in `deep-current.lua` needs `no_anim`. Test with `--snapshot` under
+  lavapipe, or the daemon under headless Sway.
 - `wallpapers/`: six designs in blue and red (`emblem`, `current`, `trench`, `sonar`,
   `swell`, and `rings` from the mockup), 2560x1440 WebP drawn by `build.py` (SVG
   rendered with Playwright; rerun it rather than editing images; `svg/` holds the
@@ -173,14 +189,14 @@ State, in `${XDG_STATE_HOME:-~/.local/state}/amane/`, one line each:
 `theme` (`default-blue` or `ragebait-red`; anything else means blue), `wallpaper`
 (global path), `wallpapers-by-monitor/<monitor>` (per-monitor path, overrides the
 global one), `main-monitor`, `time-format` (`12` or `24`, the reminder form's
-clock). A wallpaper state file holds a path and the extension
-decides image vs video. Besides those: `reminders` (`when<TAB>text` per line, plus a
+clock). A wallpaper state file holds a path (the extension
+decides image vs video) or `live:<design>` for a live wallpaper. Besides those: `reminders` (`when<TAB>text` per line, plus a
 third `<TAB>google event id` column once synced) and `google-calendar-token.json`
 (mode 600).
 
 Runtime, in `RUNTIME_DIR=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-~/.cache}/amane}`. With
 `XDG_RUNTIME_DIR` set that is the bare runtime dir, so files land directly in it:
-`mako.conf`, `*.log`, `amane-mpvpaper/<monitor>.pid`. The rofi lock is
+`mako.conf`, `*.log` (`goad-wall.log` too), `goad-wall.lock`, `amane-mpvpaper/<monitor>.pid`. The rofi lock is
 `$XDG_RUNTIME_DIR/deep-current/rofi.lock`.
 
 ## Themes are hardcoded in several code files
@@ -213,7 +229,7 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
    755 vs 644, so sourced libraries stay non-executable and new executables need
    `chmod +x` before commit.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
-   `cargo test -p amane-shell`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
+   `cargo test -p amane-shell -p goad-wall`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
    and `py_compile` of the two Python scripts only. Run `bash -n` on any script you touch.
 4. **Rofi:** the user runs plain `rofi` 2.1.2; a flag fixed the squash/stretch resize
    animation that 2.1.1 broke. Which flag is unconfirmed: both themes set

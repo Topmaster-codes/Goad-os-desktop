@@ -87,6 +87,14 @@ hl.layer_rule({
     no_anim = true,
 })
 
+-- The live wallpaper is a background layer made by goad-wall. The slide the
+-- layers get below would move it onto the screen every time it is shown again.
+hl.layer_rule({
+    name = "deep-current-live-wallpaper",
+    match = { namespace = "^goad-wall$" },
+    no_anim = true,
+})
+
 -- Blur translucent Rofi menus and Mako notification surfaces.
 hl.layer_rule({
     name = "deep-current-rofi-blur",

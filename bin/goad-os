@@ -11,10 +11,16 @@ USER_ID="${UID:-$(id -u)}"
 usage() {
     cat <<'USAGE'
 Usage: goad-os bar [--restart | --start | --stop]
+       goad-os wall [--restart | --start | --stop | --status]
 
   bar --restart   stop the Amane bar if it is running, then start it again
   bar --start     start the bar unless it is already running
   bar --stop      stop the bar
+
+  wall --start    start the live wallpaper daemon unless it is already running
+  wall --stop     stop it (the wallpaper choice is kept)
+  wall --restart  stop it, then start it again
+  wall --status   say whether it is running, and what is chosen
 USAGE
 }
 
@@ -76,10 +82,94 @@ bar_command() {
     esac
 }
 
+WALL_BIN="$BIN_HOME/goad-wall"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/amane"
+
+wall_running() {
+    pgrep -u "$USER_ID" -x goad-wall >/dev/null 2>&1
+}
+
+wall_stop() {
+    local _attempt
+    wall_running || return 0
+    pkill -u "$USER_ID" -x goad-wall 2>/dev/null || true
+    for _attempt in {1..30}; do
+        wall_running || return 0
+        sleep 0.1
+    done
+    pkill -KILL -u "$USER_ID" -x goad-wall 2>/dev/null || true
+    sleep 0.2
+    if wall_running; then
+        printf 'goad-os: could not stop the live wallpaper daemon.\n' >&2
+        return 1
+    fi
+}
+
+wall_start() {
+    local value=''
+    if [[ ! -x "$WALL_BIN" ]]; then
+        printf 'goad-os: %s is not installed. Run ./install.sh first.\n' "$WALL_BIN" >&2
+        return 1
+    fi
+    if wall_running; then
+        printf 'goad-os: the live wallpaper daemon is already running.\n'
+        return 0
+    fi
+    # It exits at once when no output has a live wallpaper, which is not an error.
+    mkdir -p -- "$RUNTIME_DIR"
+    "$WALL_BIN" >>"$RUNTIME_DIR/goad-wall.log" 2>&1 &
+    disown "$!" 2>/dev/null || true
+    sleep 0.5
+    if wall_running; then
+        printf 'goad-os: the live wallpaper daemon is running.\n'
+    else
+        [[ ! -r "$STATE_DIR/wallpaper" ]] || IFS= read -r value <"$STATE_DIR/wallpaper" || true
+        printf 'goad-os: no live wallpaper is chosen (the wallpaper is %s), so the daemon did not stay. Pick one with Super+W.\n' \
+            "${value:-not set}" >&2
+        return 1
+    fi
+}
+
+wall_status() {
+    local value=''
+    if wall_running; then
+        printf 'live wallpaper daemon: running\n'
+    else
+        printf 'live wallpaper daemon: stopped\n'
+    fi
+    if [[ -r "$STATE_DIR/wallpaper" ]]; then
+        IFS= read -r value <"$STATE_DIR/wallpaper" || true
+    fi
+    printf 'saved wallpaper: %s\n' "${value:-not set}"
+}
+
+wall_command() {
+    case "${1:-}" in
+        --restart)
+            wall_stop
+            wall_start
+            ;;
+        --start) wall_start ;;
+        --stop)
+            wall_stop
+            printf 'goad-os: the live wallpaper daemon is stopped.\n'
+            ;;
+        --status) wall_status ;;
+        *)
+            usage >&2
+            return 2
+            ;;
+    esac
+}
+
 case "${1:-}" in
     bar)
         shift
         bar_command "$@"
+        ;;
+    wall)
+        shift
+        wall_command "$@"
         ;;
     -h | --help | help) usage ;;
     *)

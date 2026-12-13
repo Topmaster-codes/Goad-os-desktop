@@ -66,12 +66,19 @@ fi
 # Nothing chosen yet: show the Goad-OS default.
 [[ -n "$global_wallpaper" ]] || global_wallpaper="$(default_wallpaper)"
 
+want_live=0
+for wallpaper in "$global_wallpaper" "${monitor_wallpapers[@]}"; do
+    if wallpaper_is_live "$wallpaper"; then want_live=1; fi
+done
+
 if { [[ -n "$global_wallpaper" ]] || (( ${#monitor_wallpapers[@]} > 0 )); } \
     && command -v hyprctl >/dev/null 2>&1; then
     want_images=0
     want_videos=0
     for wallpaper in "$global_wallpaper" "${monitor_wallpapers[@]}"; do
         [[ -n "$wallpaper" ]] || continue
+        # Live wallpapers are started by goad-wall below, not restored here.
+        if wallpaper_is_live "$wallpaper"; then continue; fi
         if wallpaper_is_video "$wallpaper"; then want_videos=1; else want_images=1; fi
     done
     monitors="$(hyprctl -j monitors 2>/dev/null || true)"
@@ -91,7 +98,8 @@ if { [[ -n "$global_wallpaper" ]] || (( ${#monitor_wallpapers[@]} > 0 )); } \
             printf 'Could not restore saved wallpapers: Hyprpaper IPC did not become available.\n' \
                 >>"$RUNTIME_DIR/hyprpaper.log"
         else
-            if [[ -n "$global_wallpaper" ]] && ! wallpaper_is_video "$global_wallpaper"; then
+            if [[ -n "$global_wallpaper" ]] && ! wallpaper_is_video "$global_wallpaper" \
+                && ! wallpaper_is_live "$global_wallpaper"; then
                 if [[ -f "$global_wallpaper" ]]; then
                     if ! hyprctl hyprpaper wallpaper ",${global_wallpaper},cover" >>"$RUNTIME_DIR/hyprpaper.log" 2>&1; then
                         printf 'Could not restore fallback wallpaper: %s\n' "$global_wallpaper" \
@@ -105,7 +113,7 @@ if { [[ -n "$global_wallpaper" ]] || (( ${#monitor_wallpapers[@]} > 0 )); } \
             if command -v jq >/dev/null 2>&1; then
                 for monitor in "${!monitor_wallpapers[@]}"; do
                     wallpaper="${monitor_wallpapers[$monitor]}"
-                    if wallpaper_is_video "$wallpaper"; then
+                    if wallpaper_is_video "$wallpaper" || wallpaper_is_live "$wallpaper"; then
                         continue
                     fi
                     if [[ ! -f "$wallpaper" ]]; then
@@ -153,5 +161,14 @@ if { [[ -n "$global_wallpaper" ]] || (( ${#monitor_wallpapers[@]} > 0 )); } \
                 fi
             done < <(jq -r '.[].name' <<<"$monitors")
         fi
+    fi
+fi
+
+# Live wallpapers come last, so their surfaces are made after Hyprpaper's and
+# sit on top of it. goad-wall pauses an output while a fullscreen window covers it.
+if (( want_live )); then
+    if ! goad_wall_start; then
+        printf 'Could not start live wallpapers: goad-wall is not installed.\n' \
+            >>"$RUNTIME_DIR/goad-wall.log"
     fi
 fi

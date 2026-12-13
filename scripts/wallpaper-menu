@@ -150,6 +150,13 @@ if ! mkdir -p -- "$WALLPAPER_DIR"; then
 fi
 
 declare -a files=() labels=()
+# Live wallpapers come first. They are shown only when goad-wall is installed.
+if goad_wall_bin >/dev/null; then
+    for live_design in "${GOAD_WALL_DESIGNS[@]}"; do
+        files+=("live:$live_design")
+        labels+=("$live_design  [live]")
+    done
+fi
 while IFS= read -r -d '' file; do
     if wallpaper_is_video "$file"; then
         # Videos share the list with images; the suffix tells them apart.
@@ -186,6 +193,36 @@ for i in "${!labels[@]}"; do
         break
     fi
 done
+if wallpaper_is_live "$selected"; then
+    # Save the choice first: goad-wall reads it when it starts, and a running
+    # one notices the change by itself. Images and videos under it would be
+    # covered, so videos are stopped like they are for an image.
+    if [[ -n "$target_monitor" ]]; then
+        mpvpaper_stop "$target_monitor"
+        live_state="$MONITOR_WALLPAPER_STATE_DIR/$target_monitor"
+    else
+        mpvpaper_stop_all
+        live_state="$WALLPAPER_STATE"
+    fi
+    if ! save_state "$live_state" "$selected"; then
+        notify "The live wallpaper could not be saved. Check permissions for $STATE_DIR."
+        exit 1
+    fi
+    if [[ -z "$target_monitor" && -d "$MONITOR_WALLPAPER_STATE_DIR" ]]; then
+        find "$MONITOR_WALLPAPER_STATE_DIR" -maxdepth 1 -type f -delete
+    fi
+    if ! goad_wall_start; then
+        notify "goad-wall is not installed, so live wallpapers cannot be shown. Run install.sh again."
+        exit 1
+    fi
+    if [[ -n "$target_monitor" ]]; then
+        notify "Live wallpaper on $target_monitor changed to ${selected#live:} and saved."
+    else
+        notify "Live wallpaper on all monitors changed to ${selected#live:} and saved."
+    fi
+    exit 0
+fi
+
 if [[ -z "$selected" || ! -f "$selected" ]]; then
     notify "The selected image is no longer available."
     exit 1

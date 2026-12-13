@@ -127,3 +127,40 @@ mpvpaper_start() {
     disown "$pid" 2>/dev/null || true
     printf '%s\n' "$pid" >"$(mpvpaper_pidfile "$monitor")"
 }
+
+# Live wallpapers are drawn in real time by goad-wall, a Rust daemon that runs
+# Vulkan shaders on a background layer; they are not video. The state files hold
+# "live:<design>" where an image or video would have its path.
+GOAD_WALL_DESIGNS=(emblem current trench sonar swell rings)
+
+# Succeeds when the saved value is a live wallpaper.
+wallpaper_is_live() {
+    [[ "${1:-}" == live:* ]]
+}
+
+# Print the goad-wall binary, or fail when it is not installed.
+goad_wall_bin() {
+    local bin="${XDG_BIN_HOME:-$HOME/.local/bin}/goad-wall"
+    if [[ -x "$bin" ]]; then
+        printf '%s' "$bin"
+    else
+        command -v goad-wall 2>/dev/null
+    fi
+}
+
+goad_wall_running() {
+    pgrep -u "${UID:-$(id -u)}" -x goad-wall >/dev/null 2>&1
+}
+
+# Start the daemon unless it is already running. It reads the saved choices
+# itself, notices later changes, pauses an output while a fullscreen window
+# covers it, and exits once no output has a live wallpaper any more, so nothing
+# needs to stop it. Save the choice first: it reads the files when it starts.
+goad_wall_start() {
+    local bin
+    bin="$(goad_wall_bin)" || return 1
+    goad_wall_running && return 0
+    mkdir -p -- "$RUNTIME_DIR"
+    "$bin" >>"$RUNTIME_DIR/goad-wall.log" 2>&1 &
+    disown "$!" 2>/dev/null || true
+}
