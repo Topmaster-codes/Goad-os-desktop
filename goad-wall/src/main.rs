@@ -1,0 +1,171 @@
+//! goad-wall: live Goad-OS wallpapers. Each design from `wallpapers/svg` is a fragment shader
+//! that wgpu runs through Vulkan on a Wayland background layer, so the animation is drawn in real
+//! time instead of played from a video. It follows the saved wallpaper choice, and stops drawing
+//! on any output a fullscreen window covers.
+
+mod design;
+mod gpu;
+mod hypr;
+mod pacing;
+mod palette;
+mod state;
+mod svg;
+mod text;
+mod wayland;
+
+use std::fs::{File, TryLockError};
+use std::process::ExitCode;
+
+use design::Design;
+use palette::Palette;
+
+const HELP: &str = "\
+goad-wall: live Goad-OS wallpapers, drawn in real time with Vulkan shaders
+
+usage: goad-wall [options]
+
+  --fps N          most frames per second on every output (default: each output's own refresh rate)
+  --scale F        draw at this fraction of the output's resolution, 0.25 to 1 (default 1)
+  --design NAME    show this design on every output instead of the saved choice
+  --theme ID       with --design: default-blue or ragebait-red
+  --stay           keep running while no output has a live wallpaper
+  --stats          print the frame rate of each output every two seconds
+  --list           print the design names
+  --snapshot FILE  write one frame as a PNG and exit (with --design, --theme, --time, --size WxH)
+
+Without --design it follows the files in ~/.local/state/amane: a wallpaper saved as live:NAME
+(emblem, current, trench, sonar, swell or rings) is drawn, and the theme picks blue or red.
+An output stops drawing while a fullscreen window covers it, in Hyprland sessions.
+";
+
+struct Args(Vec<String>);
+
+impl Args {
+    fn value(&self, flag: &str) -> Option<String> {
+        self.0
+            .iter()
+            .position(|a| a == flag)
+            .and_then(|i| self.0.get(i + 1))
+            .cloned()
+    }
+
+    fn has(&self, flag: &str) -> bool {
+        self.0.iter().any(|a| a == flag)
+    }
+
+    fn number(&self, flag: &str, default: f32) -> Result<f32, String> {
+        match self.value(flag) {
+            None => Ok(default),
+            Some(text) => text
+                .parse::<f32>()
+                .ok()
+                .filter(|n| n.is_finite() && *n > 0.0)
+                .ok_or(format!("{flag} wants a positive number, not {text:?}")),
+        }
+    }
+
+    fn design(&self) -> Result<Option<Design>, String> {
+        match self.value("--design") {
+            None => Ok(None),
+            Some(name) => Design::from_name(&name)
+                .map(Some)
+                .ok_or(format!("no design called {name:?}; try --list")),
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let args = Args(std::env::args().skip(1).collect());
+    match go(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("goad-wall: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn go(args: &Args) -> Result<(), String> {
+    if args.has("--help") || args.has("-h") {
+        print!("{HELP}");
+        return Ok(());
+    }
+    if args.has("--list") {
+        for design in Design::ALL {
+            println!("{}", design.name());
+        }
+        return Ok(());
+    }
+    if let Some(file) = args.value("--snapshot") {
+        return snapshot(args, &file);
+    }
+
+    let theme = args.value("--theme").unwrap_or_default();
+    let options = wayland::Options {
+        fps: args
+            .value("--fps")
+            .map(|_| args.number("--fps", 0.0))
+            .transpose()?,
+        render_scale: args.number("--scale", 1.0)?,
+        stay: args.has("--stay"),
+        stats: args.has("--stats"),
+        forced: args.design()?.map(|design| (design, theme)),
+    };
+    // one daemon is enough, and the lock goes when the process does
+    let _lock = lock()?;
+    wayland::run(options)
+}
+
+fn lock() -> Result<File, String> {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("goad-wall.lock"))
+        .map_err(|e| format!("cannot make the lock file: {e}"))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err("already running".to_string()),
+        Err(TryLockError::Error(e)) => Err(format!("cannot lock: {e}")),
+    }
+}
+
+fn snapshot(args: &Args, file: &str) -> Result<(), String> {
+    let design = args.design()?.unwrap_or(Design::Emblem);
+    let theme = args.value("--theme").unwrap_or_default();
+    let time = match args.value("--time") {
+        None => 0.0,
+        Some(text) => text
+            .parse::<f32>()
+            .ok()
+            .filter(|t| t.is_finite() && *t >= 0.0)
+            .ok_or(format!("--time wants seconds, not {text:?}"))?,
+    };
+    let size = match args.value("--size") {
+        None => (1920, 1080),
+        Some(text) => text
+            .split_once('x')
+            .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+            .filter(|(w, h): &(u32, u32)| *w > 0 && *h > 0)
+            .ok_or(format!("--size wants WxH, not {text:?}"))?,
+    };
+
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN),
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    let mut gpu = gpu::Gpu::new(&instance, None)?;
+    let rgba = gpu.snapshot(design, size, time, &Palette::from_theme(&theme));
+
+    let out = File::create(file).map_err(|e| format!("cannot write {file}: {e}"))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(out), size.0, size.1);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&rgba))
+        .map_err(|e| format!("cannot write {file}: {e}"))
+}

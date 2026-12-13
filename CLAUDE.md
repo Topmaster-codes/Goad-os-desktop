@@ -61,25 +61,21 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   with `input_region`, so the `amane-bar` layer rule needs `no_anim` and the bar
   animates its own slides.
   Don't run processes inside a view or while holding a service's write lock.
-- `src/theme.rs`: the look shared by the bar, its menus and the weather boxes
-  (accent glass and the weather boxes' bracketed border, drawn by
-  `shaders/edge.glsl`, brighter under the pointer). Shape follows `Panel`: left
-  bar angled like the weather boxes, right bar and notification menu mirrored.
-  The user wants the clock pill (radius 8, open 18, brackets on all four
-  corners) and every button in the bar and menus as plain rounded rectangles,
-  not angled or pill-shaped. Items in the bar have no outline: nothing at rest and
-  an accent fill under the pointer (`quiet` in `main.rs`, from `bounce::lit`), so
-  brackets are only on panels. CPU and memory are one chip with a segmented meter
-  (`metric_chip`; its width is `METRICS_WIDTH`). The user liked this look in a
-  render, so keep the bar showing less rather than more. The side bars have 12px
-  inside each end
-  (`STATUS_EDGE`) and the bar stays 30px tall. The
-  weather page's temperature box is round and bracketed at all four corners
-  (`all_round` in `weather_common.glsl`). New panels go through `dressed` and
-  `lights_up`; the pill's border draws in (`slim`) under the weather page, which
-  the user found crowded. `edge.glsl` must not contain the word `time`,
-  or Amane redraws the bar without end; the glass shader reads the glow from
-  `values[11]`.
+- `src/theme.rs`: the panel look shared by the bar and its menus (dark glass, a 1px
+  accent line and 2px glowing corner brackets from `shaders/edge.glsl`, brighter
+  under the pointer), and `src/ui.rs`, the parts inside them (spaced captions, tick
+  rule, status dot, badge, divider, borderless buttons via `press`/`tile`, icons
+  drawn with `Canvas`). The look follows a mockup the user approved ("Goad-OS Style
+  Render"). Shape follows `Panel`: left bar round at top left and bottom right,
+  right bar and notification menu mirrored, clock pill round all over (8, open 18)
+  with all four brackets. Buttons are plain rounded rectangles with no outline. The
+  bar is 32px with a 4px top and 10px side margin. The weather page's boxes keep
+  their earlier style (the mockup has no weather page); its temperature box is
+  round and bracketed at all four corners (`all_round` in `weather_common.glsl`).
+  New panels go through `dressed` and `lights_up`; the pill's brackets draw in
+  (`slim`) under the weather page, which the user found crowded. `edge.glsl` must
+  not contain the word `time`, or Amane redraws the bar without end; the weather
+  glass shader reads the glow from `values[11]`.
 - `src/main.rs`: the rest of the bar. `Palette` (blue/red), `Service` structs (clock,
   CPU/RAM, networkd, power daemon), chips and panels, `bar()`,
   `main()`. Buttons run scripts through `launch_amane_script(name)`: audio-device-menu,
@@ -93,8 +89,8 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
     before `launch_amane_script`). It sends SIGTERM, so a waiting script sees exit
     143, not Escape's 1. A menu that reopens its parent on cancel must exit on 143.
   - `wallpaper-menu`: Super+W. Wallpaper picker (images via Hyprpaper, videos via
-    mpvpaper) plus the theme picker.
-  - `wallpaper-lib`: sourced helpers: `read_state`, `wallpaper_is_video`, `mpvpaper_*`.
+    mpvpaper, `[live]` designs via goad-wall) plus the theme picker.
+  - `wallpaper-lib`: sourced helpers: `read_state`, `wallpaper_is_video`, `wallpaper_is_live`, `goad_wall_start`, `mpvpaper_*`.
   - `apply-theme`: applies the saved theme to Mako and Kitty, copies it to the
     greeter's theme file if that is writable, restarts `amane-shell`.
   - `start-amane-services`: run on `hyprland.start`. Applies theme, restores main
@@ -121,6 +117,31 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   names (`amane-teal*`, `~/.config/hypr/amane-lock-theme.conf`). Window borders are set
   in `deep-current.lua`; `wallpaper-menu` runs `hyprctl reload` to apply them.
   Fastfetch uses ANSI slots, so it follows Kitty.
+- `goad-wall/` (a workspace member, all Rust, built with the shell by `cargo build`):
+  the live wallpapers, the six `wallpapers/svg` designs animated in real time by
+  WGSL shaders on wgpu's Vulkan backend, on one `wlr-layer-shell` background
+  surface per output. It is not video and must stay Rust (the user said so
+  twice). See `goad-wall/README.md`. `design.rs` reads geometry from the blue SVGs
+  (`include_str!`; red is identical, a test checks it), `shaders/` has one file per
+  design plus `common.wgsl` (the `Globals` layout is repeated in `gpu.rs`), and a
+  test compiles every shader with naga. Animation periods must divide 600 s: the
+  daemon passes time modulo 600. `hypr.rs` stops an output completely while a
+  fullscreen or monitor-sized window covers it (Hyprland IPC, events plus a 5 s
+  poll); `pacing.rs` caps each output at its own refresh rate (`--fps` overrides); `state.rs` follows the state
+  files with inotify. A wallpaper is saved as `live:<design>` where a path would
+  go; `wallpaper_is_live` and `goad_wall_start` in `wallpaper-lib` handle it, and
+  the daemon exits by itself when nothing live is left. The `goad-wall` layer
+  rule in `deep-current.lua` needs `no_anim`. Test with `--snapshot` under
+  lavapipe, or the daemon under headless Sway.
+- `wallpapers/`: six designs in blue and red (`emblem`, `current`, `trench`, `sonar`,
+  `swell`, and `rings` from the mockup), 2560x1440 WebP drawn by `build.py` (SVG
+  rendered with Playwright; rerun it rather than editing images; `svg/` holds the
+  vector sources, rewritten by `build.py --svg wallpapers/svg`, and `install.sh` ignores it). `install.sh` copies
+  them into `~/Pictures/wallpapers` when missing. While nothing is saved and
+  `hyprpaper.conf` sets nothing, `default_wallpaper` (`wallpaper-lib`) shows the
+  emblem in the theme's color, at login and on theme switch, without saving it. App
+  windows get a 1px accent line and a glow instead of brackets (`deep-current.lua`),
+  and the Kitty themes set `background_opacity`.
 - Palette (blue / red): base `0a2832`/`260b0f`, mantle `103c48`/`481520`, surface
   `164c58`/`581a28`, accent `1e7a98`/`c42345`, bright `62b7c9`/`ff8094`, ink
   `d8edf1`/`f5e1e4`, muted `84b1bc`/`d9909c`. The full set is at the top of the Discord
@@ -168,14 +189,14 @@ State, in `${XDG_STATE_HOME:-~/.local/state}/amane/`, one line each:
 `theme` (`default-blue` or `ragebait-red`; anything else means blue), `wallpaper`
 (global path), `wallpapers-by-monitor/<monitor>` (per-monitor path, overrides the
 global one), `main-monitor`, `time-format` (`12` or `24`, the reminder form's
-clock). A wallpaper state file holds a path and the extension
-decides image vs video. Besides those: `reminders` (`when<TAB>text` per line, plus a
+clock). A wallpaper state file holds a path (the extension
+decides image vs video) or `live:<design>` for a live wallpaper. Besides those: `reminders` (`when<TAB>text` per line, plus a
 third `<TAB>google event id` column once synced) and `google-calendar-token.json`
 (mode 600).
 
 Runtime, in `RUNTIME_DIR=${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-~/.cache}/amane}`. With
 `XDG_RUNTIME_DIR` set that is the bare runtime dir, so files land directly in it:
-`mako.conf`, `*.log`, `amane-mpvpaper/<monitor>.pid`. The rofi lock is
+`mako.conf`, `*.log` (`goad-wall.log` too), `goad-wall.lock`, `amane-mpvpaper/<monitor>.pid`. The rofi lock is
 `$XDG_RUNTIME_DIR/deep-current/rofi.lock`.
 
 ## Themes are hardcoded in several code files
@@ -208,18 +229,19 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
    755 vs 644, so sourced libraries stay non-executable and new executables need
    `chmod +x` before commit.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
-   `cargo test -p amane-shell`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
+   `cargo test -p amane-shell -p goad-wall`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
    and `py_compile` of the two Python scripts only. Run `bash -n` on any script you touch.
 4. **Rofi:** the user runs plain `rofi` 2.1.2; a flag fixed the squash/stretch resize
    animation that 2.1.1 broke. Which flag is unconfirmed: both themes set
    `click-to-exit: false`, which 2.1.0 turned on for Wayland, so keep it. The themes draw the bar's
-   bracketed outline from borders alone: `head`, `body` and `foot` each draw their
-   part, so new widgets go inside `body`. Inside it, `header` holds the menu or mode
-   name (`prompt`), a rule and the match count (`num-filtered-rows` / `num-rows`);
-   the field has a soft fill, no outline; the selected row is marked by a 3px bar on
-   its left (every row has an unseen 3px left border so text doesn't shift). The
-   theme can't be run in the sandbox: check changes against Rofi 2.1.2's drawing
-   code (`source/widgets/widget.c`) and the user's screen.
+   outline with pictures in `rofi/assets/` (a blue and a red set) on `head`, `foot`,
+   the tick rule and the chosen row, and a 1px side border on `body`, so new widgets
+   go inside `body`, and `head` and `foot` must keep the pictures' heights (43px of
+   head is fixed by `head-strut`, 49px of foot by `foot-strut`). Rofi only loads a
+   picture by full path, so `rofi-single` passes them with `-theme-str`; for `-dmenu`
+   calls it also drops icons and the mode tabs, and otherwise binds Tab to switch
+   mode. The sandbox has no packaged rofi: it was tested with 2.0.0 built from
+   source (needs `librsvg2-common` and `/usr/share/mime` for the SVGs).
 5. **Video wallpapers:** one mpvpaper process per monitor, tracked by PID file.
    Overrides: `AMANE_MPVPAPER_OPTIONS`, `AMANE_MPVPAPER_ARGS`. `--auto-pause` is opt-in
    because its syntax differs between mpvpaper versions.

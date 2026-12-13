@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use amane::Service;
 
-pub const BARS: usize = 32;
+pub const BARS: usize = 64;
 
 const IDLE_POLL: Duration = Duration::from_millis(80);
 

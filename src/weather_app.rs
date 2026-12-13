@@ -714,6 +714,21 @@ fn details_card(shown: &Shown, dim: &Dim) -> Row {
     Row::new(cells)
 }
 
+// the three-hour steps still to come where the weather is, for the center menu
+pub fn next_hours(reading: &Reading, count: usize) -> Vec<&Hour> {
+    let (today, minute) = place_time(Some(reading));
+    let mut hours = upcoming(reading, today, minute);
+    // the first may be the step already under way
+    if hours
+        .first()
+        .is_some_and(|hour| hour.minute <= minute && minute - hour.minute < 180)
+    {
+        hours.remove(0);
+    }
+    hours.truncate(count);
+    hours
+}
+
 // the three-hour steps from the one under way, as many as fit
 fn upcoming(reading: &Reading, today: Option<dates::Date>, minute: u32) -> Vec<&Hour> {
     let now = today.map(|date| dates::minutes_at(date, minute));
@@ -740,7 +755,7 @@ fn wet_chance(rain: u8, snow: u8) -> String {
 }
 
 // "3 PM"
-fn hour_name(minute: u32) -> String {
+pub fn hour_name(minute: u32) -> String {
     let hour = minute / 60;
     let half = if hour < 12 { "AM" } else { "PM" };
     let shown = match hour % 12 {
@@ -845,7 +860,7 @@ fn top_strip(shown: &Shown, testing: bool, live: bool) -> Vec<Box<dyn Widget>> {
     const HEIGHT: f32 = 26.0;
     const Y: f32 = 12.0;
     let clock = Clock::read();
-    let now = format!("{}   {}", clock.date, clock.time);
+    let now = format!("{}   {}", clock.date, clock.face);
     drop(clock);
 
     let mut strip = Rectangle::new()

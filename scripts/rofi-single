@@ -19,11 +19,46 @@ fi
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 THEME="$CONFIG_DIR/rofi/amane.rasi"
+COLOUR=blue
 THEME_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/amane/theme"
 if [[ -r "$THEME_STATE" ]] && [[ "$(<"$THEME_STATE")" == "ragebait-red" ]]; then
     RED_THEME="$CONFIG_DIR/rofi/amane-red.rasi"
-    [[ -r "$RED_THEME" ]] && THEME="$RED_THEME"
+    if [[ -r "$RED_THEME" ]]; then
+        THEME="$RED_THEME"
+        COLOUR=red
+    fi
 fi
+
+# The themes' pictures. Rofi only finds one by its full path, so they are named
+# here rather than in the theme.
+picture() {
+    local path="$CONFIG_DIR/rofi/assets/$1-$COLOUR.svg"
+    path="${path//\\/\\\\}"
+    printf 'url("%s", %s)' "${path//\"/\\\"}" "$2"
+}
+STYLE="head { background-image: $(picture top width); }
+foot { background-image: $(picture bottom width); }
+textbox-ticks { background-image: $(picture ticks height); }
+element selected { background-image: $(picture selected width); }"
+
+dmenu=false
+for argument in "$@"; do
+    [[ "$argument" != -dmenu ]] || dmenu=true
+done
+if "$dmenu"; then
+    # a list to choose from: no icons, no modes
+    STYLE+="
+element-icon { enabled: false; }
+element { padding: 11px 42px 11px 12px; }
+footer { children: [ textbox-choose ]; }"
+    KEYS=()
+else
+    # Tab goes from apps to commands to windows
+    KEYS=(-kb-element-next '' -kb-element-prev ''
+        -kb-mode-next 'Tab,Shift+Right,Control+Tab'
+        -kb-mode-previous 'ISO_Left_Tab,Shift+Left,Control+ISO_Left_Tab')
+fi
+
 if [[ -n "${XDG_RUNTIME_DIR:-}" ]]; then
     RUNTIME_DIR="$XDG_RUNTIME_DIR/deep-current"
 else
@@ -39,4 +74,4 @@ if command -v pgrep >/dev/null 2>&1 \
     exit 0
 fi
 
-exec "$ROFI_BIN" -theme "$THEME" "$@"
+exec "$ROFI_BIN" -theme "$THEME" -theme-str "$STYLE" ${KEYS[@]+"${KEYS[@]}"} "$@"

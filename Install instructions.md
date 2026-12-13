@@ -51,7 +51,9 @@ Hyprland then uses that instead. Move over any settings you need.
 
 Press `Super+W` to open the wallpaper and theme picker. It can apply one image
 or video to all monitors or choose a monitor and assign it its own image or
-video from `~/Pictures/wallpapers`. Per-monitor assignments and the all-monitor
+video from `~/Pictures/wallpapers`. The installer puts six Goad-OS wallpapers
+there, each in blue and in red. Until you pick a wallpaper, the Goad-OS emblem in
+your theme's color is shown. Per-monitor assignments and the all-monitor
 fallback are restored at login. The picker also switches the Rofi menus between
 Default Blue and Ragebait Red; the theme updates the Amane bar, Mako
 notifications, Kitty, HyprFM, Qt apps, the lock screen and window borders.
@@ -74,6 +76,26 @@ save power while the wallpaper is hidden. Export either from your Hyprland
 config. Monitors plugged in after login do not get the video until you pick it
 again. Output goes to `mpvpaper.log` in the runtime directory
 (`$XDG_RUNTIME_DIR`).
+
+Live wallpapers are the six Goad-OS designs animated in real time, listed first
+in the picker and marked `[live]`. They are not videos: `goad-wall`, a Rust
+program, draws each design as a Vulkan shader straight onto the desktop, so
+there is no video file, no decoder and no bitrate to worry about. The designs
+are the same as the still wallpapers (`wallpapers/svg`) and follow the theme, so
+switching between Default Blue and Ragebait Red fades the colors. They can be
+mixed with images and videos across monitors, and the choice is saved as
+`live:<design>` in the same files as any other wallpaper.
+
+`goad-wall` stays out of the way of games. In Hyprland it stops drawing on any
+monitor that a fullscreen window covers, including a borderless window the size
+of the monitor, and starts again when the window goes away or you switch
+workspace. Each monitor is drawn at its own refresh rate, so a 144 Hz monitor
+animates at 144 fps and a 60 Hz one at 60. If that costs too much, run
+`goad-wall --fps 30` to cap every monitor, or `--scale 0.5` to draw at half
+size (`goad-wall --help` lists the options). It needs a Vulkan driver, like the
+bar. `goad-os wall --status`, `--start`, `--stop` and
+`--restart` control it, and `goad-wall --stats` prints the frame rate of each
+monitor. Output goes to `goad-wall.log` in the runtime directory.
 
 Rust/Cargo and a working Hyprland Lua setup are required to build and use the
 bar. The build uses the exact versions in `Cargo.lock`. The first build downloads

@@ -675,6 +675,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "goad-wall"
+version = "0.1.0"
+dependencies = [
+ "inotify",
+ "naga",
+ "png",
+ "serde_json",
+ "smithay-client-toolkit",
+ "wayland-backend",
+ "wayland-client",
+ "wgpu",
+]
+
+[[package]]
 name = "gpu-allocator"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

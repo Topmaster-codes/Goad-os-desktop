@@ -1,0 +1,612 @@
+//! The wgpu side: one Vulkan device shared by every output, one set of pipelines per design, and
+//! a canvas (uniforms and the line layer) per output. Nothing here knows about Wayland, so the
+//! same code renders to a swapchain image or, for `--snapshot`, to a PNG.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+
+use wgpu::util::{BufferInitDescriptor, DeviceExt};
+
+use crate::design::{Design, Instance, Params};
+use crate::palette::Palette;
+use crate::text;
+
+/// What the line pass draws into; its pixels hold the strongest value written, premultiplied.
+const LAYER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+const GLOBALS_SIZE: u64 = (4 + 9 + 16) * 16;
+
+pub struct Gpu {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub format: wgpu::TextureFormat,
+    adapter: wgpu::Adapter,
+    globals_layout: wgpu::BindGroupLayout,
+    layer_layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+    designs: HashMap<(Design, u32), Prepared>,
+}
+
+struct Prepared {
+    back: wgpu::RenderPipeline,
+    lines: Option<Lines>,
+    front: Option<wgpu::RenderPipeline>,
+    mask: wgpu::TextureView,
+    params: Params,
+}
+
+struct Lines {
+    pipeline: wgpu::RenderPipeline,
+    instances: wgpu::Buffer,
+    count: u32,
+}
+
+/// Everything one output needs to draw one design at one size.
+pub struct Canvas {
+    pub design: Design,
+    pub size: (u32, u32),
+    key: (Design, u32),
+    uniform: wgpu::Buffer,
+    globals: wgpu::BindGroup,
+    layer: Option<(wgpu::TextureView, wgpu::BindGroup)>,
+}
+
+/// Pixels per SVG unit when the 1920x1080 design covers a target, like the still wallpapers.
+pub fn cover_scale(size: (u32, u32)) -> f32 {
+    (size.0 as f32 / 1920.0).max(size.1 as f32 / 1080.0)
+}
+
+fn quality(size: (u32, u32)) -> u32 {
+    // text is drawn at a resolution that suits the output, in quarters
+    ((cover_scale(size).clamp(1.0, 2.0) * 4.0).round() as u32).clamp(4, 8)
+}
+
+impl Gpu {
+    /// `surface` is the first window's, so the adapter is one that can draw to it.
+    pub fn new(instance: &wgpu::Instance, surface: Option<&wgpu::Surface>) -> Result<Self, String> {
+        let adapter = pollster(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            compatible_surface: surface,
+            ..Default::default()
+        }))
+        .map_err(|e| format!("no gpu can draw here: {e}"))?;
+        // the shaders write display ready values, so an srgb format would convert them twice
+        let format = match surface {
+            Some(surface) => surface
+                .get_capabilities(&adapter)
+                .formats
+                .iter()
+                .copied()
+                .find(|f| {
+                    matches!(
+                        f,
+                        wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm
+                    )
+                })
+                .ok_or("the surface has no format without srgb conversion")?,
+            None => wgpu::TextureFormat::Rgba8Unorm,
+        };
+        let info = adapter.get_info();
+        eprintln!(
+            "goad-wall: drawing with {} ({:?}, {:?})",
+            info.name, info.backend, info.device_type
+        );
+        let (device, queue) = pollster(adapter.request_device(&wgpu::DeviceDescriptor {
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            ..Default::default()
+        }))
+        .map_err(|e| format!("could not open the gpu: {e}"))?;
+        device.on_uncaptured_error(std::sync::Arc::new(|e| {
+            eprintln!("goad-wall: gpu error: {e}")
+        }));
+
+        let both = wgpu::ShaderStages::VERTEX_FRAGMENT;
+        let globals_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("globals"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: both,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let layer_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("line layer"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        Ok(Self {
+            device,
+            queue,
+            format,
+            adapter,
+            globals_layout,
+            layer_layout,
+            sampler,
+            designs: HashMap::new(),
+        })
+    }
+
+    fn prepare(&mut self, design: Design, quality: u32) {
+        if self.designs.contains_key(&(design, quality)) {
+            return;
+        }
+        let scene = design.scene();
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(design.name()),
+                source: wgpu::ShaderSource::Wgsl(Cow::Owned(design.shader())),
+            });
+
+        let mask = text::render(&scene.texts, quality as f32 / 4.0);
+        let texture = self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("words"),
+                size: wgpu::Extent3d {
+                    width: mask.width,
+                    height: mask.height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rg8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &mask.pixels,
+        );
+
+        let only_globals = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: &[Some(&self.globals_layout)],
+                immediate_size: 0,
+            });
+        let with_layer = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: &[Some(&self.globals_layout), Some(&self.layer_layout)],
+                immediate_size: 0,
+            });
+
+        let fullscreen =
+            |layout: &wgpu::PipelineLayout, fragment: &str, blend: Option<wgpu::BlendState>| {
+                self.device
+                    .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                        label: Some(fragment),
+                        layout: Some(layout),
+                        vertex: wgpu::VertexState {
+                            module: &module,
+                            entry_point: Some("vs_full"),
+                            compilation_options: Default::default(),
+                            buffers: &[],
+                        },
+                        primitive: Default::default(),
+                        depth_stencil: None,
+                        multisample: Default::default(),
+                        fragment: Some(wgpu::FragmentState {
+                            module: &module,
+                            entry_point: Some(fragment),
+                            compilation_options: Default::default(),
+                            targets: &[Some(wgpu::ColorTargetState {
+                                format: self.format,
+                                blend,
+                                write_mask: wgpu::ColorWrites::ALL,
+                            })],
+                        }),
+                        multiview_mask: None,
+                        cache: None,
+                    })
+            };
+
+        let back = fullscreen(&only_globals, "fs_back", None);
+        let (lines, front) = if design.has_lines() {
+            let premultiplied = wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                operation: wgpu::BlendOperation::Add,
+            };
+            let front = fullscreen(
+                &with_layer,
+                "fs_front",
+                Some(wgpu::BlendState {
+                    color: premultiplied,
+                    alpha: premultiplied,
+                }),
+            );
+            let keep_largest = wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Max,
+            };
+            let attributes = [0u64, 16, 32].map(|offset| wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset,
+                shader_location: (offset / 16) as u32,
+            });
+            let pipeline = self
+                .device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("lines"),
+                    layout: Some(&only_globals),
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some("vs_lines"),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: Instance::STRIDE,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes: &attributes,
+                        })],
+                    },
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some("fs_lines"),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: LAYER_FORMAT,
+                            blend: Some(wgpu::BlendState {
+                                color: keep_largest,
+                                alpha: keep_largest,
+                            }),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                });
+            let mut bytes = Vec::with_capacity(scene.instances.len() * Instance::STRIDE as usize);
+            for instance in &scene.instances {
+                instance.write(&mut bytes);
+            }
+            let instances = self.device.create_buffer_init(&BufferInitDescriptor {
+                label: Some("line segments"),
+                contents: &bytes,
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            (
+                Some(Lines {
+                    pipeline,
+                    instances,
+                    count: scene.instances.len() as u32,
+                }),
+                Some(front),
+            )
+        } else {
+            (None, None)
+        };
+
+        self.designs.insert(
+            (design, quality),
+            Prepared {
+                back,
+                lines,
+                front,
+                mask: texture.create_view(&Default::default()),
+                params: scene.params,
+            },
+        );
+    }
+
+    /// How a window's swapchain is set up; the size is filled in when the window has one.
+    pub fn surface_config(
+        &self,
+        surface: &wgpu::Surface,
+        size: (u32, u32),
+    ) -> wgpu::SurfaceConfiguration {
+        let capabilities = surface.get_capabilities(&self.adapter);
+        // the compositor paces the frames, so presenting should not wait on top of that
+        let present_mode = if capabilities
+            .present_modes
+            .contains(&wgpu::PresentMode::Mailbox)
+        {
+            wgpu::PresentMode::Mailbox
+        } else {
+            wgpu::PresentMode::Fifo
+        };
+        let alpha_mode = if capabilities
+            .alpha_modes
+            .contains(&wgpu::CompositeAlphaMode::Opaque)
+        {
+            wgpu::CompositeAlphaMode::Opaque
+        } else {
+            capabilities.alpha_modes[0]
+        };
+        wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format: self.format,
+            color_space: wgpu::SurfaceColorSpace::Auto,
+            width: size.0,
+            height: size.1,
+            present_mode,
+            desired_maximum_frame_latency: 2,
+            alpha_mode,
+            view_formats: Vec::new(),
+        }
+    }
+
+    /// Drops what a design held once no output shows it any more.
+    pub fn forget_except(&mut self, keep: &[(Design, (u32, u32))]) {
+        let keys: Vec<_> = keep.iter().map(|(d, s)| (*d, quality(*s))).collect();
+        self.designs.retain(|key, _| keys.contains(key));
+    }
+
+    pub fn canvas(&mut self, design: Design, size: (u32, u32)) -> Canvas {
+        let key = (design, quality(size));
+        self.prepare(design, key.1);
+        let prepared = &self.designs[&key];
+        let uniform = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("globals"),
+            size: GLOBALS_SIZE,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let globals = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("globals"),
+            layout: &self.globals_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&prepared.mask),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        });
+        let layer = prepared.lines.as_ref().map(|_| {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("line layer"),
+                size: wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: LAYER_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let view = texture.create_view(&Default::default());
+            let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("line layer"),
+                layout: &self.layer_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                }],
+            });
+            (view, group)
+        });
+        Canvas {
+            design,
+            size,
+            key,
+            uniform,
+            globals,
+            layer,
+        }
+    }
+
+    /// Draws one frame of the canvas's design. `time` is seconds, already taken modulo 600.
+    pub fn draw(&self, canvas: &Canvas, target: &wgpu::TextureView, time: f32, palette: &Palette) {
+        let prepared = &self.designs[&canvas.key];
+        let mut bytes = Vec::with_capacity(GLOBALS_SIZE as usize);
+        let push = |bytes: &mut Vec<u8>, values: [f32; 4]| {
+            for v in values {
+                bytes.extend_from_slice(&v.to_ne_bytes());
+            }
+        };
+        push(
+            &mut bytes,
+            [
+                canvas.size.0 as f32,
+                canvas.size.1 as f32,
+                time,
+                cover_scale(canvas.size),
+            ],
+        );
+        for row in palette.rows() {
+            push(&mut bytes, [row[0], row[1], row[2], 1.0]);
+        }
+        for row in prepared.params {
+            push(&mut bytes, row);
+        }
+        self.queue.write_buffer(&canvas.uniform, 0, &bytes);
+
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("background"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&prepared.back);
+            pass.set_bind_group(0, &canvas.globals, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        if let (Some(lines), Some(front), Some((layer, layer_group))) =
+            (&prepared.lines, &prepared.front, &canvas.layer)
+        {
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("lines"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: layer,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    ..Default::default()
+                });
+                pass.set_pipeline(&lines.pipeline);
+                pass.set_bind_group(0, &canvas.globals, &[]);
+                pass.set_vertex_buffer(0, lines.instances.slice(..));
+                pass.draw(0..6, 0..lines.count);
+            }
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("front"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(front);
+            pass.set_bind_group(0, &canvas.globals, &[]);
+            pass.set_bind_group(1, layer_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.queue.submit([encoder.finish()]);
+    }
+
+    /// One frame as RGBA bytes, for `--snapshot` and the tests.
+    pub fn snapshot(
+        &mut self,
+        design: Design,
+        size: (u32, u32),
+        time: f32,
+        palette: &Palette,
+    ) -> Vec<u8> {
+        let canvas = self.canvas(design, size);
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("snapshot"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        self.draw(&canvas, &view, time, palette);
+
+        let row = (size.0 * 4).div_ceil(256) * 256;
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("readback"),
+            size: (row * size.1) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(size.1),
+                },
+            },
+            wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+            result.expect("failed to read the frame back");
+        });
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("failed to wait for the gpu");
+        let data = buffer
+            .slice(..)
+            .get_mapped_range()
+            .expect("failed to map the frame");
+        let mut out = Vec::with_capacity((size.0 * size.1 * 4) as usize);
+        for y in 0..size.1 as usize {
+            out.extend_from_slice(&data[y * row as usize..y * row as usize + size.0 as usize * 4]);
+        }
+        out
+    }
+}
+
+// wgpu's native futures are ready when they are made, one poll finishes them
+fn pollster<T>(future: impl std::future::Future<Output = T>) -> T {
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+    let mut context = Context::from_waker(Waker::noop());
+    match pin!(future).poll(&mut context) {
+        Poll::Ready(value) => value,
+        Poll::Pending => panic!("the gpu did not answer"),
+    }
+}

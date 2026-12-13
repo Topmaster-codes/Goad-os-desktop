@@ -36,11 +36,12 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Run tests
-        run: cargo test --locked -p amane-shell
-      - name: Build release binary
+        run: cargo test --locked -p amane-shell -p goad-wall
+      - name: Build release binaries
         run: |
           cargo build --release
           test -x target/release/amane-shell
+          test -x target/release/goad-wall
 
   scripts:
     name: Script checks
@@ -48,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check shell syntax
-        run: for f in install.sh bundle.sh greetd/greeter amane-additions/apply.sh bin/goad-os; do bash -n "$f"; done
+        run: for f in install.sh bundle.sh greetd/greeter amane-additions/apply.sh bin/goad-os scripts/wallpaper-lib scripts/wallpaper-menu scripts/start-amane-services; do bash -n "$f"; done
       - name: Check the Amane additions are in place
         run: amane-additions/apply.sh | grep -q "already applied"
       - name: Check Python syntax

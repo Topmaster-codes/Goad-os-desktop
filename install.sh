@@ -154,12 +154,13 @@ install_tree() {
     done < <(find "$source_dir" -type f -print0)
 }
 
-printf 'Building Amane...\n'
+printf 'Building Amane and the live wallpaper daemon...\n'
 # --target-dir keeps the output where the next line looks, even if Cargo is
 # configured to build elsewhere. --locked keeps the versions in Cargo.lock.
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 cargo build --release --locked --manifest-path "$ROOT/Cargo.toml" --target-dir "$TARGET_DIR"
 install_file "$TARGET_DIR/release/amane-shell" "$BIN_HOME/amane-shell" 'local-bin/amane-shell'
+install_file "$TARGET_DIR/release/goad-wall" "$BIN_HOME/goad-wall" 'local-bin/goad-wall'
 install_file "$ROOT/bin/goad-os" "$BIN_HOME/goad-os" 'local-bin/goad-os'
 
 printf 'Installing Amane user configuration...\n'
@@ -194,6 +195,13 @@ upgrade_if_unmodified "$tmp" "$CONFIG_HOME/fastfetch/config.jsonc" 'config/fastf
     4d75ad1039764995ff6d1c1998e87e65ef735b3a36cb594f1fdf3b8c53d91fe6 \
     d8612c3f04fbf92dc2b99be741cffca756375768f2f633703ff63e5b727fbf3b
 rm -f -- "$tmp"
+
+# The Goad-OS wallpapers join the picker's folder (Super+W). Until one is picked
+# there, the emblem in the theme's color is shown from the next login.
+for source in "$ROOT"/wallpapers/*.webp; do
+    name="${source##*/}"
+    install_if_missing "$source" "$HOME/Pictures/wallpapers/$name" "pictures/wallpapers/$name"
+done
 
 # App colors that follow the theme picker, installed in the saved theme so that
 # reinstalling doesn't switch them back to blue. apply-theme updates them later.

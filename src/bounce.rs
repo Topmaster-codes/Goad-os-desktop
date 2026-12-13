@@ -140,6 +140,10 @@ pub fn unhover() {
     buttons().hovered = None;
 }
 
+pub fn is_hovered(id: Id) -> bool {
+    buttons().hovered == Some(id)
+}
+
 fn hover(id: Id, inside: bool) {
     let mut buttons = buttons();
     if inside {
@@ -166,12 +170,6 @@ fn lift(id: Id) -> f32 {
         request_frame();
     }
     spring.value
-}
-
-// How lit a button is under the pointer, 0 at rest to 1 on it: for the quiet
-// buttons, which have no outline and take a fill from the accent instead.
-pub fn lit(id: Id) -> f32 {
-    lift(id).clamp(0.0, 1.0)
 }
 
 // Makes a rectangle a bouncy button: it grows by `growth` (0.1 is a tenth) under
