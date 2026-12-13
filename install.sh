@@ -163,6 +163,13 @@ install_file "$TARGET_DIR/release/amane-shell" "$BIN_HOME/amane-shell" 'local-bi
 install_file "$TARGET_DIR/release/goad-wall" "$BIN_HOME/goad-wall" 'local-bin/goad-wall'
 install_file "$ROOT/bin/goad-os" "$BIN_HOME/goad-os" 'local-bin/goad-os'
 
+# A live wallpaper daemon that is already running does not know designs added
+# since it started, so it is replaced by the one just built.
+if [[ -n "${WAYLAND_DISPLAY:-}" ]] && pgrep -u "$(id -u)" -x goad-wall >/dev/null 2>&1; then
+    "$BIN_HOME/goad-os" wall --restart \
+        || printf 'Run "goad-os wall --restart" to use the new live wallpapers.\n'
+fi
+
 printf 'Installing Amane user configuration...\n'
 for dir in scripts rofi kitty qt hyprlock hyprfm/variants; do
     install_tree "$ROOT/$dir" "$AMANE_HOME/$dir" "config/amane/$dir"

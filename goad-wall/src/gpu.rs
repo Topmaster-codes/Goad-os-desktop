@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
-use crate::design::{Design, Instance, Params};
+use crate::design::{Design, Instance, Overlay, Params};
 use crate::palette::Palette;
 use crate::text;
 
@@ -28,10 +28,19 @@ pub struct Gpu {
 
 struct Prepared {
     back: wgpu::RenderPipeline,
+    over: Option<Over>,
     lines: Option<Lines>,
     front: Option<wgpu::RenderPipeline>,
     mask: wgpu::TextureView,
     params: Params,
+}
+
+// what is drawn straight over the background: towers, motes or land
+struct Over {
+    pipeline: wgpu::RenderPipeline,
+    mesh: Option<wgpu::Buffer>,
+    vertices: u32,
+    instances: u32,
 }
 
 struct Lines {
@@ -239,6 +248,87 @@ impl Gpu {
             };
 
         let back = fullscreen(&only_globals, "fs_back", None);
+        let over = design.overlay().map(|overlay| {
+            let attributes = [wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 0,
+                shader_location: 0,
+            }];
+            let corner = wgpu::VertexBufferLayout {
+                array_stride: 16,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &attributes,
+            };
+            let (buffers, blend, mesh, vertices, instances) = match overlay {
+                Overlay::Shapes {
+                    vertices,
+                    instances,
+                    additive,
+                } => {
+                    let blend = if additive {
+                        let add = wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::SrcAlpha,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        };
+                        wgpu::BlendState {
+                            color: add,
+                            alpha: wgpu::BlendComponent::OVER,
+                        }
+                    } else {
+                        wgpu::BlendState::ALPHA_BLENDING
+                    };
+                    (Vec::new(), Some(blend), None, vertices, instances)
+                }
+                Overlay::Mesh => {
+                    let mesh = self.device.create_buffer_init(&BufferInitDescriptor {
+                        label: Some("mesh"),
+                        contents: &scene
+                            .mesh
+                            .iter()
+                            .flatten()
+                            .flat_map(|v| v.to_ne_bytes())
+                            .collect::<Vec<u8>>(),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    });
+                    let count = scene.mesh.len() as u32;
+                    (vec![Some(corner)], None, Some(mesh), count, 1)
+                }
+            };
+            let pipeline = self
+                .device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("over"),
+                    layout: Some(&only_globals),
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some("vs_over"),
+                        compilation_options: Default::default(),
+                        buffers: &buffers,
+                    },
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some("fs_over"),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: self.format,
+                            blend,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                });
+            Over {
+                pipeline,
+                mesh,
+                vertices,
+                instances,
+            }
+        });
         let (lines, front) = if design.has_lines() {
             let premultiplied = wgpu::BlendComponent {
                 src_factor: wgpu::BlendFactor::One,
@@ -322,6 +412,7 @@ impl Gpu {
             (design, quality),
             Prepared {
                 back,
+                over,
                 lines,
                 front,
                 mask: texture.create_view(&Default::default()),
@@ -438,8 +529,16 @@ impl Gpu {
         }
     }
 
-    /// Draws one frame of the canvas's design. `time` is seconds, already taken modulo 600.
-    pub fn draw(&self, canvas: &Canvas, target: &wgpu::TextureView, time: f32, palette: &Palette) {
+    /// Draws one frame of the canvas's design. `time` is seconds, already taken modulo 600, and
+    /// `live` is this frame's numbers for a design that lives on readings.
+    pub fn draw(
+        &self,
+        canvas: &Canvas,
+        target: &wgpu::TextureView,
+        time: f32,
+        palette: &Palette,
+        live: Option<&Params>,
+    ) {
         let prepared = &self.designs[&canvas.key];
         let mut bytes = Vec::with_capacity(GLOBALS_SIZE as usize);
         let push = |bytes: &mut Vec<u8>, values: [f32; 4]| {
@@ -459,8 +558,8 @@ impl Gpu {
         for row in palette.rows() {
             push(&mut bytes, [row[0], row[1], row[2], 1.0]);
         }
-        for row in prepared.params {
-            push(&mut bytes, row);
+        for row in live.unwrap_or(&prepared.params) {
+            push(&mut bytes, *row);
         }
         self.queue.write_buffer(&canvas.uniform, 0, &bytes);
 
@@ -482,6 +581,13 @@ impl Gpu {
             pass.set_pipeline(&prepared.back);
             pass.set_bind_group(0, &canvas.globals, &[]);
             pass.draw(0..3, 0..1);
+            if let Some(over) = &prepared.over {
+                pass.set_pipeline(&over.pipeline);
+                if let Some(mesh) = &over.mesh {
+                    pass.set_vertex_buffer(0, mesh.slice(..));
+                }
+                pass.draw(0..over.vertices, 0..over.instances);
+            }
         }
         if let (Some(lines), Some(front), Some((layer, layer_group))) =
             (&prepared.lines, &prepared.front, &canvas.layer)
@@ -533,6 +639,7 @@ impl Gpu {
         size: (u32, u32),
         time: f32,
         palette: &Palette,
+        live: Option<&Params>,
     ) -> Vec<u8> {
         let canvas = self.canvas(design, size);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -550,7 +657,7 @@ impl Gpu {
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
-        self.draw(&canvas, &view, time, palette);
+        self.draw(&canvas, &view, time, palette, live);
 
         let row = (size.0 * 4).div_ceil(256) * 256;
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {

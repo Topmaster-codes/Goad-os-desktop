@@ -7,7 +7,7 @@ use std::ffi::c_void;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::ptr::NonNull;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use inotify::Inotify;
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
@@ -40,8 +40,10 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 
 use crate::design::Design;
+use crate::feed::Feed;
 use crate::gpu::{Canvas, Gpu};
 use crate::hypr::{self, Events, Hypr};
+use crate::live::World;
 use crate::pacing::{self, Limiter};
 use crate::palette::Palette;
 use crate::state::{self, Selection};
@@ -127,6 +129,8 @@ struct App {
     // the outputs go first: they hold surfaces that need the gpu and the connection to be there
     outs: Vec<Out>,
     gpu: Option<Gpu>,
+    // the readings behind the designs that follow them
+    world: World,
     instance: wgpu::Instance,
     connection: Connection,
     qh: QueueHandle<App>,
@@ -201,6 +205,7 @@ pub fn run(options: Options) -> Result<(), String> {
     let mut app = App {
         outs: Vec::new(),
         gpu: None,
+        world: World::new(Feed::default()),
         instance,
         connection: connection.clone(),
         qh: qh.clone(),
@@ -491,6 +496,9 @@ impl App {
             }
         }
 
+        let designs: Vec<Design> = wanted.iter().map(|w| w.2).collect();
+        self.world.want(&designs);
+
         // the ones that are no longer wanted
         let mut i = 0;
         while i < self.outs.len() {
@@ -692,6 +700,10 @@ impl App {
 
         let palette = self.palette_at(now);
         let time = pacing::loop_time(now.saturating_duration_since(self.start));
+        let unix = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64());
+        self.world.advance(now, unix);
         let render_scale = self.options.render_scale.clamp(0.25, 1.0);
         let Some(gpu) = self.gpu.as_mut() else { return };
         let out = &mut self.outs[i];
@@ -742,7 +754,8 @@ impl App {
             Some(frame) => {
                 let view = frame.texture.create_view(&Default::default());
                 if let Some(canvas) = &out.canvas {
-                    gpu.draw(canvas, &view, time, &palette);
+                    let live = self.world.params(out.design, time);
+                    gpu.draw(canvas, &view, time, &palette, live.as_ref());
                 }
                 // presenting attaches the frame to the wayland surface and commits it
                 gpu.queue.present(frame);

@@ -119,7 +119,11 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   Fastfetch uses ANSI slots, so it follows Kitty.
 - `goad-wall/` (a workspace member, all Rust, built with the shell by `cargo build`):
   the live wallpapers, the six `wallpapers/svg` designs animated in real time by
-  WGSL shaders on wgpu's Vulkan backend, on one `wlr-layer-shell` background
+  WGSL shaders on wgpu's Vulkan backend, plus `towers` (data stored), `wind`
+  (wind speed and direction) and `earth` (location and sun; its map is
+  `assets/earth.svg`, built by `assets/build-earth.py`): `feed.rs` reads the
+  world, `live.rs` makes the per-frame `params`. The user wants only vector
+  (SVG) or shader-drawn graphics, no raster images. They run on one `wlr-layer-shell` background
   surface per output. It is not video and must stay Rust (the user said so
   twice). See `goad-wall/README.md`. `design.rs` reads geometry from the blue SVGs
   (`include_str!`; red is identical, a test checks it), `shaders/` has one file per
@@ -252,10 +256,12 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
 
 - Missing there (checked): `hyprctl`, `rofi`, `mpvpaper`, `mpv`, `shellcheck`. Present:
   bash, jq, python3, cargo.
-- `cargo check` fails offline (no crates.io cache, no network installs). Rust edits
-  can't be compile-checked there: say so rather than claim they build, keep them
-  small, and match the surrounding code (rustfmt, clippy `-D warnings`). CI runs on
-  every pushed branch, so check its result after a push (`gh run list`).
+- With the package registries reachable, `cargo test -p goad-wall` works after
+  `apt-get install libwayland-dev libxkbcommon-dev pkg-config` (the shell also
+  needs `libfontconfig1-dev libpam0g-dev libpulse-dev`). Where it is offline,
+  say so rather than claim Rust edits build. Match the surrounding code
+  (rustfmt, clippy `-D warnings`). CI runs on every pushed branch, so check its
+  result after a push.
 - Shaders can be previewed with real software Vulkan: `VK_ICD_FILENAMES=
   /opt/lavapipe/lvp_icd.json`, then ffmpeg's `libplacebo` filter with the GLSL
   wrapped in a `//!HOOK MAIN` user shader.

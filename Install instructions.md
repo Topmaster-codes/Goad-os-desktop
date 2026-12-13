@@ -77,14 +77,30 @@ config. Monitors plugged in after login do not get the video until you pick it
 again. Output goes to `mpvpaper.log` in the runtime directory
 (`$XDG_RUNTIME_DIR`).
 
-Live wallpapers are the six Goad-OS designs animated in real time, listed first
+Live wallpapers are the Goad-OS designs animated in real time, listed first
 in the picker and marked `[live]`. They are not videos: `goad-wall`, a Rust
 program, draws each design as a Vulkan shader straight onto the desktop, so
-there is no video file, no decoder and no bitrate to worry about. The designs
-are the same as the still wallpapers (`wallpapers/svg`) and follow the theme, so
+there is no video file, no decoder and no bitrate to worry about. They are all
+vector art or computed by the shaders, so they are sharp on any monitor. Six are
+the same designs as the still wallpapers (`wallpapers/svg`), and all follow the theme, so
 switching between Default Blue and Ragebait Red fades the colors. They can be
 mixed with images and videos across monitors, and the choice is saved as
 `live:<design>` in the same files as any other wallpaper.
+
+Three live wallpapers follow what is really going on:
+
+- **towers**: a field of glass towers, one for every 16 GB stored on your local
+  disks (at least six, up to 64). They also stand taller the more you store.
+  It looks again every 30 seconds.
+- **wind**: ribbons of light and drifting motes. The motes travel in the
+  direction the wind is blowing where you are, at a pace set by its speed.
+- **earth**: the planet seen from space, turning to face your location, with day,
+  twilight and night where the sun really is. City lights come on after dark.
+
+`wind` and `earth` ask wttr.in every 15 minutes, using the same
+`~/.config/amane/weather.conf` as the bar (`location=Chicago`; left out, wttr.in
+guesses from your IP address). To put the globe's marker on an exact spot, add
+`latitude=41.88` and `longitude=-87.63` lines there.
 
 `goad-wall` stays out of the way of games. In Hyprland it stops drawing on any
 monitor that a fullscreen window covers, including a borderless window the size

@@ -4,11 +4,15 @@
 //! on any output a fullscreen window covers.
 
 mod design;
+mod feed;
+mod globe;
 mod gpu;
 mod hypr;
+mod live;
 mod pacing;
 mod palette;
 mod state;
+mod sun;
 mod svg;
 mod text;
 mod wayland;
@@ -17,6 +21,8 @@ use std::fs::{File, TryLockError};
 use std::process::ExitCode;
 
 use design::Design;
+use feed::{Feed, Readings, Wind};
+use live::World;
 use palette::Palette;
 
 const HELP: &str = "\
@@ -31,10 +37,14 @@ usage: goad-wall [options]
   --stay           keep running while no output has a live wallpaper
   --stats          print the frame rate of each output every two seconds
   --list           print the design names
-  --snapshot FILE  write one frame as a PNG and exit (with --design, --theme, --time, --size WxH)
+  --snapshot FILE  write one frame as a PNG and exit (with --design, --theme, --time, --size WxH,
+                   and the readings: --stored GB, --wind KMH, --from DEG, --at LAT,LON,
+                   --date UNIX_SECONDS)
 
 Without --design it follows the files in ~/.local/state/amane: a wallpaper saved as live:NAME
-(emblem, current, trench, sonar, swell or rings) is drawn, and the theme picks blue or red.
+(emblem, current, trench, sonar, swell, rings, towers, wind or earth) is drawn, and the theme
+picks blue or red. towers follows how much data is stored; wind and earth ask wttr.in for the
+weather where you are (~/.config/amane/weather.conf).
 An output stops drawing while a fullscreen window covers it, in Hyprland sessions.
 ";
 
@@ -133,6 +143,39 @@ fn lock() -> Result<File, String> {
     }
 }
 
+// the made-up readings a snapshot is drawn with
+fn readings(args: &Args) -> Result<Readings, String> {
+    let signed = |flag: &str, text: &str| {
+        text.trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .ok_or(format!("{flag} wants a number, not {text:?}"))
+    };
+    let place = match args.value("--at") {
+        None => (41.9, -87.6),
+        Some(text) => {
+            let (latitude, longitude) = text
+                .split_once(',')
+                .ok_or(format!("--at wants LAT,LON, not {text:?}"))?;
+            (signed("--at", latitude)?, signed("--at", longitude)?)
+        }
+    };
+    let from = match args.value("--from") {
+        None => 270.0,
+        Some(text) => signed("--from", &text)?,
+    };
+    let stored = args.number("--stored", 400.0)?;
+    Ok(Readings {
+        stored_bytes: Some((f64::from(stored) * 1e9) as u64),
+        wind: Some(Wind {
+            kmh: args.number("--wind", 15.0)?,
+            degrees: from,
+        }),
+        place: Some(place),
+    })
+}
+
 fn snapshot(args: &Args, file: &str) -> Result<(), String> {
     let design = args.design()?.unwrap_or(Design::Emblem);
     let theme = args.value("--theme").unwrap_or_default();
@@ -153,12 +196,27 @@ fn snapshot(args: &Args, file: &str) -> Result<(), String> {
             .ok_or(format!("--size wants WxH, not {text:?}"))?,
     };
 
+    let mut world = World::new(Feed::fixed(readings(args)?));
+    let date = match args.value("--date") {
+        None => std::time::SystemTime::now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64()),
+        Some(text) => text
+            .parse::<f64>()
+            .ok()
+            .filter(|t| t.is_finite())
+            .ok_or(format!("--date wants seconds since 1970, not {text:?}"))?,
+    };
+    world.settle(time, date);
+    let live = world.params(design, time);
+
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN),
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
     let mut gpu = gpu::Gpu::new(&instance, None)?;
-    let rgba = gpu.snapshot(design, size, time, &Palette::from_theme(&theme));
+    let palette = Palette::from_theme(&theme);
+    let rgba = gpu.snapshot(design, size, time, &palette, live.as_ref());
 
     let out = File::create(file).map_err(|e| format!("cannot write {file}: {e}"))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(out), size.0, size.1);

@@ -1,6 +1,10 @@
-//! The six wallpapers (the designs of wallpapers/build.py) and what each one needs to draw:
-//! its shader, its words, and the lines and points that are read out of its SVG source.
+//! The wallpapers and what each one needs to draw: its shader, its words, and the lines, points
+//! and triangles that are read out of its SVG source. The first six animate the designs of
+//! wallpapers/build.py; `towers`, `wind` and `earth` also follow readings from the computer and
+//! the outside world (live.rs).
 
+use crate::globe::Globe;
+use crate::live;
 use crate::svg;
 use crate::text::{Anchor, Slot, TextItem};
 
@@ -24,6 +28,23 @@ pub enum Design {
     Sonar,
     Swell,
     Rings,
+    Towers,
+    Wind,
+    Earth,
+}
+
+/// What a design draws straight over its background, between the two other passes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Overlay {
+    /// Shapes made by the vertex shader alone: `vertices` of them for each of `instances`.
+    Shapes {
+        vertices: u32,
+        instances: u32,
+        /// Added to what is there rather than laid over it.
+        additive: bool,
+    },
+    /// The triangles of `Scene::mesh`.
+    Mesh,
 }
 
 /// One segment of a line, as the vertex shader reads it (see `Inst` in common.wgsl).
@@ -53,17 +74,22 @@ pub type Params = [[f32; 4]; 16];
 pub struct Scene {
     pub texts: Vec<TextItem>,
     pub instances: Vec<Instance>,
+    /// Triangle corners for `Overlay::Mesh`.
+    pub mesh: Vec<[f32; 4]>,
     pub params: Params,
 }
 
 impl Design {
-    pub const ALL: [Design; 6] = [
+    pub const ALL: [Design; 9] = [
         Design::Emblem,
         Design::Current,
         Design::Trench,
         Design::Sonar,
         Design::Swell,
         Design::Rings,
+        Design::Towers,
+        Design::Wind,
+        Design::Earth,
     ];
 
     pub fn name(self) -> &'static str {
@@ -74,6 +100,9 @@ impl Design {
             Design::Sonar => "sonar",
             Design::Swell => "swell",
             Design::Rings => "rings",
+            Design::Towers => "towers",
+            Design::Wind => "wind",
+            Design::Earth => "earth",
         }
     }
 
@@ -90,6 +119,9 @@ impl Design {
             Design::Sonar => include_str!("shaders/sonar.wgsl"),
             Design::Swell => include_str!("shaders/swell.wgsl"),
             Design::Rings => include_str!("shaders/rings.wgsl"),
+            Design::Towers => include_str!("shaders/towers.wgsl"),
+            Design::Wind => include_str!("shaders/wind.wgsl"),
+            Design::Earth => include_str!("shaders/earth.wgsl"),
         };
         format!("{COMMON}\n{own}")
     }
@@ -99,14 +131,32 @@ impl Design {
     pub fn has_lines(self) -> bool {
         matches!(
             self,
-            Design::Current | Design::Trench | Design::Sonar | Design::Swell
+            Design::Current | Design::Trench | Design::Sonar | Design::Swell | Design::Earth
         )
+    }
+
+    pub fn overlay(self) -> Option<Overlay> {
+        match self {
+            Design::Towers => Some(Overlay::Shapes {
+                vertices: 18,
+                instances: live::TOWERS as u32,
+                additive: false,
+            }),
+            Design::Wind => Some(Overlay::Shapes {
+                vertices: 6,
+                instances: 1100,
+                additive: true,
+            }),
+            Design::Earth => Some(Overlay::Mesh),
+            _ => None,
+        }
     }
 
     pub fn scene(self) -> Scene {
         let mut scene = Scene {
             texts: Vec::new(),
             instances: Vec::new(),
+            mesh: Vec::new(),
             params: [[0.0; 4]; 16],
         };
         match self {
@@ -115,7 +165,12 @@ impl Design {
             Design::Trench => trench(&mut scene),
             Design::Sonar => sonar(&mut scene),
             Design::Swell => swell(&mut scene),
-            Design::Rings => {}
+            Design::Rings | Design::Towers | Design::Wind => {}
+            Design::Earth => {
+                let globe = Globe::load();
+                scene.instances = globe.instances;
+                scene.mesh = globe.land;
+            }
         }
         scene
     }
