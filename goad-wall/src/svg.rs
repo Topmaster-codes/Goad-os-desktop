@@ -93,7 +93,7 @@ pub fn subpaths(d: &str) -> Vec<Vec<[f32; 2]>> {
     for (command, numbers) in commands(d) {
         match command {
             'M' | 'L' => {
-                for (index, pair) in numbers.chunks_exact(2).enumerate() {
+                for (index, pair) in numbers.as_chunks::<2>().0.iter().enumerate() {
                     let point = [pair[0], pair[1]];
                     if command == 'M' && index == 0 {
                         out.push(vec![point]);

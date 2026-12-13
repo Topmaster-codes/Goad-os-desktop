@@ -403,12 +403,12 @@ fn swell(scene: &mut Scene) {
         .filter(|t| t.name == "path" && t.get("fill") == Some("none"))
         .filter_map(|t| svg::subpaths(t.get("d")?).into_iter().next())
         .collect();
-    for layer in 0..LAYERS {
+    for (layer, slot) in scene.params.iter_mut().take(LAYERS).enumerate() {
         let (base, tall, long) = swell_layer(layer);
         let shift = crests
             .get(layer)
             .map_or(0.0, |c| fit_shift(c, base, tall, long).0);
-        scene.params[layer] = [base, tall, long, shift];
+        *slot = [base, tall, long, shift];
     }
     for (index, star) in tags
         .iter()
