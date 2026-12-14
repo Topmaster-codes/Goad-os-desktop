@@ -33,8 +33,8 @@ pub struct World {
     unix: f64,
 }
 
-/// The height of each plot of the tower field, row by row. Towers fill the field from the middle
-/// outwards, one for every 16 GB stored (at least six, so an empty disk still has a city), the
+/// The height of each plot of the tower field, row by row. Towers fill the field in a loose ring
+/// first, one for every 16 GB stored (at least six, so an empty disk still has a city), the
 /// newest one still growing, and all of them stand taller the more there is.
 pub fn towers(stored: u64) -> [f32; TOWERS] {
     let stored = stored as f32;
@@ -47,7 +47,9 @@ pub fn towers(stored: u64) -> [f32; TOWERS] {
     let score = |plot: usize| {
         let at = |n: usize| n as f32 - (PLOTS_ACROSS as f32 - 1.0) / 2.0;
         let (x, z) = (at(plot % PLOTS_ACROSS), at(plot / PLOTS_ACROSS));
-        x.hypot(z) + 1.6 * scatter(plot, 1)
+        // the first towers stand in a loose ring, so the middle of the screen is left to the fog
+        let out = x.hypot(z) / 3.5;
+        (out - 0.75).abs() + 0.45 * scatter(plot, 1)
     };
     order.sort_by(|&a, &b| score(a).total_cmp(&score(b)));
 

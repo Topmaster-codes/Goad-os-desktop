@@ -131,7 +131,12 @@ impl Design {
     pub fn has_lines(self) -> bool {
         matches!(
             self,
-            Design::Current | Design::Trench | Design::Sonar | Design::Swell | Design::Earth
+            Design::Current
+                | Design::Trench
+                | Design::Sonar
+                | Design::Swell
+                | Design::Towers
+                | Design::Earth
         )
     }
 
@@ -165,11 +170,17 @@ impl Design {
             Design::Trench => trench(&mut scene),
             Design::Sonar => sonar(&mut scene),
             Design::Swell => swell(&mut scene),
-            Design::Rings | Design::Towers | Design::Wind => {}
+            Design::Rings => {}
+            Design::Towers => {
+                scene.instances = trails();
+                scene.texts = signature();
+            }
+            Design::Wind => scene.texts = signature(),
             Design::Earth => {
                 let globe = Globe::load();
                 scene.instances = globe.instances;
                 scene.mesh = globe.land;
+                scene.texts = signature();
             }
         }
         scene
@@ -216,6 +227,33 @@ fn streamline(points: &[[f32; 2]], opacity: f32, slot: f32, hash: f32) -> Vec<In
 
 fn circles<'a>(svg: &'a str) -> impl Iterator<Item = svg::Tag<'a>> {
     svg::tags(svg).into_iter().filter(|t| t.name == "circle")
+}
+
+/// The words of the signature in the corner of `towers`, `wind` and `earth`, drawn where
+/// `signature` in common.wgsl looks for them; it moves them to the corner of each screen.
+fn signature() -> Vec<TextItem> {
+    vec![
+        TextItem::new(1856.0, 1006.0, "GOAD-OS", Slot::Ink, 22.0, 0.5)
+            .anchor(Anchor::End)
+            .weight(600),
+        // spaced so both lines are the same width
+        TextItem::new(1852.15, 1024.0, "DEEP CURRENT", Slot::Muted, 11.0, 0.655)
+            .anchor(Anchor::End),
+    ]
+}
+
+/// How many lights cross `towers`, and how many pieces each one's trail has.
+const ORBS: usize = 5;
+const TRAIL: usize = 64;
+
+/// The pieces of the trails: only which light and which piece, the shader knows the paths.
+fn trails() -> Vec<Instance> {
+    (0..ORBS * TRAIL)
+        .map(|n| Instance {
+            a: [(n / TRAIL) as f32, (n % TRAIL) as f32, TRAIL as f32, 0.0],
+            ..Default::default()
+        })
+        .collect()
 }
 
 fn emblem(scene: &mut Scene) {

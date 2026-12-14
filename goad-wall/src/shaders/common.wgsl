@@ -264,3 +264,83 @@ fn bearing(p: vec2f, c: vec2f) -> f32 {
     let v = p - c;
     return fmod(degrees(atan2(v.x, -v.y)) + 360.0, 360.0);
 }
+
+// ---- the G of the Goad-OS logo (branding/goad-g-blue.svg), on its 1000x1000 canvas ----
+
+var<private> LOGO_A: array<vec2f, 12> = array<vec2f, 12>(
+    vec2f(356.0, 150.0), vec2f(936.0, 150.0), vec2f(756.0, 300.0), vec2f(396.0, 300.0),
+    vec2f(288.0, 390.0), vec2f(244.0, 610.0), vec2f(316.0, 700.0), vec2f(610.0, 700.0),
+    vec2f(430.0, 850.0), vec2f(216.0, 850.0), vec2f(64.0, 660.0), vec2f(128.0, 340.0),
+);
+var<private> LOGO_B: array<vec2f, 8> = array<vec2f, 8>(
+    vec2f(583.0, 440.0), vec2f(848.0, 440.0), vec2f(802.0, 670.0), vec2f(586.0, 850.0),
+    vec2f(486.0, 850.0), vec2f(618.0, 740.0), vec2f(651.0, 575.0), vec2f(421.0, 575.0),
+);
+
+// signed distance to a polygon, negative inside
+fn poly_a(p: vec2f) -> f32 {
+    var d = dot(p - LOGO_A[0], p - LOGO_A[0]);
+    var s = 1.0;
+    var j: i32 = 11;
+    for (var i: i32 = 0; i < 12; i++) {
+        let e = LOGO_A[j] - LOGO_A[i];
+        let w = p - LOGO_A[i];
+        let q = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+        d = min(d, dot(q, q));
+        let c = vec3<bool>((p.y >= LOGO_A[i].y), (p.y < LOGO_A[j].y), (e.x * w.y > e.y * w.x));
+        if (all(c) || all(!c)) {
+            s = -s;
+        }
+        j = i;
+    }
+    return s * sqrt(d);
+}
+
+fn poly_b(p: vec2f) -> f32 {
+    var d = dot(p - LOGO_B[0], p - LOGO_B[0]);
+    var s = 1.0;
+    var j: i32 = 7;
+    for (var i: i32 = 0; i < 8; i++) {
+        let e = LOGO_B[j] - LOGO_B[i];
+        let w = p - LOGO_B[i];
+        let q = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+        d = min(d, dot(q, q));
+        let c = vec3<bool>((p.y >= LOGO_B[i].y), (p.y < LOGO_B[j].y), (e.x * w.y > e.y * w.x));
+        if (all(c) || all(!c)) {
+            s = -s;
+        }
+        j = i;
+    }
+    return s * sqrt(d);
+}
+
+// ---- the signature on the live wallpapers that have no emblem of their own ----
+
+// the bottom right corner of the signature where its words are drawn (design.rs: signature)
+const SIGNED: vec2f = vec2f(1856.0, 1024.0);
+
+// The G with "GOAD-OS" and "DEEP CURRENT" beside it, in the bottom right corner of whatever part
+// of the picture the screen shows, over a soft shade so it reads on anything. Premultiplied.
+fn signature(p: vec2f) -> vec4f {
+    let seen = g.view.xy / g.view.w;
+    let size = clamp(min(seen.x, seen.y) / 1080.0, 0.55, 1.0);
+    let corner = vec2f(W, H) * 0.5 + seen * 0.5 - vec2f(64.0, 56.0) * size;
+    let q = SIGNED + (p - corner) / size;
+    let away = (q - vec2f(1728.0, 1007.0)) / vec2f(150.0, 46.0);
+    if (dot(away, away) > 7.0) {
+        return vec4f(0.0);
+    }
+    var o = over_c(vec4f(0.0), FLOOR, 0.6 * exp(-dot(away, away)));
+
+    let k = 44.0 / 700.0;
+    let at = (q - vec2f(1609.8, 975.6)) / k;
+    let pixels = k * size * g.view.w;
+    let ga = vec2f(300.0, 700.0);
+    let ta = clamp(dot(at - vec2f(250.0, 150.0), ga) / dot(ga, ga), 0.0, 1.0);
+    let gb = vec2f(-200.0, 430.0);
+    let tb = clamp(dot(at - vec2f(800.0, 430.0), gb) / dot(gb, gb), 0.0, 1.0);
+    o = over_c(o, mix(g.logo_top.rgb, g.logo_bottom.rgb, ta), clamp(0.5 - poly_a(at) * pixels, 0.0, 1.0));
+    o = over_c(o, mix(g.bright.rgb, g.accent.rgb, tb), clamp(0.5 - poly_b(at) * pixels, 0.0, 1.0));
+
+    return over_pp(o, text_premul(q) * 0.92);
+}

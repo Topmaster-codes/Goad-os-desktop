@@ -89,13 +89,16 @@ mixed with images and videos across monitors, and the choice is saved as
 
 Three live wallpapers follow what is really going on:
 
-- **towers**: a field of glass towers, one for every 16 GB stored on your local
-  disks (at least six, up to 64). They also stand taller the more you store.
-  It looks again every 30 seconds.
+- **towers**: looking straight down into a drifting fog, at stone and glass
+  towers rising out of it, one for every 16 GB stored on your local disks (at
+  least six, up to 64). They also stand taller the more you store. The dim
+  squares far below are the free places. It looks again every 30 seconds.
 - **wind**: ribbons of light and drifting motes. The motes travel in the
   direction the wind is blowing where you are, at a pace set by its speed.
 - **earth**: the planet seen from space, turning to face your location, with day,
   twilight and night where the sun really is. City lights come on after dark.
+
+All three carry the Goad-OS signature in the bottom right corner.
 
 `wind` and `earth` ask wttr.in every 15 minutes, using the same
 `~/.config/amane/weather.conf` as the bar (`location=Chicago`; left out, wttr.in

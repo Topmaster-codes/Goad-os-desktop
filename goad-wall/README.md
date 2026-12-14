@@ -41,6 +41,9 @@ goad-wall --snapshot out.png --design towers --stored 800
   line shader; `earth.wgsl` wraps them round a sphere.
 - `text.rs` rasterizes the labels with a small stroke font into a mask, laid out
   like the SVG's text.
+- `signature` in `common.wgsl` draws the G and the name in the bottom right
+  corner of what each screen shows (`towers`, `wind`, `earth`); its words are
+  `signature()` in `design.rs`.
 - `wayland.rs` makes one `wlr-layer-shell` background surface per output, with
   fractional scale and a viewport, and draws it through wgpu's Vulkan backend.
   The frame callback paces drawing, `pacing.rs` caps it, and nothing is drawn

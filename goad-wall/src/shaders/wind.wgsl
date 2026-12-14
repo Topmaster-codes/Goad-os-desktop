@@ -37,7 +37,8 @@ fn fs_back(@builtin(position) frag: vec4f) -> @location(0) vec4f {
         let d = abs(p.y - top) / sqrt(1.0 + slope * slope);
         c += b * (cov(d, 1.2) * 0.30 + exp(-d * d / 90.0) * 0.07);
     }
-    return finish(c, frag.xy);
+    let mark = signature(p);
+    return finish(c * (1.0 - mark.a) + mark.rgb, frag.xy);
 }
 
 // ---- the motes ----

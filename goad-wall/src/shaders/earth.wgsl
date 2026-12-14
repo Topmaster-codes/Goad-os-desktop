@@ -175,5 +175,5 @@ fn fs_front(@builtin(position) frag: vec4f) -> @location(0) vec4f {
         o = over_c(o, g.bright.rgb, exp(-d * d / 90.0) * 0.6);
         o = over_c(o, g.ink.rgb, cov(d, 7.0));
     }
-    return o;
+    return over_pp(o, signature(p));
 }
