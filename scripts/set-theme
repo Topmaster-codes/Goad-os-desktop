@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Save a theme and apply it. The theme picker (wallpaper-menu) and the settings
+# menu both switch themes through this.
+#
+#   set-theme default-blue | ragebait-red
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+STATE_DIR="${XDG_STATE_HOME:-${HOME:?HOME is not set}/.local/state}/amane"
+THEME_STATE="$STATE_DIR/theme"
+
+# shellcheck source=wallpaper-lib
+source "$SCRIPT_DIR/wallpaper-lib"
+
+notify() {
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send "Wallpaper picker" "$1"
+    else
+        printf 'Wallpaper picker: %s\n' "$1" >&2
+    fi
+}
+
+case "${1:-}" in
+    default-blue)
+        switched='Switched to the default blue theme.'
+        saved='The blue theme was saved, but Mako could not be updated.'
+        ;;
+    ragebait-red)
+        switched='Switched to the ragebait red theme.'
+        saved='The ragebait red theme was saved, but Mako could not be updated.'
+        ;;
+    *)
+        printf 'Usage: set-theme default-blue | ragebait-red\n' >&2
+        exit 2
+        ;;
+esac
+
+temporary="$THEME_STATE.tmp.$$"
+if ! mkdir -p -- "$STATE_DIR" \
+    || ! printf '%s\n' "$1" >"$temporary" \
+    || ! mv -f -- "$temporary" "$THEME_STATE"; then
+    rm -f -- "$temporary"
+    notify "Could not save the theme choice. Check permissions for $STATE_DIR."
+    exit 1
+fi
+
+# While no wallpaper has been chosen, the default one changes with the theme.
+show_default_wallpaper() {
+    local file monitor
+    file="$(default_wallpaper)"
+    [[ -n "$file" ]] || return 0
+    hyprctl hyprpaper wallpaper ",${file},cover" >/dev/null 2>&1 || return 0
+    while IFS= read -r monitor; do
+        [[ "$monitor" =~ ^[A-Za-z0-9_.:-]+$ ]] || continue
+        hyprctl hyprpaper wallpaper "${monitor},${file},cover" >/dev/null 2>&1 || true
+    done < <(hyprctl -j monitors 2>/dev/null | jq -r '.[].name' 2>/dev/null || true)
+}
+
+if "$SCRIPT_DIR/apply-theme"; then
+    # Reload so deep-current.lua picks up the new border colors.
+    hyprctl reload >/dev/null 2>&1 || true
+    show_default_wallpaper
+    notify "$switched"
+else
+    notify "$saved"
+fi
