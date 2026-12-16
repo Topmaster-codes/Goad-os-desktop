@@ -40,6 +40,7 @@ name = "amane-shell"
 version = "0.1.0"
 dependencies = [
  "amane",
+ "goad-config",
  "naga",
 ]
 
@@ -684,10 +685,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "goad-config"
+version = "0.1.0"
+
+[[package]]
 name = "goad-wall"
 version = "0.1.0"
 dependencies = [
  "earcut",
+ "goad-config",
  "inotify",
  "naga",
  "png",

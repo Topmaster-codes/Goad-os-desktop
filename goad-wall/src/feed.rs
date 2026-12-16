@@ -39,12 +39,16 @@ struct Shared {
     readings: Readings,
     storage_wanted: bool,
     weather_wanted: bool,
+    // weather.conf changed, so what was fetched is for somewhere else
+    moved: bool,
 }
 
 #[derive(Default)]
 pub struct Feed {
     shared: Arc<Mutex<Shared>>,
     running: bool,
+    // weather.conf as it was last seen
+    location: Option<Settings>,
 }
 
 // a panic elsewhere must not take the wallpaper with it
@@ -62,7 +66,21 @@ impl Feed {
             })),
             // no thread: nothing is to overwrite what was given
             running: true,
+            location: None,
         }
+    }
+
+    /// Looks the weather up again at once if weather.conf now names another place.
+    pub fn check_location(&mut self) {
+        let settings = Settings::load();
+        if self
+            .location
+            .as_ref()
+            .is_some_and(|known| *known != settings)
+        {
+            lock(&self.shared).moved = true;
+        }
+        self.location = Some(settings);
     }
 
     pub fn readings(&self) -> Readings {
@@ -85,6 +103,9 @@ impl Feed {
                 shared.readings.wind = shared.readings.wind.or(saved.wind);
             }
         }
+        if self.location.is_none() {
+            self.location = Some(Settings::load());
+        }
         if (storage || weather) && !self.running {
             self.running = true;
             let shared = Arc::clone(&self.shared);
@@ -101,7 +122,10 @@ fn keep_fresh(shared: &Mutex<Shared>) {
     let mut weather_at = SystemTime::UNIX_EPOCH;
     loop {
         let (storage, weather) = {
-            let shared = lock(shared);
+            let mut shared = lock(shared);
+            if std::mem::take(&mut shared.moved) {
+                weather_at = SystemTime::UNIX_EPOCH;
+            }
             (shared.storage_wanted, shared.weather_wanted)
         };
         if storage && due(storage_at) {
@@ -197,7 +221,7 @@ fn stored_bytes() -> Option<u64> {
 
 // ---- weather ---------------------------------------------------------------------------
 
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 struct Settings {
     location: String,
     latitude: Option<f32>,

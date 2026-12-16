@@ -113,6 +113,11 @@ impl World {
         }
     }
 
+    /// Passes on that weather.conf may have changed.
+    pub fn check_location(&mut self) {
+        self.feed.check_location();
+    }
+
     /// Looks up only what the designs on screen use.
     pub fn want(&mut self, designs: &[Design]) {
         let storage = designs.contains(&Design::Towers);

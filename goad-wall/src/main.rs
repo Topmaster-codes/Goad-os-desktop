@@ -32,6 +32,8 @@ usage: goad-wall [options]
 
   --fps N          most frames per second on every output (default: each output's own refresh rate)
   --scale F        draw at this fraction of the output's resolution, 0.25 to 1 (default 1)
+  --msaa N         smooth the edges of the towers with 2, 4 or 8 samples per pixel (default 1: off)
+  --list-msaa      print the --msaa values this gpu can draw with
   --design NAME    show this design on every output instead of the saved choice
   --theme ID       with --design: default-blue or ragebait-red
   --stay           keep running while no output has a live wallpaper
@@ -44,7 +46,9 @@ usage: goad-wall [options]
 Without --design it follows the files in ~/.local/state/amane: a wallpaper saved as live:NAME
 (emblem, current, trench, sonar, swell, rings, towers, wind or earth) is drawn, and the theme
 picks blue or red. towers follows how much data is stored; wind and earth ask wttr.in for the
-weather where you are (~/.config/amane/weather.conf).
+weather where you are (~/.config/amane/weather.conf). --fps, --scale and --msaa override what
+is set in ~/.config/amane/settings.toml, which the settings menu (Super+I) writes and which is
+read again whenever it changes.
 An output stops drawing while a fullscreen window covers it, in Hyprland sessions.
 ";
 
@@ -106,6 +110,12 @@ fn go(args: &Args) -> Result<(), String> {
         }
         return Ok(());
     }
+    if args.has("--list-msaa") {
+        let gpu = gpu::Gpu::new(&vulkan(), None)?;
+        let levels: Vec<String> = gpu.msaa_levels().iter().map(u32::to_string).collect();
+        println!("{}", levels.join(" "));
+        return Ok(());
+    }
     if let Some(file) = args.value("--snapshot") {
         return snapshot(args, &file);
     }
@@ -116,7 +126,11 @@ fn go(args: &Args) -> Result<(), String> {
             .value("--fps")
             .map(|_| args.number("--fps", 0.0))
             .transpose()?,
-        render_scale: args.number("--scale", 1.0)?,
+        render_scale: args
+            .value("--scale")
+            .map(|_| args.number("--scale", 1.0))
+            .transpose()?,
+        msaa: msaa(args)?,
         stay: args.has("--stay"),
         stats: args.has("--stats"),
         forced: args.design()?.map(|design| (design, theme)),
@@ -124,6 +138,24 @@ fn go(args: &Args) -> Result<(), String> {
     // one daemon is enough, and the lock goes when the process does
     let _lock = lock()?;
     wayland::run(options)
+}
+
+fn msaa(args: &Args) -> Result<Option<u32>, String> {
+    match args.value("--msaa").as_deref() {
+        None => Ok(None),
+        Some("1") => Ok(Some(1)),
+        Some("2") => Ok(Some(2)),
+        Some("4") => Ok(Some(4)),
+        Some("8") => Ok(Some(8)),
+        Some(text) => Err(format!("--msaa wants 1, 2, 4 or 8, not {text:?}")),
+    }
+}
+
+fn vulkan() -> wgpu::Instance {
+    wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN),
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    })
 }
 
 fn lock() -> Result<File, String> {
@@ -210,11 +242,8 @@ fn snapshot(args: &Args, file: &str) -> Result<(), String> {
     world.settle(time, date);
     let live = world.params(design, time);
 
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN),
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
-    });
-    let mut gpu = gpu::Gpu::new(&instance, None)?;
+    let mut gpu = gpu::Gpu::new(&vulkan(), None)?;
+    gpu.set_msaa(msaa(args)?.unwrap_or(1));
     let palette = Palette::from_theme(&theme);
     let rgba = gpu.snapshot(design, size, time, &palette, live.as_ref());
 

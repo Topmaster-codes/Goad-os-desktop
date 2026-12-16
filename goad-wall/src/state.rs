@@ -87,14 +87,15 @@ impl Selection {
     }
 }
 
-/// Watches the state directory, and the per-monitor one inside it once it exists.
-pub fn watch(dir: &Path) -> Option<Inotify> {
+/// Watches the state directory, the per-monitor one inside it once it exists, and the config
+/// directory that holds settings.toml and weather.conf.
+pub fn watch(dir: &Path, config: Option<&Path>) -> Option<Inotify> {
     let inotify = Inotify::init().ok()?;
-    add_watches(&inotify, dir);
+    add_watches(&inotify, dir, config);
     Some(inotify)
 }
 
-pub fn add_watches(inotify: &Inotify, dir: &Path) {
+pub fn add_watches(inotify: &Inotify, dir: &Path, config: Option<&Path>) {
     let mask = WatchMask::CLOSE_WRITE
         | WatchMask::MOVED_TO
         | WatchMask::MOVED_FROM
@@ -104,6 +105,9 @@ pub fn add_watches(inotify: &Inotify, dir: &Path) {
     let _ = inotify
         .watches()
         .add(dir.join("wallpapers-by-monitor"), mask);
+    if let Some(config) = config {
+        let _ = inotify.watches().add(config, mask);
+    }
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ name = "goad-wall"
 path = "src/main.rs"
 
 [dependencies]
+goad-config = { path = "../goad-config" }
 # the same versions as the shell, so the lock file gains almost nothing
 smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop"] }
 wayland-client = "0.31.15"
