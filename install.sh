@@ -163,6 +163,13 @@ install_file "$TARGET_DIR/release/amane-shell" "$BIN_HOME/amane-shell" 'local-bi
 install_file "$TARGET_DIR/release/goad-wall" "$BIN_HOME/goad-wall" 'local-bin/goad-wall'
 install_file "$ROOT/bin/goad-os" "$BIN_HOME/goad-os" 'local-bin/goad-os'
 
+# A live wallpaper daemon that is already running does not know designs added
+# since it started, so it is replaced by the one just built.
+if [[ -n "${WAYLAND_DISPLAY:-}" ]] && pgrep -u "$(id -u)" -x goad-wall >/dev/null 2>&1; then
+    "$BIN_HOME/goad-os" wall --restart \
+        || printf 'Run "goad-os wall --restart" to use the new live wallpapers.\n'
+fi
+
 printf 'Installing Amane user configuration...\n'
 for dir in scripts rofi kitty qt hyprlock hyprfm/variants; do
     install_tree "$ROOT/$dir" "$AMANE_HOME/$dir" "config/amane/$dir"
@@ -248,7 +255,7 @@ fi
 # These hold per-user and per-machine settings, so an existing one is never
 # replaced. deep-current.lua, the Amane integration, is always updated.
 install_tree "$ROOT/hypr" "$HYPR_HOME" 'config/hypr' \
-    hyprland.lua input.lua looks.lua monitors.lua hyprlock.conf
+    hyprland.lua input.lua looks.lua monitors.lua hyprlock.conf goad-settings.lua
 if (( ! had_hyprland_lua )) && [[ -f "$HYPR_HOME/hyprland.conf" ]]; then
     printf '  note: hyprland.lua was installed. Hyprland will use it instead of your hyprland.conf, so move over any settings you need.\n'
 fi
@@ -261,6 +268,40 @@ if [[ -f "$HYPR_HOME/hyprland.lua" ]]; then
     fi
 else
     printf '  note: %s/hyprland.lua is not a readable file; add require("deep-current") to your Hyprland config to enable the bar integration.\n' "$HYPR_HOME"
+fi
+
+# What the settings menu changes in Hyprland is loaded last, so that it wins.
+if [[ -f "$HYPR_HOME/hyprland.lua" ]] && ! grep -Fq 'require("goad-settings")' "$HYPR_HOME/hyprland.lua"; then
+    backup_before_edit "$HYPR_HOME/hyprland.lua" 'config/hypr/hyprland.lua'
+    printf '\n-- What the settings menu (Super+I) has changed. Keep this last, so its choices win.\nrequire("goad-settings")\n' >>"$HYPR_HOME/hyprland.lua"
+    printf '  enabled the settings menu in %s\n' "$HYPR_HOME/hyprland.lua"
+fi
+if grep -Eq '^[[:space:]]*output[[:space:]]*=[[:space:]]*"auto"' "$HYPR_HOME/monitors.lua" 2>/dev/null; then
+    printf '  note: your monitors.lua has output = "auto", which matches no monitor. Change it to output = "" for that rule to apply.\n'
+fi
+
+# The settings menu in app launchers.
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+install_file "$ROOT/branding/goad-g-icon-blue.svg" "$DATA_HOME/icons/hicolor/scalable/apps/goad-os-settings.svg" 'local-share/icons/goad-os-settings.svg'
+tmp="$(mktemp)"
+cat >"$tmp" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Goad-OS Settings
+Comment=Theme, wallpaper, bar, desktop, displays and system settings
+Exec="$BIN_HOME/goad-os" settings
+Icon=goad-os-settings
+Terminal=false
+Categories=Settings;
+DESKTOP
+chmod 644 "$tmp"
+install_file "$tmp" "$DATA_HOME/applications/goad-settings.desktop" 'local-share/applications/goad-settings.desktop'
+rm -f -- "$tmp"
+
+# A bar that is already running is replaced by the one just built.
+if [[ -n "${WAYLAND_DISPLAY:-}" ]] && pgrep -u "$(id -u)" -x amane-shell >/dev/null 2>&1; then
+    "$BIN_HOME/goad-os" bar --restart \
+        || printf 'Run "goad-os bar --restart" to use the new bar.\n'
 fi
 
 # Competing tools, matched as whole names so that "ags" does not also match
@@ -417,7 +458,15 @@ check_tools() {
     need_tool xdg-open xdg-utils 'Google Calendar sign-in (optional)'
     need_tool xrandr xorg-xrandr 'main monitor menu'
     need_tool curl curl 'weather'
-    need_tool pkexec polkit 'network link controls'
+    need_tool pkexec polkit 'network link controls and settings that ask for a password'
+    if ! compgen -G '/usr/lib/hyprpolkitagent*' >/dev/null \
+        && ! compgen -G '/usr/lib/polkit-*/polkit-*-authentication-agent-1' >/dev/null \
+        && ! compgen -G '/usr/lib/polkit-kde-authentication-agent-1' >/dev/null \
+        && ! command -v lxpolkit >/dev/null 2>&1; then
+        need_tool hyprpolkitagent hyprpolkitagent 'password prompts in the settings menu'
+    fi
+    need_tool wl-copy wl-clipboard 'copying the game launch option (optional)'
+    need_tool scxctl scx-tools 'choosing a CPU scheduler (optional)'
     need_tool kitty kitty 'terminal (Super+T)'
     need_tool hyprfm hyprfm 'file manager (Super+E)'
     need_tool hyprlock hyprlock 'locking from the power menu'

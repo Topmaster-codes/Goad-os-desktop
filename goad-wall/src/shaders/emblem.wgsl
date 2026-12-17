@@ -1,52 +1,5 @@
 // "emblem": the G in a ring of instruments, the default (build.py: emblem)
 
-var<private> LOGO_A: array<vec2f, 12> = array<vec2f, 12>(
-    vec2f(356.0, 150.0), vec2f(936.0, 150.0), vec2f(756.0, 300.0), vec2f(396.0, 300.0),
-    vec2f(288.0, 390.0), vec2f(244.0, 610.0), vec2f(316.0, 700.0), vec2f(610.0, 700.0),
-    vec2f(430.0, 850.0), vec2f(216.0, 850.0), vec2f(64.0, 660.0), vec2f(128.0, 340.0),
-);
-var<private> LOGO_B: array<vec2f, 8> = array<vec2f, 8>(
-    vec2f(583.0, 440.0), vec2f(848.0, 440.0), vec2f(802.0, 670.0), vec2f(586.0, 850.0),
-    vec2f(486.0, 850.0), vec2f(618.0, 740.0), vec2f(651.0, 575.0), vec2f(421.0, 575.0),
-);
-
-// signed distance to a polygon, negative inside
-fn poly_a(p: vec2f) -> f32 {
-    var d = dot(p - LOGO_A[0], p - LOGO_A[0]);
-    var s = 1.0;
-    var j: i32 = 11;
-    for (var i: i32 = 0; i < 12; i++) {
-        let e = LOGO_A[j] - LOGO_A[i];
-        let w = p - LOGO_A[i];
-        let q = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
-        d = min(d, dot(q, q));
-        let c = vec3<bool>((p.y >= LOGO_A[i].y), (p.y < LOGO_A[j].y), (e.x * w.y > e.y * w.x));
-        if (all(c) || all(!c)) {
-            s = -s;
-        }
-        j = i;
-    }
-    return s * sqrt(d);
-}
-
-fn poly_b(p: vec2f) -> f32 {
-    var d = dot(p - LOGO_B[0], p - LOGO_B[0]);
-    var s = 1.0;
-    var j: i32 = 7;
-    for (var i: i32 = 0; i < 8; i++) {
-        let e = LOGO_B[j] - LOGO_B[i];
-        let w = p - LOGO_B[i];
-        let q = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
-        d = min(d, dot(q, q));
-        let c = vec3<bool>((p.y >= LOGO_B[i].y), (p.y < LOGO_B[j].y), (e.x * w.y > e.y * w.x));
-        if (all(c) || all(!c)) {
-            s = -s;
-        }
-        j = i;
-    }
-    return s * sqrt(d);
-}
-
 @fragment
 fn fs_back(@builtin(position) frag: vec4f) -> @location(0) vec4f {
     let p = to_svg(frag.xy);

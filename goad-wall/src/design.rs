@@ -1,6 +1,10 @@
-//! The six wallpapers (the designs of wallpapers/build.py) and what each one needs to draw:
-//! its shader, its words, and the lines and points that are read out of its SVG source.
+//! The wallpapers and what each one needs to draw: its shader, its words, and the lines, points
+//! and triangles that are read out of its SVG source. The first six animate the designs of
+//! wallpapers/build.py; `towers`, `wind` and `earth` also follow readings from the computer and
+//! the outside world (live.rs).
 
+use crate::globe::Globe;
+use crate::live;
 use crate::svg;
 use crate::text::{Anchor, Slot, TextItem};
 
@@ -24,6 +28,23 @@ pub enum Design {
     Sonar,
     Swell,
     Rings,
+    Towers,
+    Wind,
+    Earth,
+}
+
+/// What a design draws straight over its background, between the two other passes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Overlay {
+    /// Shapes made by the vertex shader alone: `vertices` of them for each of `instances`.
+    Shapes {
+        vertices: u32,
+        instances: u32,
+        /// Added to what is there rather than laid over it.
+        additive: bool,
+    },
+    /// The triangles of `Scene::mesh`.
+    Mesh,
 }
 
 /// One segment of a line, as the vertex shader reads it (see `Inst` in common.wgsl).
@@ -53,17 +74,22 @@ pub type Params = [[f32; 4]; 16];
 pub struct Scene {
     pub texts: Vec<TextItem>,
     pub instances: Vec<Instance>,
+    /// Triangle corners for `Overlay::Mesh`.
+    pub mesh: Vec<[f32; 4]>,
     pub params: Params,
 }
 
 impl Design {
-    pub const ALL: [Design; 6] = [
+    pub const ALL: [Design; 9] = [
         Design::Emblem,
         Design::Current,
         Design::Trench,
         Design::Sonar,
         Design::Swell,
         Design::Rings,
+        Design::Towers,
+        Design::Wind,
+        Design::Earth,
     ];
 
     pub fn name(self) -> &'static str {
@@ -74,6 +100,9 @@ impl Design {
             Design::Sonar => "sonar",
             Design::Swell => "swell",
             Design::Rings => "rings",
+            Design::Towers => "towers",
+            Design::Wind => "wind",
+            Design::Earth => "earth",
         }
     }
 
@@ -90,6 +119,9 @@ impl Design {
             Design::Sonar => include_str!("shaders/sonar.wgsl"),
             Design::Swell => include_str!("shaders/swell.wgsl"),
             Design::Rings => include_str!("shaders/rings.wgsl"),
+            Design::Towers => include_str!("shaders/towers.wgsl"),
+            Design::Wind => include_str!("shaders/wind.wgsl"),
+            Design::Earth => include_str!("shaders/earth.wgsl"),
         };
         format!("{COMMON}\n{own}")
     }
@@ -99,14 +131,37 @@ impl Design {
     pub fn has_lines(self) -> bool {
         matches!(
             self,
-            Design::Current | Design::Trench | Design::Sonar | Design::Swell
+            Design::Current
+                | Design::Trench
+                | Design::Sonar
+                | Design::Swell
+                | Design::Towers
+                | Design::Earth
         )
+    }
+
+    pub fn overlay(self) -> Option<Overlay> {
+        match self {
+            Design::Towers => Some(Overlay::Shapes {
+                vertices: 18,
+                instances: live::TOWERS as u32,
+                additive: false,
+            }),
+            Design::Wind => Some(Overlay::Shapes {
+                vertices: 6,
+                instances: 1100,
+                additive: true,
+            }),
+            Design::Earth => Some(Overlay::Mesh),
+            _ => None,
+        }
     }
 
     pub fn scene(self) -> Scene {
         let mut scene = Scene {
             texts: Vec::new(),
             instances: Vec::new(),
+            mesh: Vec::new(),
             params: [[0.0; 4]; 16],
         };
         match self {
@@ -116,6 +171,17 @@ impl Design {
             Design::Sonar => sonar(&mut scene),
             Design::Swell => swell(&mut scene),
             Design::Rings => {}
+            Design::Towers => {
+                scene.instances = trails();
+                scene.texts = signature();
+            }
+            Design::Wind => scene.texts = signature(),
+            Design::Earth => {
+                let globe = Globe::load();
+                scene.instances = globe.instances;
+                scene.mesh = globe.land;
+                scene.texts = signature();
+            }
         }
         scene
     }
@@ -161,6 +227,33 @@ fn streamline(points: &[[f32; 2]], opacity: f32, slot: f32, hash: f32) -> Vec<In
 
 fn circles<'a>(svg: &'a str) -> impl Iterator<Item = svg::Tag<'a>> {
     svg::tags(svg).into_iter().filter(|t| t.name == "circle")
+}
+
+/// The words of the signature in the corner of `towers`, `wind` and `earth`, drawn where
+/// `signature` in common.wgsl looks for them; it moves them to the corner of each screen.
+fn signature() -> Vec<TextItem> {
+    vec![
+        TextItem::new(1856.0, 1006.0, "GOAD-OS", Slot::Ink, 22.0, 0.5)
+            .anchor(Anchor::End)
+            .weight(600),
+        // spaced so both lines are the same width
+        TextItem::new(1852.15, 1024.0, "DEEP CURRENT", Slot::Muted, 11.0, 0.655)
+            .anchor(Anchor::End),
+    ]
+}
+
+/// How many lights cross `towers`, and how many pieces each one's trail has.
+const ORBS: usize = 5;
+const TRAIL: usize = 64;
+
+/// The pieces of the trails: only which light and which piece, the shader knows the paths.
+fn trails() -> Vec<Instance> {
+    (0..ORBS * TRAIL)
+        .map(|n| Instance {
+            a: [(n / TRAIL) as f32, (n % TRAIL) as f32, TRAIL as f32, 0.0],
+            ..Default::default()
+        })
+        .collect()
 }
 
 fn emblem(scene: &mut Scene) {

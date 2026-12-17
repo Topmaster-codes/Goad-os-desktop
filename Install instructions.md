@@ -49,6 +49,31 @@ are always updated.
 If you only have a `hyprland.conf`, the installer adds `hyprland.lua`, and
 Hyprland then uses that instead. Move over any settings you need.
 
+### Settings
+
+Press `Super+I`, click **Settings** in the center menu, run `goad-os settings` or
+open **Goad-OS Settings** from the app menu. The clock stretches into the settings
+menu, with six pages:
+
+- **Appearance**: theme, wallpaper (for all monitors or one) and cursor size
+- **Live wallpaper**: MSAA, frame cap, render scale and the location
+- **Bar**: autohide, margins, workspaces and which items the bar shows
+- **Desktop**: gaps, borders, rounding, blur, animations and input; keybinds are listed
+- **Displays**: resolution, refresh rate, scale, position and main monitor. A change
+  is undone after 15 seconds unless you press **Keep**
+- **System**: power profile, CPU scheduler and other system tools. A control whose
+  program isn't installed is hidden. Changes that need root ask for your password
+  through your polkit agent (`hyprpolkitagent` on CachyOS)
+
+`Escape` goes back and then closes it. Your choices are saved in
+`~/.config/amane/settings.toml`. The Hyprland ones are written to
+`~/.config/hypr/goad-settings.lua`, which `hyprland.lua` loads last (the installer
+adds the line), so they win over `looks.lua`, `input.lua` and `monitors.lua`
+without editing those. Don't edit `goad-settings.lua` by hand: it is rewritten.
+The reset button beside a setting hands it back to your own files.
+
+### Wallpapers and themes
+
 Press `Super+W` to open the wallpaper and theme picker. It can apply one image
 or video to all monitors or choose a monitor and assign it its own image or
 video from `~/Pictures/wallpapers`. The installer puts six Goad-OS wallpapers
@@ -77,14 +102,33 @@ config. Monitors plugged in after login do not get the video until you pick it
 again. Output goes to `mpvpaper.log` in the runtime directory
 (`$XDG_RUNTIME_DIR`).
 
-Live wallpapers are the six Goad-OS designs animated in real time, listed first
+Live wallpapers are the Goad-OS designs animated in real time, listed first
 in the picker and marked `[live]`. They are not videos: `goad-wall`, a Rust
 program, draws each design as a Vulkan shader straight onto the desktop, so
-there is no video file, no decoder and no bitrate to worry about. The designs
-are the same as the still wallpapers (`wallpapers/svg`) and follow the theme, so
+there is no video file, no decoder and no bitrate to worry about. They are all
+vector art or computed by the shaders, so they are sharp on any monitor. Six are
+the same designs as the still wallpapers (`wallpapers/svg`), and all follow the theme, so
 switching between Default Blue and Ragebait Red fades the colors. They can be
 mixed with images and videos across monitors, and the choice is saved as
 `live:<design>` in the same files as any other wallpaper.
+
+Three live wallpapers follow what is really going on:
+
+- **towers**: looking straight down into a drifting fog, at stone and glass
+  towers rising out of it, one for every 16 GB stored on your local disks (at
+  least six, up to 64). They also stand taller the more you store. The dim
+  squares far below are the free places. It looks again every 30 seconds.
+- **wind**: ribbons of light and drifting motes. The motes travel in the
+  direction the wind is blowing where you are, at a pace set by its speed.
+- **earth**: the planet seen from space, turning to face your location, with day,
+  twilight and night where the sun really is. City lights come on after dark.
+
+All three carry the Goad-OS signature in the bottom right corner.
+
+`wind` and `earth` ask wttr.in every 15 minutes, using the same
+`~/.config/amane/weather.conf` as the bar (`location=Chicago`; left out, wttr.in
+guesses from your IP address). To put the globe's marker on an exact spot, add
+`latitude=41.88` and `longitude=-87.63` lines there.
 
 `goad-wall` stays out of the way of games. In Hyprland it stops drawing on any
 monitor that a fullscreen window covers, including a borderless window the size

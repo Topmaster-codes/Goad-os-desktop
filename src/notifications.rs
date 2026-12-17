@@ -29,7 +29,13 @@ pub const CHIP_WIDTH: f32 = 60.0;
 pub const CHIP_HEIGHT: f32 = 24.0;
 const CHIP_TOP: f32 = (BAR_HEIGHT - CHIP_HEIGHT) / 2.0;
 // from the bar's right edge: the panel's inner edge and the button after it
-const CHIP_RIGHT: f32 = crate::STATUS_EDGE + crate::POWER_WIDTH + crate::STATUS_GAP;
+fn chip_right() -> f32 {
+    if crate::settings::prefs::current().bar.chips.power {
+        crate::STATUS_EDGE + crate::POWER_WIDTH + crate::STATUS_GAP
+    } else {
+        crate::STATUS_EDGE
+    }
+}
 
 // open, the list hangs under the bar, flush with its right edge
 const WIDTH: f32 = 340.0;
@@ -665,7 +671,7 @@ pub fn view(frame: Frame) -> Rectangle {
     let (window_width, _) = window_size();
     let list_width = open_width(window_width);
     // it grows out of the button: down from it, and out to the bar's edge
-    let right = mix(CHIP_RIGHT, 0.0, frame.across.clamp(0.0, 1.0));
+    let right = mix(chip_right(), 0.0, frame.across.clamp(0.0, 1.0));
     let width = mix(CHIP_WIDTH, list_width, frame.across)
         .min(window_width - right)
         .max(CHIP_WIDTH);

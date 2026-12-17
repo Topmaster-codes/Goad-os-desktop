@@ -12,6 +12,9 @@ usage() {
     cat <<'USAGE'
 Usage: goad-os bar [--restart | --start | --stop]
        goad-os wall [--restart | --start | --stop | --status]
+       goad-os settings
+
+  settings        open or close the settings menu (Super+I)
 
   bar --restart   stop the Amane bar if it is running, then start it again
   bar --start     start the bar unless it is already running
@@ -80,6 +83,15 @@ bar_command() {
             return 2
             ;;
     esac
+}
+
+settings_command() {
+    if ! bar_running; then
+        bar_start || return 1
+        # the bar needs a moment to start listening
+        sleep 1
+    fi
+    "$AMANE_BIN" settings
 }
 
 WALL_BIN="$BIN_HOME/goad-wall"
@@ -171,6 +183,7 @@ case "${1:-}" in
         shift
         wall_command "$@"
         ;;
+    settings) settings_command ;;
     -h | --help | help) usage ;;
     *)
         usage >&2

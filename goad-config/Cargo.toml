@@ -1,0 +1,8 @@
+[package]
+name = "goad-config"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "The settings shared by the Goad-OS bar, its settings menu and the live wallpapers"
+
+[dependencies]

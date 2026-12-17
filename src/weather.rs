@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -13,7 +14,14 @@ const REFRESH: Duration = Duration::from_secs(15 * 60);
 const RETRY: Duration = Duration::from_secs(45);
 // Checked against the wall clock in short steps: a single long sleep does not
 // advance while the machine is suspended.
-const TICK: Duration = Duration::from_secs(15);
+const TICK: Duration = Duration::from_millis(500);
+
+static REFETCH: AtomicBool = AtomicBool::new(false);
+
+// weather.conf has changed, so the next reading is wanted now
+pub fn refetch() {
+    REFETCH.store(true, Ordering::Relaxed);
+}
 
 #[derive(Clone, PartialEq)]
 pub struct Reading {
@@ -106,6 +114,9 @@ impl Service for Weather {
 
             let fetched_at = SystemTime::now();
             while fetched_at.elapsed().is_ok_and(|elapsed| elapsed < wait) {
+                if REFETCH.swap(false, Ordering::Relaxed) {
+                    break;
+                }
                 thread::sleep(TICK);
             }
         }
@@ -150,7 +161,7 @@ impl Settings {
     }
 }
 
-fn locale_uses_fahrenheit() -> bool {
+pub fn locale_uses_fahrenheit() -> bool {
     ["LC_ALL", "LC_MEASUREMENT", "LANG"]
         .iter()
         .filter_map(|name| std::env::var(name).ok())

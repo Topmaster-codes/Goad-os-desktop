@@ -4,11 +4,15 @@
 //! on any output a fullscreen window covers.
 
 mod design;
+mod feed;
+mod globe;
 mod gpu;
 mod hypr;
+mod live;
 mod pacing;
 mod palette;
 mod state;
+mod sun;
 mod svg;
 mod text;
 mod wayland;
@@ -17,6 +21,8 @@ use std::fs::{File, TryLockError};
 use std::process::ExitCode;
 
 use design::Design;
+use feed::{Feed, Readings, Wind};
+use live::World;
 use palette::Palette;
 
 const HELP: &str = "\
@@ -26,15 +32,23 @@ usage: goad-wall [options]
 
   --fps N          most frames per second on every output (default: each output's own refresh rate)
   --scale F        draw at this fraction of the output's resolution, 0.25 to 1 (default 1)
+  --msaa N         smooth the edges of the towers with 2, 4 or 8 samples per pixel (default 1: off)
+  --list-msaa      print the --msaa values this gpu can draw with
   --design NAME    show this design on every output instead of the saved choice
   --theme ID       with --design: default-blue or ragebait-red
   --stay           keep running while no output has a live wallpaper
   --stats          print the frame rate of each output every two seconds
   --list           print the design names
-  --snapshot FILE  write one frame as a PNG and exit (with --design, --theme, --time, --size WxH)
+  --snapshot FILE  write one frame as a PNG and exit (with --design, --theme, --time, --size WxH,
+                   and the readings: --stored GB, --wind KMH, --from DEG, --at LAT,LON,
+                   --date UNIX_SECONDS)
 
 Without --design it follows the files in ~/.local/state/amane: a wallpaper saved as live:NAME
-(emblem, current, trench, sonar, swell or rings) is drawn, and the theme picks blue or red.
+(emblem, current, trench, sonar, swell, rings, towers, wind or earth) is drawn, and the theme
+picks blue or red. towers follows how much data is stored; wind and earth ask wttr.in for the
+weather where you are (~/.config/amane/weather.conf). --fps, --scale and --msaa override what
+is set in ~/.config/amane/settings.toml, which the settings menu (Super+I) writes and which is
+read again whenever it changes.
 An output stops drawing while a fullscreen window covers it, in Hyprland sessions.
 ";
 
@@ -96,6 +110,12 @@ fn go(args: &Args) -> Result<(), String> {
         }
         return Ok(());
     }
+    if args.has("--list-msaa") {
+        let gpu = gpu::Gpu::new(&vulkan(), None)?;
+        let levels: Vec<String> = gpu.msaa_levels().iter().map(u32::to_string).collect();
+        println!("{}", levels.join(" "));
+        return Ok(());
+    }
     if let Some(file) = args.value("--snapshot") {
         return snapshot(args, &file);
     }
@@ -106,7 +126,11 @@ fn go(args: &Args) -> Result<(), String> {
             .value("--fps")
             .map(|_| args.number("--fps", 0.0))
             .transpose()?,
-        render_scale: args.number("--scale", 1.0)?,
+        render_scale: args
+            .value("--scale")
+            .map(|_| args.number("--scale", 1.0))
+            .transpose()?,
+        msaa: msaa(args)?,
         stay: args.has("--stay"),
         stats: args.has("--stats"),
         forced: args.design()?.map(|design| (design, theme)),
@@ -114,6 +138,24 @@ fn go(args: &Args) -> Result<(), String> {
     // one daemon is enough, and the lock goes when the process does
     let _lock = lock()?;
     wayland::run(options)
+}
+
+fn msaa(args: &Args) -> Result<Option<u32>, String> {
+    match args.value("--msaa").as_deref() {
+        None => Ok(None),
+        Some("1") => Ok(Some(1)),
+        Some("2") => Ok(Some(2)),
+        Some("4") => Ok(Some(4)),
+        Some("8") => Ok(Some(8)),
+        Some(text) => Err(format!("--msaa wants 1, 2, 4 or 8, not {text:?}")),
+    }
+}
+
+fn vulkan() -> wgpu::Instance {
+    wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN),
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    })
 }
 
 fn lock() -> Result<File, String> {
@@ -131,6 +173,39 @@ fn lock() -> Result<File, String> {
         Err(TryLockError::WouldBlock) => Err("already running".to_string()),
         Err(TryLockError::Error(e)) => Err(format!("cannot lock: {e}")),
     }
+}
+
+// the made-up readings a snapshot is drawn with
+fn readings(args: &Args) -> Result<Readings, String> {
+    let signed = |flag: &str, text: &str| {
+        text.trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .ok_or(format!("{flag} wants a number, not {text:?}"))
+    };
+    let place = match args.value("--at") {
+        None => (41.9, -87.6),
+        Some(text) => {
+            let (latitude, longitude) = text
+                .split_once(',')
+                .ok_or(format!("--at wants LAT,LON, not {text:?}"))?;
+            (signed("--at", latitude)?, signed("--at", longitude)?)
+        }
+    };
+    let from = match args.value("--from") {
+        None => 270.0,
+        Some(text) => signed("--from", &text)?,
+    };
+    let stored = args.number("--stored", 400.0)?;
+    Ok(Readings {
+        stored_bytes: Some((f64::from(stored) * 1e9) as u64),
+        wind: Some(Wind {
+            kmh: args.number("--wind", 15.0)?,
+            degrees: from,
+        }),
+        place: Some(place),
+    })
 }
 
 fn snapshot(args: &Args, file: &str) -> Result<(), String> {
@@ -153,12 +228,24 @@ fn snapshot(args: &Args, file: &str) -> Result<(), String> {
             .ok_or(format!("--size wants WxH, not {text:?}"))?,
     };
 
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN),
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
-    });
-    let mut gpu = gpu::Gpu::new(&instance, None)?;
-    let rgba = gpu.snapshot(design, size, time, &Palette::from_theme(&theme));
+    let mut world = World::new(Feed::fixed(readings(args)?));
+    let date = match args.value("--date") {
+        None => std::time::SystemTime::now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64()),
+        Some(text) => text
+            .parse::<f64>()
+            .ok()
+            .filter(|t| t.is_finite())
+            .ok_or(format!("--date wants seconds since 1970, not {text:?}"))?,
+    };
+    world.settle(time, date);
+    let live = world.params(design, time);
+
+    let mut gpu = gpu::Gpu::new(&vulkan(), None)?;
+    gpu.set_msaa(msaa(args)?.unwrap_or(1));
+    let palette = Palette::from_theme(&theme);
+    let rgba = gpu.snapshot(design, size, time, &palette, live.as_ref());
 
     let out = File::create(file).map_err(|e| format!("cannot write {file}: {e}"))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(out), size.0, size.1);

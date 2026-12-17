@@ -7,7 +7,7 @@ use std::ffi::c_void;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
 use std::ptr::NonNull;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use inotify::Inotify;
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
@@ -40,8 +40,10 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 
 use crate::design::Design;
+use crate::feed::Feed;
 use crate::gpu::{Canvas, Gpu};
 use crate::hypr::{self, Events, Hypr};
+use crate::live::World;
 use crate::pacing::{self, Limiter};
 use crate::palette::Palette;
 use crate::state::{self, Selection};
@@ -58,7 +60,9 @@ pub struct Options {
     /// rate.
     pub fps: Option<f32>,
     /// Below 1 the wallpaper is drawn smaller and stretched by the compositor, which is cheaper.
-    pub render_scale: f32,
+    pub render_scale: Option<f32>,
+    /// Samples per pixel for the towers.
+    pub msaa: Option<u32>,
     /// Keep running when no output has a live wallpaper.
     pub stay: bool,
     /// Print how many frames each output drew, every few seconds.
@@ -127,6 +131,8 @@ struct App {
     // the outputs go first: they hold surfaces that need the gpu and the connection to be there
     outs: Vec<Out>,
     gpu: Option<Gpu>,
+    // the readings behind the designs that follow them
+    world: World,
     instance: wgpu::Instance,
     connection: Connection,
     qh: QueueHandle<App>,
@@ -140,6 +146,8 @@ struct App {
     viewporter: Option<WpViewporter>,
 
     options: Options,
+    // from settings.toml; the options given on the command line win over it
+    settings: goad_config::Wallpaper,
     start: Instant,
     next_id: u64,
     running: bool,
@@ -201,6 +209,7 @@ pub fn run(options: Options) -> Result<(), String> {
     let mut app = App {
         outs: Vec::new(),
         gpu: None,
+        world: World::new(Feed::default()),
         instance,
         connection: connection.clone(),
         qh: qh.clone(),
@@ -212,6 +221,7 @@ pub fn run(options: Options) -> Result<(), String> {
         fractional_manager,
         viewporter,
         options,
+        settings: goad_config::load().wallpaper,
         start: Instant::now(),
         next_id: 1,
         running: true,
@@ -262,7 +272,12 @@ impl App {
         if self.options.forced.is_some() {
             return;
         }
-        let Some(inotify) = state::watch(&self.state_dir) else {
+        let config_dir = goad_config::dir();
+        if let Some(dir) = &config_dir {
+            // so a settings file made later is noticed too
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let Some(inotify) = state::watch(&self.state_dir, config_dir.as_deref()) else {
             eprintln!(
                 "goad-wall: cannot watch {}, so changes are only noticed every few seconds",
                 self.state_dir.display()
@@ -312,8 +327,10 @@ impl App {
         }
         if let Some(inotify) = &self.inotify {
             // the per-monitor directory may have appeared since
-            state::add_watches(inotify, &self.state_dir);
+            state::add_watches(inotify, &self.state_dir, goad_config::dir().as_deref());
         }
+        self.refresh_settings();
+        self.world.check_location();
         let selection = Selection::read(&self.state_dir);
         if selection == self.selection {
             return;
@@ -330,6 +347,41 @@ impl App {
             return;
         }
         self.sync_outputs();
+    }
+
+    fn refresh_settings(&mut self) {
+        let settings = goad_config::load().wallpaper;
+        if settings == self.settings {
+            return;
+        }
+        let msaa_changed = settings.msaa != self.settings.msaa;
+        self.settings = settings;
+        if msaa_changed {
+            let asked = self.msaa();
+            if let Some(gpu) = &mut self.gpu {
+                gpu.set_msaa(asked);
+            }
+            for out in &mut self.outs {
+                out.canvas = None;
+            }
+        }
+        // frame caps, and through a redraw the render scale
+        self.sync_outputs();
+        let ids: Vec<u64> = self.outs.iter().map(|o| o.id).collect();
+        for id in ids {
+            self.redraw_now(id);
+        }
+    }
+
+    fn msaa(&self) -> u32 {
+        self.options.msaa.unwrap_or(self.settings.msaa)
+    }
+
+    fn render_scale(&self) -> f32 {
+        self.options
+            .render_scale
+            .unwrap_or(self.settings.scale)
+            .clamp(0.25, 1.0)
     }
 
     fn palette_at(&mut self, now: Instant) -> Palette {
@@ -482,14 +534,19 @@ impl App {
                 .iter()
                 .find(|m| m.current)
                 .map_or(0, |m| m.refresh_rate);
+            // a cap from the settings menu never draws faster than the monitor shows
+            let own = pacing::refresh_cap(refresh);
             let cap = self
                 .options
                 .fps
-                .unwrap_or_else(|| pacing::refresh_cap(refresh));
+                .unwrap_or_else(|| self.settings.fps.map_or(own, |fps| (fps as f32).min(own)));
             if let Some(design) = self.selection.design_for(&name) {
                 wanted.push((output, name, design, cap));
             }
         }
+
+        let designs: Vec<Design> = wanted.iter().map(|w| w.2).collect();
+        self.world.want(&designs);
 
         // the ones that are no longer wanted
         let mut i = 0;
@@ -563,7 +620,10 @@ impl App {
         };
         if self.gpu.is_none() {
             match Gpu::new(&self.instance, Some(&gpu_surface)) {
-                Ok(gpu) => self.gpu = Some(gpu),
+                Ok(mut gpu) => {
+                    gpu.set_msaa(self.msaa());
+                    self.gpu = Some(gpu);
+                }
                 Err(e) => return self.fail(e),
             }
         }
@@ -692,7 +752,11 @@ impl App {
 
         let palette = self.palette_at(now);
         let time = pacing::loop_time(now.saturating_duration_since(self.start));
-        let render_scale = self.options.render_scale.clamp(0.25, 1.0);
+        let unix = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64());
+        self.world.advance(now, unix);
+        let render_scale = self.render_scale();
         let Some(gpu) = self.gpu.as_mut() else { return };
         let out = &mut self.outs[i];
         out.limiter.started(now);
@@ -742,7 +806,8 @@ impl App {
             Some(frame) => {
                 let view = frame.texture.create_view(&Default::default());
                 if let Some(canvas) = &out.canvas {
-                    gpu.draw(canvas, &view, time, &palette);
+                    let live = self.world.params(out.design, time);
+                    gpu.draw(canvas, &view, time, &palette, live.as_ref());
                 }
                 // presenting attaches the frame to the wayland surface and commits it
                 gpu.queue.present(frame);

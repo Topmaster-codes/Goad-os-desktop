@@ -25,6 +25,28 @@ if [[ -x "$AMANE_BIN" ]] && ! pgrep -u "${UID:-$(id -u)}" -x amane-shell >/dev/n
     disown "$!" 2>/dev/null || true
 fi
 
+# pkexec and systemctl ask for passwords through a polkit agent, which nothing
+# else in a bare Hyprland session starts. The settings menu needs one.
+start_polkit_agent() {
+    local agents='hyprpolkitagent|polkit-gnome-authentication-agent|polkit-kde-authentication-agent|polkit-mate-authentication-agent|lxpolkit'
+    local bin
+    if pgrep -u "${UID:-$(id -u)}" -f "$agents" >/dev/null 2>&1; then
+        return 0
+    fi
+    if command -v systemctl >/dev/null 2>&1 \
+        && systemctl --user start hyprpolkitagent.service >/dev/null 2>&1; then
+        return 0
+    fi
+    for bin in /usr/lib/hyprpolkitagent/hyprpolkitagent /usr/lib/hyprpolkitagent /usr/libexec/hyprpolkitagent; do
+        if [[ -f "$bin" && -x "$bin" ]]; then
+            "$bin" >>"$RUNTIME_DIR/polkit-agent.log" 2>&1 &
+            disown "$!" 2>/dev/null || true
+            return 0
+        fi
+    done
+}
+start_polkit_agent
+
 # Clean up a tray-only Waybar instance left by the previous Amane setup.
 TRAY_PID_FILE="$RUNTIME_DIR/amane-tray.pid"
 if [[ -r "$TRAY_PID_FILE" ]]; then

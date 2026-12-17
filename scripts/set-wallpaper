@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Show a wallpaper and save the choice. The wallpaper picker (wallpaper-menu) and
+# the settings menu both change wallpapers through this.
+#
+#   set-wallpaper [--monitor NAME] live:DESIGN
+#   set-wallpaper [--monitor NAME] /path/to/image-or-video
+#
+# Without --monitor the wallpaper goes on every monitor and replaces the
+# per-monitor choices.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+WALLPAPER_DIR="${HOME:?HOME is not set}/Pictures/wallpapers"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/amane"
+WALLPAPER_STATE="$STATE_DIR/wallpaper"
+MONITOR_WALLPAPER_STATE_DIR="$STATE_DIR/wallpapers-by-monitor"
+
+# shellcheck source=wallpaper-lib
+source "$SCRIPT_DIR/wallpaper-lib"
+
+notify() {
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send "Wallpaper picker" "$1"
+    else
+        printf 'Wallpaper picker: %s\n' "$1" >&2
+    fi
+}
+
+save_state() {
+    local destination="$1" value="$2" temporary="$1.tmp.$$"
+    if ! mkdir -p -- "$(dirname -- "$destination")" \
+        || ! printf '%s\n' "$value" >"$temporary" \
+        || ! mv -f -- "$temporary" "$destination"; then
+        rm -f -- "$temporary"
+        return 1
+    fi
+}
+
+target_monitor=''
+if [[ "${1:-}" == --monitor ]]; then
+    target_monitor="${2:-}"
+    if [[ ! "$target_monitor" =~ ^[A-Za-z0-9_.:-]+$ ]]; then
+        printf 'set-wallpaper: unsupported monitor name: %s\n' "$target_monitor" >&2
+        exit 2
+    fi
+    shift 2
+fi
+if (( $# != 1 )); then
+    printf 'Usage: set-wallpaper [--monitor NAME] live:DESIGN | FILE\n' >&2
+    exit 2
+fi
+selected="$1"
+label="${selected#"$WALLPAPER_DIR"/}"
+
+if wallpaper_is_live "$selected"; then
+    known=0
+    for design in "${GOAD_WALL_DESIGNS[@]}"; do
+        if [[ "$selected" == "live:$design" ]]; then known=1; fi
+    done
+    if (( ! known )); then
+        notify "There is no live wallpaper called ${selected#live:}."
+        exit 1
+    fi
+fi
+
+if ! command -v hyprctl >/dev/null 2>&1; then
+    notify "hyprctl was not found. Wallpaper selection requires Hyprland."
+    exit 1
+fi
+
+if wallpaper_is_live "$selected"; then
+    # Save the choice first: goad-wall reads it when it starts, and a running
+    # one notices the change by itself. Images and videos under it would be
+    # covered, so videos are stopped like they are for an image.
+    if [[ -n "$target_monitor" ]]; then
+        mpvpaper_stop "$target_monitor"
+        live_state="$MONITOR_WALLPAPER_STATE_DIR/$target_monitor"
+    else
+        mpvpaper_stop_all
+        live_state="$WALLPAPER_STATE"
+    fi
+    if ! save_state "$live_state" "$selected"; then
+        notify "The live wallpaper could not be saved. Check permissions for $STATE_DIR."
+        exit 1
+    fi
+    if [[ -z "$target_monitor" && -d "$MONITOR_WALLPAPER_STATE_DIR" ]]; then
+        find "$MONITOR_WALLPAPER_STATE_DIR" -maxdepth 1 -type f -delete
+    fi
+    if ! goad_wall_start; then
+        notify "goad-wall is not installed, so live wallpapers cannot be shown. Run install.sh again."
+        exit 1
+    fi
+    if [[ -n "$target_monitor" ]]; then
+        notify "Live wallpaper on $target_monitor changed to ${selected#live:} and saved."
+    else
+        notify "Live wallpaper on all monitors changed to ${selected#live:} and saved."
+    fi
+    exit 0
+fi
+
+if [[ -z "$selected" || ! -f "$selected" ]]; then
+    notify "The selected image is no longer available."
+    exit 1
+fi
+
+if wallpaper_is_video "$selected"; then
+    if ! command -v mpvpaper >/dev/null 2>&1; then
+        notify "mpvpaper is not installed. Install it to use video wallpapers."
+        exit 1
+    fi
+
+    if [[ -n "$target_monitor" ]]; then
+        video_monitors=("$target_monitor")
+    else
+        monitor_json="$(hyprctl -j monitors 2>/dev/null || true)"
+        if ! jq -e 'type == "array" and length > 0' <<<"$monitor_json" >/dev/null 2>&1; then
+            notify 'Hyprland did not report any active monitors.'
+            exit 1
+        fi
+        mapfile -t video_monitors < <(jq -r '.[].name' <<<"$monitor_json")
+    fi
+
+    for monitor_name in "${video_monitors[@]}"; do
+        if ! mpvpaper_start "$monitor_name" "$selected"; then
+            notify "Could not start a video wallpaper on $monitor_name."
+            exit 1
+        fi
+    done
+
+    # mpvpaper exits right away when it cannot start (bad arguments, no layer
+    # shell, unreadable file), so a short wait catches most failures.
+    sleep 1
+    for monitor_name in "${video_monitors[@]}"; do
+        if ! mpvpaper_running "$monitor_name"; then
+            notify "mpvpaper stopped right after starting on $monitor_name. See $MPVPAPER_LOG."
+            exit 1
+        fi
+    done
+
+    video_name="${selected#"$WALLPAPER_DIR"/}"
+    if [[ -n "$target_monitor" ]]; then
+        if ! save_state "$MONITOR_WALLPAPER_STATE_DIR/$target_monitor" "$selected"; then
+            notify "Video wallpaper started on $target_monitor, but the selection could not be saved."
+            exit 1
+        fi
+        notify "Video wallpaper changed on $target_monitor to $video_name and saved."
+    else
+        if ! save_state "$WALLPAPER_STATE" "$selected"; then
+            notify 'Video wallpaper started, but the selection could not be saved for the next login.'
+            exit 1
+        fi
+        if [[ -d "$MONITOR_WALLPAPER_STATE_DIR" ]]; then
+            find "$MONITOR_WALLPAPER_STATE_DIR" -maxdepth 1 -type f -delete
+        fi
+        notify "Video wallpaper changed on all monitors to $video_name and saved."
+    fi
+    exit 0
+fi
+
+if ! pgrep -u "${UID:-$(id -u)}" -x hyprpaper >/dev/null 2>&1; then
+    if ! command -v hyprpaper >/dev/null 2>&1; then
+        notify "Hyprpaper is not installed."
+        exit 1
+    fi
+    RUNTIME_DIR="${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/amane}"
+    mkdir -p "$RUNTIME_DIR"
+    hyprpaper >>"$RUNTIME_DIR/hyprpaper.log" 2>&1 &
+    disown "$!" 2>/dev/null || true
+    sleep 1
+fi
+
+if [[ -n "$target_monitor" ]]; then
+    if hyprctl hyprpaper wallpaper "${target_monitor},${selected},cover" >/dev/null 2>&1; then
+        # A video playing on this monitor would stay on top of the image.
+        mpvpaper_stop "$target_monitor"
+        if ! save_state "$MONITOR_WALLPAPER_STATE_DIR/$target_monitor" "$selected"; then
+            notify "Wallpaper changed on $target_monitor, but the selection could not be saved."
+            exit 1
+        fi
+        notify "Wallpaper changed on $target_monitor to $label and saved."
+    else
+        notify "Hyprpaper could not apply the wallpaper to $target_monitor. Check that Hyprpaper is running."
+        exit 1
+    fi
+else
+    monitor_json="$(hyprctl -j monitors 2>/dev/null || true)"
+    if ! jq -e 'type == "array" and length > 0' <<<"$monitor_json" >/dev/null 2>&1; then
+        notify 'Hyprland did not report any active monitors.'
+        exit 1
+    fi
+    mapfile -t active_monitors < <(jq -r '.[].name' <<<"$monitor_json")
+    if ! hyprctl hyprpaper wallpaper ",${selected},cover" >/dev/null 2>&1; then
+        notify 'Hyprpaper could not set the fallback wallpaper. Check that Hyprpaper is running.'
+        exit 1
+    fi
+    for monitor_name in "${active_monitors[@]}"; do
+        if ! hyprctl hyprpaper wallpaper "${monitor_name},${selected},cover" >/dev/null 2>&1; then
+            notify "Wallpaper applied partially; Hyprpaper could not update $monitor_name."
+            exit 1
+        fi
+    done
+    # Videos on any monitor would stay on top of the new image.
+    mpvpaper_stop_all
+    if ! save_state "$WALLPAPER_STATE" "$selected"; then
+        notify 'Wallpaper changed, but the selection could not be saved for the next login.'
+        exit 1
+    fi
+    if [[ -d "$MONITOR_WALLPAPER_STATE_DIR" ]]; then
+        find "$MONITOR_WALLPAPER_STATE_DIR" -maxdepth 1 -type f -delete
+    fi
+    notify "Wallpaper changed on all monitors to $label and saved."
+fi

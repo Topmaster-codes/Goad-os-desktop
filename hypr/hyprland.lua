@@ -88,3 +88,7 @@ hl.config({
 })
 
 
+
+
+-- What the settings menu (Super+I) has changed. Keep this last, so its choices win.
+require("goad-settings")

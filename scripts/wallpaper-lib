@@ -131,7 +131,9 @@ mpvpaper_start() {
 # Live wallpapers are drawn in real time by goad-wall, a Rust daemon that runs
 # Vulkan shaders on a background layer; they are not video. The state files hold
 # "live:<design>" where an image or video would have its path.
-GOAD_WALL_DESIGNS=(emblem current trench sonar swell rings)
+# towers follows the data stored on this computer; wind and earth ask wttr.in for
+# the weather at the location in weather.conf.
+GOAD_WALL_DESIGNS=(emblem current trench sonar swell rings towers wind earth)
 
 # Succeeds when the saved value is a live wallpaper.
 wallpaper_is_live() {

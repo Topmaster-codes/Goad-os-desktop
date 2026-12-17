@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 amane = { path = "vendor/amane" }
+goad-config = { path = "goad-config" }
 
 [dev-dependencies]
 # already built for amane; the tests check the shaders with the same compiler
@@ -24,5 +25,5 @@ debug = false
 incremental = false
 
 [workspace]
-members = ["goad-wall"]
-default-members = [".", "goad-wall"]
+members = ["goad-config", "goad-wall"]
+default-members = [".", "goad-config", "goad-wall"]

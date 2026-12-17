@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
-use crate::design::{Design, Instance, Params};
+use crate::design::{Design, Instance, Overlay, Params};
 use crate::palette::Palette;
 use crate::text;
 
@@ -20,18 +20,33 @@ pub struct Gpu {
     pub queue: wgpu::Queue,
     pub format: wgpu::TextureFormat,
     adapter: wgpu::Adapter,
+    /// Samples per pixel this gpu can draw the screen's format with, lowest first.
+    levels: Vec<u32>,
+    samples: u32,
     globals_layout: wgpu::BindGroupLayout,
     layer_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    designs: HashMap<(Design, u32), Prepared>,
+    designs: HashMap<Key, Prepared>,
 }
+
+/// A design, the quality its words are drawn at, and its samples per pixel.
+type Key = (Design, u32, u32);
 
 struct Prepared {
     back: wgpu::RenderPipeline,
+    over: Option<Over>,
     lines: Option<Lines>,
     front: Option<wgpu::RenderPipeline>,
     mask: wgpu::TextureView,
     params: Params,
+}
+
+// what is drawn straight over the background: towers, motes or land
+struct Over {
+    pipeline: wgpu::RenderPipeline,
+    mesh: Option<wgpu::Buffer>,
+    vertices: u32,
+    instances: u32,
 }
 
 struct Lines {
@@ -44,15 +59,51 @@ struct Lines {
 pub struct Canvas {
     pub design: Design,
     pub size: (u32, u32),
-    key: (Design, u32),
+    key: Key,
     uniform: wgpu::Buffer,
     globals: wgpu::BindGroup,
     layer: Option<(wgpu::TextureView, wgpu::BindGroup)>,
+    // what the background is drawn into before it is resolved onto the screen, with MSAA on
+    multisampled: Option<wgpu::TextureView>,
 }
 
 /// Pixels per SVG unit when the 1920x1080 design covers a target, like the still wallpapers.
 pub fn cover_scale(size: (u32, u32)) -> f32 {
     (size.0 as f32 / 1920.0).max(size.1 as f32 / 1080.0)
+}
+
+// Only the towers have edges that need it: every other design draws its lines smooth by itself.
+fn samples_for(design: Design, samples: u32) -> u32 {
+    if design == Design::Towers { samples } else { 1 }
+}
+
+/// The most samples that are available and not more than asked for.
+fn best_level(levels: &[u32], asked: u32) -> u32 {
+    levels
+        .iter()
+        .copied()
+        .filter(|level| *level <= asked.max(1))
+        .max()
+        .unwrap_or(1)
+}
+
+fn supported_levels(
+    adapter: &wgpu::Adapter,
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+) -> Vec<u32> {
+    let flags = adapter.get_texture_format_features(format).flags;
+    // without this feature wgpu only allows what WebGPU guarantees: 1 and 4
+    let any = device
+        .features()
+        .contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
+    let resolves = flags.contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE);
+    [1u32, 2, 4, 8]
+        .into_iter()
+        .filter(|&level| {
+            level == 1 || (resolves && flags.sample_count_supported(level) && (any || level == 4))
+        })
+        .collect()
 }
 
 fn quality(size: (u32, u32)) -> u32 {
@@ -91,6 +142,9 @@ impl Gpu {
         );
         let (device, queue) = pollster(adapter.request_device(&wgpu::DeviceDescriptor {
             memory_hints: wgpu::MemoryHints::MemoryUsage,
+            // 2x and 8x MSAA, where the gpu has them
+            required_features: adapter.features()
+                & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
             ..Default::default()
         }))
         .map_err(|e| format!("could not open the gpu: {e}"))?;
@@ -148,10 +202,13 @@ impl Gpu {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
+        let levels = supported_levels(&adapter, &device, format);
         Ok(Self {
             device,
             queue,
             format,
+            levels,
+            samples: 1,
             adapter,
             globals_layout,
             layer_layout,
@@ -160,10 +217,22 @@ impl Gpu {
         })
     }
 
-    fn prepare(&mut self, design: Design, quality: u32) {
-        if self.designs.contains_key(&(design, quality)) {
+    /// Samples per pixel this gpu offers, lowest first; 1 is no MSAA.
+    pub fn msaa_levels(&self) -> &[u32] {
+        &self.levels
+    }
+
+    /// Asks for this many samples per pixel on the towers, or the nearest below that the gpu
+    /// has. Canvases made before this keep what they had.
+    pub fn set_msaa(&mut self, asked: u32) {
+        self.samples = best_level(&self.levels, asked);
+    }
+
+    fn prepare(&mut self, key: Key) {
+        if self.designs.contains_key(&key) {
             return;
         }
+        let (design, quality, samples) = key;
         let scene = design.scene();
         let module = self
             .device
@@ -208,37 +277,126 @@ impl Gpu {
                 immediate_size: 0,
             });
 
-        let fullscreen =
-            |layout: &wgpu::PipelineLayout, fragment: &str, blend: Option<wgpu::BlendState>| {
-                self.device
-                    .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                        label: Some(fragment),
-                        layout: Some(layout),
-                        vertex: wgpu::VertexState {
-                            module: &module,
-                            entry_point: Some("vs_full"),
-                            compilation_options: Default::default(),
-                            buffers: &[],
-                        },
-                        primitive: Default::default(),
-                        depth_stencil: None,
-                        multisample: Default::default(),
-                        fragment: Some(wgpu::FragmentState {
-                            module: &module,
-                            entry_point: Some(fragment),
-                            compilation_options: Default::default(),
-                            targets: &[Some(wgpu::ColorTargetState {
-                                format: self.format,
-                                blend,
-                                write_mask: wgpu::ColorWrites::ALL,
-                            })],
-                        }),
-                        multiview_mask: None,
-                        cache: None,
-                    })
-            };
+        let fullscreen = |layout: &wgpu::PipelineLayout,
+                          fragment: &str,
+                          blend: Option<wgpu::BlendState>,
+                          samples: u32| {
+            self.device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(fragment),
+                    layout: Some(layout),
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some("vs_full"),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState {
+                        count: samples,
+                        ..Default::default()
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some(fragment),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: self.format,
+                            blend,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                })
+        };
 
-        let back = fullscreen(&only_globals, "fs_back", None);
+        let back = fullscreen(&only_globals, "fs_back", None, samples);
+        let over = design.overlay().map(|overlay| {
+            let attributes = [wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 0,
+                shader_location: 0,
+            }];
+            let corner = wgpu::VertexBufferLayout {
+                array_stride: 16,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &attributes,
+            };
+            let (buffers, blend, mesh, vertices, instances) = match overlay {
+                Overlay::Shapes {
+                    vertices,
+                    instances,
+                    additive,
+                } => {
+                    let blend = if additive {
+                        let add = wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::SrcAlpha,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        };
+                        wgpu::BlendState {
+                            color: add,
+                            alpha: wgpu::BlendComponent::OVER,
+                        }
+                    } else {
+                        wgpu::BlendState::ALPHA_BLENDING
+                    };
+                    (Vec::new(), Some(blend), None, vertices, instances)
+                }
+                Overlay::Mesh => {
+                    let mesh = self.device.create_buffer_init(&BufferInitDescriptor {
+                        label: Some("mesh"),
+                        contents: &scene
+                            .mesh
+                            .iter()
+                            .flatten()
+                            .flat_map(|v| v.to_ne_bytes())
+                            .collect::<Vec<u8>>(),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    });
+                    let count = scene.mesh.len() as u32;
+                    (vec![Some(corner)], None, Some(mesh), count, 1)
+                }
+            };
+            let pipeline = self
+                .device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("over"),
+                    layout: Some(&only_globals),
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some("vs_over"),
+                        compilation_options: Default::default(),
+                        buffers: &buffers,
+                    },
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState {
+                        count: samples,
+                        ..Default::default()
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some("fs_over"),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: self.format,
+                            blend,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                });
+            Over {
+                pipeline,
+                mesh,
+                vertices,
+                instances,
+            }
+        });
         let (lines, front) = if design.has_lines() {
             let premultiplied = wgpu::BlendComponent {
                 src_factor: wgpu::BlendFactor::One,
@@ -252,6 +410,7 @@ impl Gpu {
                     color: premultiplied,
                     alpha: premultiplied,
                 }),
+                1,
             );
             let keep_largest = wgpu::BlendComponent {
                 src_factor: wgpu::BlendFactor::One,
@@ -319,9 +478,10 @@ impl Gpu {
         };
 
         self.designs.insert(
-            (design, quality),
+            key,
             Prepared {
                 back,
+                over,
                 lines,
                 front,
                 mask: texture.create_view(&Default::default()),
@@ -369,13 +529,16 @@ impl Gpu {
 
     /// Drops what a design held once no output shows it any more.
     pub fn forget_except(&mut self, keep: &[(Design, (u32, u32))]) {
-        let keys: Vec<_> = keep.iter().map(|(d, s)| (*d, quality(*s))).collect();
+        let keys: Vec<Key> = keep
+            .iter()
+            .map(|(d, s)| (*d, quality(*s), samples_for(*d, self.samples)))
+            .collect();
         self.designs.retain(|key, _| keys.contains(key));
     }
 
     pub fn canvas(&mut self, design: Design, size: (u32, u32)) -> Canvas {
-        let key = (design, quality(size));
-        self.prepare(design, key.1);
+        let key = (design, quality(size), samples_for(design, self.samples));
+        self.prepare(key);
         let prepared = &self.designs[&key];
         let uniform = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
@@ -428,6 +591,24 @@ impl Gpu {
             });
             (view, group)
         });
+        let multisampled = (key.2 > 1).then(|| {
+            self.device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("multisampled background"),
+                    size: wgpu::Extent3d {
+                        width: size.0,
+                        height: size.1,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: key.2,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: self.format,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+        });
         Canvas {
             design,
             size,
@@ -435,11 +616,20 @@ impl Gpu {
             uniform,
             globals,
             layer,
+            multisampled,
         }
     }
 
-    /// Draws one frame of the canvas's design. `time` is seconds, already taken modulo 600.
-    pub fn draw(&self, canvas: &Canvas, target: &wgpu::TextureView, time: f32, palette: &Palette) {
+    /// Draws one frame of the canvas's design. `time` is seconds, already taken modulo 600, and
+    /// `live` is this frame's numbers for a design that lives on readings.
+    pub fn draw(
+        &self,
+        canvas: &Canvas,
+        target: &wgpu::TextureView,
+        time: f32,
+        palette: &Palette,
+        live: Option<&Params>,
+    ) {
         let prepared = &self.designs[&canvas.key];
         let mut bytes = Vec::with_capacity(GLOBALS_SIZE as usize);
         let push = |bytes: &mut Vec<u8>, values: [f32; 4]| {
@@ -459,8 +649,8 @@ impl Gpu {
         for row in palette.rows() {
             push(&mut bytes, [row[0], row[1], row[2], 1.0]);
         }
-        for row in prepared.params {
-            push(&mut bytes, row);
+        for row in live.unwrap_or(&prepared.params) {
+            push(&mut bytes, *row);
         }
         self.queue.write_buffer(&canvas.uniform, 0, &bytes);
 
@@ -469,12 +659,17 @@ impl Gpu {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("background"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
+                    view: canvas.multisampled.as_ref().unwrap_or(target),
                     depth_slice: None,
-                    resolve_target: None,
+                    resolve_target: canvas.multisampled.as_ref().map(|_| target),
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
+                        // the samples are not needed again once they are resolved
+                        store: if canvas.multisampled.is_some() {
+                            wgpu::StoreOp::Discard
+                        } else {
+                            wgpu::StoreOp::Store
+                        },
                     },
                 })],
                 ..Default::default()
@@ -482,6 +677,13 @@ impl Gpu {
             pass.set_pipeline(&prepared.back);
             pass.set_bind_group(0, &canvas.globals, &[]);
             pass.draw(0..3, 0..1);
+            if let Some(over) = &prepared.over {
+                pass.set_pipeline(&over.pipeline);
+                if let Some(mesh) = &over.mesh {
+                    pass.set_vertex_buffer(0, mesh.slice(..));
+                }
+                pass.draw(0..over.vertices, 0..over.instances);
+            }
         }
         if let (Some(lines), Some(front), Some((layer, layer_group))) =
             (&prepared.lines, &prepared.front, &canvas.layer)
@@ -533,6 +735,7 @@ impl Gpu {
         size: (u32, u32),
         time: f32,
         palette: &Palette,
+        live: Option<&Params>,
     ) -> Vec<u8> {
         let canvas = self.canvas(design, size);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -550,7 +753,7 @@ impl Gpu {
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
-        self.draw(&canvas, &view, time, palette);
+        self.draw(&canvas, &view, time, palette, live);
 
         let row = (size.0 * 4).div_ceil(256) * 256;
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -608,5 +811,24 @@ fn pollster<T>(future: impl std::future::Future<Output = T>) -> T {
     match pin!(future).poll(&mut context) {
         Poll::Ready(value) => value,
         Poll::Pending => panic!("the gpu did not answer"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn msaa_falls_back_to_what_the_gpu_has() {
+        assert_eq!(best_level(&[1, 4], 8), 4);
+        assert_eq!(best_level(&[1, 4], 2), 1);
+        assert_eq!(best_level(&[1, 2, 4, 8], 8), 8);
+        assert_eq!(best_level(&[1], 0), 1);
+    }
+
+    #[test]
+    fn only_the_towers_are_multisampled() {
+        assert_eq!(samples_for(Design::Towers, 4), 4);
+        assert_eq!(samples_for(Design::Sonar, 4), 1);
     }
 }
