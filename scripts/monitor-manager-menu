@@ -95,6 +95,39 @@ if [[ "${1:-}" == "--apply-saved" ]]; then
     exit 1
 fi
 
+# Save a monitor as the main one and apply it, or put the previous one back.
+set_main_monitor() {
+    local selected="$1" previous_monitor apply_error
+    previous_monitor="$(read_state "$MONITOR_STATE")"
+    if ! save_monitor_state "$selected"; then
+        notify 'Could not save the selected monitor preference.'
+        exit 1
+    fi
+
+    if ! apply_monitor "$selected" true; then
+        apply_error="$APPLY_ERROR"
+        if [[ -n "$previous_monitor" ]]; then
+            save_monitor_state "$previous_monitor" || true
+        else
+            rm -f -- "$MONITOR_STATE"
+        fi
+        hyprctl reload >/dev/null 2>&1 || true
+        if [[ -n "$previous_monitor" ]]; then
+            apply_monitor "$previous_monitor" false || true
+        fi
+        notify "$apply_error"
+        exit 1
+    fi
+
+    notify "$selected is now the main monitor. Workspace 1 will default there."
+}
+
+# "monitor-manager-menu --set NAME" skips the menu, for the settings menu.
+if [[ "${1:-}" == "--set" ]]; then
+    set_main_monitor "${2:-}"
+    exit 0
+fi
+
 if ! command -v hyprctl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
     notify 'hyprctl and jq are required to list Hyprland monitors.'
     exit 1
@@ -160,25 +193,4 @@ if [[ -z "$selected" ]]; then
     exit 1
 fi
 
-previous_monitor="$(read_state "$MONITOR_STATE")"
-if ! save_monitor_state "$selected"; then
-    notify 'Could not save the selected monitor preference.'
-    exit 1
-fi
-
-if ! apply_monitor "$selected" true; then
-    apply_error="$APPLY_ERROR"
-    if [[ -n "$previous_monitor" ]]; then
-        save_monitor_state "$previous_monitor" || true
-    else
-        rm -f -- "$MONITOR_STATE"
-    fi
-    hyprctl reload >/dev/null 2>&1 || true
-    if [[ -n "$previous_monitor" ]]; then
-        apply_monitor "$previous_monitor" false || true
-    fi
-    notify "$apply_error"
-    exit 1
-fi
-
-notify "$selected is now the main monitor. Workspace 1 will default there."
+set_main_monitor "$selected"

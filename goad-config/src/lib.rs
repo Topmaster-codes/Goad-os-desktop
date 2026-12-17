@@ -157,6 +157,14 @@ impl File {
         self.values.remove(key);
     }
 
+    /// Every saved key that starts with `prefix`, with its value.
+    pub fn under<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = (&'a str, &'a Value)> {
+        self.values
+            .iter()
+            .filter(move |(key, _)| key.starts_with(prefix))
+            .map(|(key, value)| (key.as_str(), value))
+    }
+
     pub fn to_text(&self) -> String {
         let mut tables: BTreeMap<&str, Vec<(&str, &Value)>> = BTreeMap::new();
         for (key, value) in &self.values {

@@ -16,6 +16,7 @@ use amane::{
 use crate::bounce::pressable;
 use crate::calendar;
 use crate::morph::{Morph, mix, ramp};
+use crate::settings;
 use crate::theme::{self, Panel};
 use crate::ui::{self, Icon, Tone};
 use crate::visualizer::{self, Visualizer};
@@ -39,6 +40,15 @@ const WEATHER_HEIGHT: f32 = 12.0 + HEADING_HEIGHT + 8.0 + FORECAST_HEIGHT;
 const SOUND_HEIGHT: f32 = 16.0 + OUTPUT_HEIGHT + 10.0 + SLIDER_HEIGHT;
 const SPECTRUM_HEIGHT: f32 = 16.0 + BARS_HEIGHT;
 const SHORTCUTS_HEIGHT: f32 = 16.0 + SHORTCUT_HEIGHT;
+
+// the open menu is shorter by the visualizer when that is switched off
+fn open_height() -> f32 {
+    if settings::prefs::current().bar.visualizer || calendar::is_shown() {
+        OPEN_HEIGHT
+    } else {
+        OPEN_HEIGHT - SPECTRUM_HEIGHT
+    }
+}
 
 const HEADING_HEIGHT: f32 = 24.0;
 const FORECAST_HEIGHT: f32 = 71.0;
@@ -83,7 +93,9 @@ impl Service for CenterMenu {
         let mut outside_since: Option<Instant> = None;
         loop {
             thread::sleep(Duration::from_millis(100));
-            if !is_open() || crate::bar_hovered() {
+            // the settings menu stays until it is closed: it is worked in for a while,
+            // and can be opened from the keyboard with the pointer elsewhere
+            if !is_open() || crate::bar_hovered() || settings::is_shown() {
                 outside_since = None;
                 continue;
             }
@@ -103,8 +115,24 @@ pub fn pins_bar() -> bool {
     PINS_BAR.load(Ordering::Relaxed)
 }
 
+// Super+I and `goad-os settings`: opens the menu on its settings, or folds it away.
+pub fn toggle_settings() {
+    if is_open() && settings::is_shown() {
+        close();
+        return;
+    }
+    crate::dismiss_rofi();
+    if is_open() {
+        weather_app::reset(false);
+    } else {
+        open();
+    }
+    settings::show();
+}
+
 fn open() {
     weather_app::reset(!pins_bar());
+    settings::reset(!pins_bar());
     PINS_BAR.store(true, Ordering::Relaxed);
     crate::notifications::close();
     // every opening starts on the player, not on a page left from last time
@@ -143,10 +171,12 @@ pub fn input_region(open: bool) -> Vec<InputArea> {
         height: BAR_HEIGHT as i32,
     }];
     if open {
-        let (wide, tall) = if weather_app::is_shown() {
+        let (wide, tall) = if settings::is_shown() {
+            settings::size(window_width)
+        } else if weather_app::is_shown() {
             weather_app::resting_size(window_width)
         } else {
-            (OPEN_WIDTH, OPEN_HEIGHT)
+            (OPEN_WIDTH, open_height())
         };
         let width = wide + INPUT_SLOP * 2.0;
         areas.push(InputArea {
@@ -163,11 +193,22 @@ pub fn input_region(open: bool) -> Vec<InputArea> {
 pub fn view(open: bool) -> Rectangle {
     let (across, down) = advance_morph(open);
     let growth = weather_app::advance();
+    let grown = settings::advance();
     let (window_width, _) = window_size();
-    // what the open menu measures: its own size, grown toward the weather page's
+    // what the open menu measures: its own size, grown toward the size of the
+    // weather page or of the settings, whichever is coming or going
     let (page_width, page_height) = weather_app::size(window_width, growth);
-    let full_width = mix(OPEN_WIDTH, page_width, growth.across);
-    let full_height = mix(OPEN_HEIGHT, page_height, growth.down);
+    let (settings_width, settings_height) = settings::size(window_width);
+    let full_width = mix(
+        mix(OPEN_WIDTH, page_width, growth.across),
+        settings_width,
+        grown.across,
+    );
+    let full_height = mix(
+        mix(open_height(), page_height, growth.down),
+        settings_height,
+        grown.down,
+    );
     let width = mix(CLOSED_WIDTH, full_width, across);
     let height = mix(PANEL_HEIGHT, full_height, down).max(PANEL_HEIGHT - 4.0);
     let reveal = down.clamp(0.0, 1.0);
@@ -175,9 +216,12 @@ pub fn view(open: bool) -> Rectangle {
     // Every face is laid out at its final size and the growing pill uncovers
     // them, so nothing reflows while it stretches.
     let weather_up = growth.down > 0.001 && (open || reveal > 0.001);
-    // the weather is laid out at its design width, and scaled where that is too wide
+    let settings_up = grown.down > 0.001 && (open || reveal > 0.001);
+    // the pages are laid out at their design width, and scaled where that is too wide
     let stage = if weather_up {
         weather_app::WIDTH
+    } else if settings_up {
+        settings::WIDTH
     } else {
         OPEN_WIDTH
     };
@@ -189,15 +233,20 @@ pub fn view(open: bool) -> Rectangle {
         // keeps the stack as wide as the menu, so every face stays centered
         faces.push(Box::new(Rectangle::new().width(stage).height(PANEL_HEIGHT)));
     }
-    // the first page gives way to the weather as the menu grows
-    let giving_way = 1.0 - ramp(growth.down, 0.0, 0.3);
+    // the first page gives way to the other two as the menu grows
+    let giving_way = 1.0 - ramp(growth.down.max(grown.down), 0.0, 0.3);
     if (open || reveal > 0.001) && giving_way > 0.0 {
-        let live = open && !weather_app::is_shown();
+        let live = open && !weather_app::is_shown() && !settings::is_shown();
         faces.push(centered(stage, menu_face(live, reveal).opacity(giving_way)));
     }
     if weather_up {
         let live = open && weather_app::is_shown();
         let face = weather_app::face(window_width, growth, ramp(reveal, 0.22, 0.7), live);
+        faces.push(centered(stage, face));
+    }
+    if settings_up {
+        let live = open && settings::is_shown();
+        let face = settings::face(window_width, grown, ramp(reveal, 0.22, 0.7), live);
         faces.push(centered(stage, face));
     }
 
@@ -214,7 +263,7 @@ pub fn view(open: bool) -> Rectangle {
     // every corner is the same
     let round = mix(theme::PILL_ROUND, theme::PILL_OPEN_ROUND, reveal);
     // the border draws in as the weather's boxes arrive with borders of their own
-    let slim = growth.down.clamp(0.0, 1.0) * reveal;
+    let slim = (growth.down * (1.0 - grown.down)).clamp(0.0, 1.0) * reveal;
     pill = theme::dressed(pill, Panel::Menu, (round, round), slim);
     pill = theme::lights_up(pill, Panel::Menu);
     // Open, only the header closes it (see header), so a near miss on a control
@@ -320,11 +369,13 @@ fn menu_face(open: bool, reveal: f32) -> Rectangle {
             ramp(reveal, 0.5, 0.85),
             sound(),
         )));
-        rows.push(Box::new(section(
-            SPECTRUM_HEIGHT,
-            ramp(reveal, 0.58, 0.92),
-            spectrum(),
-        )));
+        if settings::prefs::current().bar.visualizer {
+            rows.push(Box::new(section(
+                SPECTRUM_HEIGHT,
+                ramp(reveal, 0.58, 0.92),
+                spectrum(),
+            )));
+        }
         rows.push(Box::new(section(
             SHORTCUTS_HEIGHT,
             ramp(reveal, 0.66, 0.98),
@@ -334,7 +385,7 @@ fn menu_face(open: bool, reveal: f32) -> Rectangle {
 
     Rectangle::new()
         .width(OPEN_WIDTH)
-        .height(OPEN_HEIGHT)
+        .height(open_height())
         .align_child(Center, Start)
         .child(Column::new(rows).width(CONTENT_WIDTH))
 }
@@ -940,9 +991,9 @@ fn volume_row() -> Row {
     .align(Center)
 }
 
-// one of the three buttons along the bottom
+// one of the four buttons along the bottom
 fn shortcut(which: Icon, text: &'static str, id: &'static str, on_click: fn()) -> Box<dyn Widget> {
-    let width = (CONTENT_WIDTH - SHORTCUT_GAP * 2.0) / 3.0;
+    let width = (CONTENT_WIDTH - SHORTCUT_GAP * 3.0) / 4.0;
     let shortcut = Rectangle::new()
         .width(width)
         .height(SHORTCUT_HEIGHT)
@@ -965,10 +1016,14 @@ fn shortcuts() -> Row {
             crate::dismiss_rofi();
             crate::notifications::new_reminder();
         }),
-        shortcut(Icon::Mixer, "Audio mixer", "audio-devices", || {
+        shortcut(Icon::Mixer, "Mixer", "audio-devices", || {
             // Rofi takes over the screen, so the menu folds out of its way
             close();
             crate::launch_audio_device_menu();
+        }),
+        shortcut(Icon::Sliders, "Settings", "settings-open", || {
+            crate::dismiss_rofi();
+            settings::show();
         }),
     ])
     .gap(SHORTCUT_GAP)

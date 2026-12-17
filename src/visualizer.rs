@@ -50,8 +50,13 @@ impl Service for Visualizer {
     }
 }
 
+// cava only runs while its bars can be seen
+fn wanted() -> bool {
+    crate::center_menu::is_open() && crate::settings::prefs::current().bar.visualizer
+}
+
 fn wait_for_menu(open: bool) {
-    while crate::center_menu::is_open() != open {
+    while wanted() != open {
         thread::sleep(IDLE_POLL);
     }
 }
@@ -130,7 +135,7 @@ fn run_cava() -> Status {
     }
 
     let mut status = Status::Ready;
-    while crate::center_menu::is_open() {
+    while wanted() {
         match receiver.recv_timeout(IDLE_POLL) {
             Ok(line) => {
                 if let Some(levels) = parse_frame(&line) {

@@ -6,6 +6,7 @@ mod dates;
 mod morph;
 mod notifications;
 mod reminders;
+mod settings;
 mod theme;
 mod ui;
 mod visualizer;
@@ -69,24 +70,68 @@ const RED_PALETTE: Palette = Palette {
     lo: Color::rgba(74, 16, 28, 209),
 };
 
-fn palette() -> Palette {
-    static PALETTE: OnceLock<Palette> = OnceLock::new();
-    *PALETTE.get_or_init(|| {
-        let state_home = std::env::var_os("XDG_STATE_HOME")
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
-            });
-        let theme_file = state_home.map(|home| home.join("amane/theme"));
-        if theme_file
-            .and_then(|path| fs::read_to_string(path).ok())
-            .is_some_and(|theme| theme.trim() == "ragebait-red")
+// Whether the saved theme is the red one. The Theme service keeps it current, so a
+// theme switch recolors the bar without restarting it.
+static RED: AtomicBool = AtomicBool::new(false);
+
+fn theme_file() -> Option<PathBuf> {
+    let state_home = std::env::var_os("XDG_STATE_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
+        })?;
+    Some(state_home.join("amane/theme"))
+}
+
+fn saved_theme_is_red() -> bool {
+    theme_file()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .is_some_and(|theme| theme.trim() == "ragebait-red")
+}
+
+// bar() reads this, which is what redraws it when the theme changes
+struct Theme;
+
+impl Service for Theme {
+    fn new() -> Self {
+        RED.store(saved_theme_is_red(), Ordering::Relaxed);
+        Self
+    }
+
+    fn listen() {
+        let Some(path) = theme_file() else {
+            return;
+        };
+        if path
+            .parent()
+            .is_none_or(|dir| fs::create_dir_all(dir).is_err())
         {
-            RED_PALETTE
-        } else {
-            BLUE_PALETTE
+            return;
         }
-    })
+        let Some(name) = path.to_str() else {
+            return;
+        };
+        for () in amane::watch_file(name) {
+            let red = saved_theme_is_red();
+            if RED.swap(red, Ordering::Relaxed) != red {
+                drop(Self::write());
+            }
+        }
+    }
+}
+
+fn theme_is_red() -> bool {
+    drop(Theme::read());
+    RED.load(Ordering::Relaxed)
+}
+
+fn palette() -> Palette {
+    if RED.load(Ordering::Relaxed) {
+        RED_PALETTE
+    } else {
+        BLUE_PALETTE
+    }
 }
 
 fn accent(alpha: u8) -> Color {
@@ -94,12 +139,13 @@ fn accent(alpha: u8) -> Color {
     Color::rgba(color.red(), color.green(), color.blue(), alpha)
 }
 const BAR_HEIGHT: f32 = 32.0;
+const PANEL_HEIGHT: f32 = 32.0;
+
 // The gap above the resting bar. It is inside the window, which starts at the
 // screen's top edge: a margin on the window would cut the slides off below it.
-const TOP_MARGIN: i32 = 4;
-const PANEL_HEIGHT: f32 = 32.0;
-// the gap between the screen's sides and the panels
-const SIDE_MARGIN: i32 = 10;
+fn top_margin() -> i32 {
+    settings::prefs::current().bar.top_margin
+}
 // The bar's window is taller than the bar so its menus have room to grow into
 // (springs overshoot a little). Only the bar strip, plus a menu while it is
 // open, takes the pointer.
@@ -274,22 +320,21 @@ fn read_ram_percent() -> Option<u8> {
 
 // Keep the bar visible while the pointer is over the bar or notification
 // dropdown. Fullscreen clients suppress the top-edge trigger; otherwise reveal
-// from the 4px strip and hide when a client overlaps the bar area.
+// from the strip at the top edge and hide when a client overlaps the bar area.
 //
 // A change only takes effect once it has held for its dwell time, so a pointer
-// that briefly slips off the bar does not make it flicker. REVEAL_DWELL is zero
-// by default (the edge trigger reveals immediately); raise it if the bar pops up
-// when you only meant to reach a tab strip or title bar at the top.
-const REVEAL_DWELL: Duration = Duration::ZERO;
-const HIDE_DWELL: Duration = Duration::from_millis(250);
+// that briefly slips off the bar does not make it flicker. Both times are
+// settings; by default the edge reveals at once and hiding waits 250ms.
 
 // While a change is waiting out its dwell, check again this often instead of at
 // the normal interval, so the dwell is not rounded up to whole polling ticks.
 const PENDING_POLL: Duration = Duration::from_millis(60);
 
 // Bottom edge of the bar in screen pixels. The shell script below gets this and
-// the reveal strip height from the same constants that place the bar.
-const BAR_BOTTOM: i32 = TOP_MARGIN + BAR_HEIGHT as i32;
+// the reveal strip height from the same setting that places the bar.
+fn bar_bottom() -> i32 {
+    top_margin() + BAR_HEIGHT as i32
+}
 
 // The bar draws both of its slides itself: the Hyprland rule for amane-bar turns
 // compositor animation off, because the window is much taller than the bar and a
@@ -405,7 +450,9 @@ impl Service for BarVisibility {
                 continue;
             }
 
-            let dwell = if wanted { REVEAL_DWELL } else { HIDE_DWELL };
+            let bar = settings::prefs::current().bar;
+            let dwell =
+                Duration::from_millis(u64::from(if wanted { bar.reveal_ms } else { bar.hide_ms }));
             let since = *pending.get_or_insert_with(Instant::now);
             if since.elapsed() >= dwell {
                 shown = wanted;
@@ -417,7 +464,12 @@ impl Service for BarVisibility {
 }
 
 fn should_show_bar() -> bool {
-    if center_menu::pins_bar() || notifications::pins_bar() || bar_hovered() {
+    // a bar that never hides has nothing to ask Hyprland
+    if !settings::prefs::current().bar.autohide
+        || center_menu::pins_bar()
+        || notifications::pins_bar()
+        || bar_hovered()
+    {
         return true;
     }
 
@@ -504,8 +556,9 @@ fi
     let Ok(output) = Command::new("sh")
         .arg("-c")
         .arg(SCRIPT)
-        .env("BAR_REVEAL_PX", TOP_MARGIN.to_string())
-        .env("BAR_BOTTOM_PX", BAR_BOTTOM.to_string())
+        // with no margin at all there is still a pixel to reach for
+        .env("BAR_REVEAL_PX", top_margin().max(1).to_string())
+        .env("BAR_BOTTOM_PX", bar_bottom().to_string())
         .output()
     else {
         return true;
@@ -576,8 +629,6 @@ fn let_go_if_moved(shown: Vec<i64>) {
 
 const WORKSPACE_WIDTH: f32 = 26.0;
 const WORKSPACE_GAP: f32 = 4.0;
-// these are always on the bar, whether or not anything is on them
-const FIXED_WORKSPACES: u32 = 5;
 
 // a workspace's button: lit when it has the keyboard, dotted when it has windows
 fn workspace_cell(index: u32, id: i64, focused: bool, active: bool, busy: bool) -> Rectangle {
@@ -631,7 +682,9 @@ fn workspace_cell(index: u32, id: i64, focused: bool, active: bool, busy: bool) 
 
 fn workspace_panel() -> Rectangle {
     // number, id, focused, on screen, has windows
-    let mut cells: Vec<(u32, i64, bool, bool, bool)> = (1..=FIXED_WORKSPACES)
+    // the first few are always on the bar, whether or not anything is on them
+    let fixed = settings::prefs::current().bar.workspaces;
+    let mut cells: Vec<(u32, i64, bool, bool, bool)> = (1..=fixed)
         .map(|index| (index, i64::from(index), false, false, false))
         .collect();
     for workspace in Workspaces::read().list() {
@@ -1033,19 +1086,39 @@ fn power_chip() -> Option<(f32, Rectangle)> {
     Some((width, script_button(button, "power-profile-menu")))
 }
 
-fn status_panel() -> Rectangle {
-    let (readout_width, readout) = resource_readout();
-    let mut items = vec![
-        (readout_width, readout),
-        (ui::DIVIDER_WIDTH, ui::divider()),
-        icon_button(Icon::Screen, "monitor-manager-menu"),
-    ];
-    items.extend(network_chip());
-    items.push(volume_button());
-    items.extend(battery_chip());
-    items.extend(power_chip());
-    items.push((notifications::CHIP_WIDTH, notifications::chip()));
-    items.push(icon_button(Icon::Power, "power-menu"));
+fn status_panel() -> Option<Rectangle> {
+    let shown = settings::prefs::current().bar.chips;
+    let mut items = Vec::new();
+    if shown.monitor {
+        items.push(icon_button(Icon::Screen, "monitor-manager-menu"));
+    }
+    if shown.network {
+        items.extend(network_chip());
+    }
+    if shown.volume {
+        items.push(volume_button());
+    }
+    if shown.battery {
+        items.extend(battery_chip());
+    }
+    if shown.power_profile {
+        items.extend(power_chip());
+    }
+    if shown.notifications {
+        items.push((notifications::CHIP_WIDTH, notifications::chip()));
+    }
+    if shown.power {
+        items.push(icon_button(Icon::Power, "power-menu"));
+    }
+    if shown.cpu {
+        if !items.is_empty() {
+            items.insert(0, (ui::DIVIDER_WIDTH, ui::divider()));
+        }
+        items.insert(0, resource_readout());
+    }
+    if items.is_empty() {
+        return None;
+    }
 
     let width = STATUS_EDGE * 2.0
         + items.iter().map(|(width, _)| width).sum::<f32>()
@@ -1054,12 +1127,12 @@ fn status_panel() -> Rectangle {
         .into_iter()
         .map(|(_, item)| Box::new(item) as Box<dyn Widget>)
         .collect();
-    panel(
+    Some(panel(
         Panel::Status,
         width,
         End,
         Row::new(items).gap(STATUS_GAP).align(Center),
-    )
+    ))
 }
 
 fn input_region(menu_open: bool) -> Vec<InputArea> {
@@ -1067,25 +1140,31 @@ fn input_region(menu_open: bool) -> Vec<InputArea> {
     areas.extend(notifications::input_area());
     // they all hang from the bar's top; stretch them over the gap above it too
     for area in &mut areas {
-        area.height += TOP_MARGIN;
+        area.height += top_margin();
     }
     areas
 }
 
 fn bar() -> LayerWindow {
-    let shown = BarVisibility::read().visible;
+    drop(Theme::read());
+    let prefs = settings::prefs::current().bar;
+    let menu_open = center_menu::is_open();
+    // an open menu shows the bar at once, however it was opened
+    let shown = BarVisibility::read().visible || menu_open || !prefs.autohide;
     let progress = bar_slide_progress(shown);
     let visible = shown || progress > 0.001;
-    let menu_open = center_menu::is_open();
     let notices = notifications::advance();
-    // keys only reach the bar while it has keyboard focus, so it takes it just
-    // while a menu is open, and gives it back the moment that menu closes
-    let keyboard = if menu_open || notifications::is_open() {
+    // Keys only reach the bar while it has keyboard focus, so it takes it just
+    // while a menu is open, and gives it back the moment that menu closes, or
+    // while the settings menu has a password prompt up.
+    let keyboard = if (menu_open || notifications::is_open()) && !settings::wants_keyboard_free() {
         Keyboard::Exclusive
     } else {
         Keyboard::None
     };
-    let side_panels = Row::new(vec![Box::new(workspace_panel()), Box::new(status_panel())])
+    let mut panels: Vec<Box<dyn Widget>> = vec![Box::new(workspace_panel())];
+    panels.extend(status_panel().map(|panel| Box::new(panel) as Box<dyn Widget>));
+    let side_panels = Row::new(panels)
         .width(Parent)
         .height(BAR_HEIGHT)
         .justify(SpaceBetween)
@@ -1097,7 +1176,7 @@ fn bar() -> LayerWindow {
         Box::new(notifications::view(notices)),
     ];
     // grown into the weather, the center menu reaches over the notification chip
-    if weather_app::is_shown() {
+    if weather_app::is_shown() || settings::is_shown() {
         layers.swap(1, 2);
     }
     let content = Stack::new(layers).width(Parent).height(Parent);
@@ -1106,30 +1185,39 @@ fn bar() -> LayerWindow {
         .width(Parent)
         .height(Parent)
         .padding(Padding {
-            top: TOP_MARGIN as f32,
+            top: prefs.top_margin as f32,
             right: 0.0,
             bottom: 0.0,
             left: 0.0,
         })
         .child(content);
 
+    // A bar that stays keeps windows out from under it. The reserved strip is the
+    // window's height plus its bottom margin, so the margin takes off the room
+    // that is only there for the menus.
+    let (zone, bottom) = if prefs.autohide {
+        (Zone::Respect, 0)
+    } else {
+        (Zone::Reserve, -((BAR_WINDOW_HEIGHT - BAR_HEIGHT) as i32))
+    };
+
     LayerWindow::new()
         .width(Full)
-        .height(BAR_WINDOW_HEIGHT + TOP_MARGIN as f32)
+        .height(BAR_WINDOW_HEIGHT + prefs.top_margin as f32)
         .anchor_vertical(Vertical::Top)
         .anchor_horizontal(Horizontal::Middle)
         .margin(Margin {
             top: 0,
-            right: SIDE_MARGIN,
-            bottom: 0,
-            left: SIDE_MARGIN,
+            right: prefs.side_margin,
+            bottom,
+            left: prefs.side_margin,
         })
         .layer(Layer::Top)
-        .space(Zone::Respect)
+        .space(zone)
         .namespace("amane-bar")
         .keyboard(keyboard)
         .on_key(|key| {
-            if matches!(key, Key::Escape) {
+            if matches!(key, Key::Escape) && !settings::back() {
                 center_menu::close();
                 notifications::close();
             }
@@ -1143,12 +1231,18 @@ fn bar() -> LayerWindow {
                 .fill(Color::TRANSPARENT)
                 .child(inset)
                 .opacity(progress.clamp(0.0, 1.0))
-                .translate(0.0, -(BAR_BOTTOM as f32) * (1.0 - progress))
+                .translate(0.0, -(bar_bottom() as f32) * (1.0 - progress))
                 .on_hover(set_bar_hovered),
         )
 }
 
 fn main() {
+    // `amane-shell settings` asks the bar that is running to open its settings
+    if std::env::args().nth(1).as_deref() == Some("settings") {
+        std::process::exit(settings::ask_to_open());
+    }
+
+    drop(Theme::read());
     // start these early, so the first opening of the center menu has them ready
     drop(Weather::read());
     drop(NowPlaying::read());
@@ -1156,5 +1250,12 @@ fn main() {
     // whether or not a menu is ever opened.
     drop(Reminders::read());
 
-    App::new().font("JetBrainsMono Nerd Font").window(bar).run();
+    App::new()
+        .font("JetBrainsMono Nerd Font")
+        .ipc("settings", |_| {
+            center_menu::toggle_settings();
+            String::from("ok")
+        })
+        .window(bar)
+        .run();
 }

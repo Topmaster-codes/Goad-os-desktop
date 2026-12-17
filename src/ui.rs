@@ -167,6 +167,7 @@ pub enum Icon {
     Calendar,
     Bell,
     Mixer,
+    Sliders,
 }
 
 // a box with rounded corners, as an outline
@@ -329,6 +330,25 @@ pub fn icon(which: Icon, color: Color) -> Canvas {
             ring(10.5, 8.0),
             ring(5.5, 11.5),
         ],
+        Icon::Sliders => {
+            let mut spokes = Path::new();
+            for index in 0..8 {
+                let (sin, cos) = (index as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                spokes = spokes
+                    .move_to(8.0 + 4.6 * cos, 8.0 + 4.6 * sin)
+                    .line_to(8.0 + 6.4 * cos, 8.0 + 6.4 * sin);
+            }
+            vec![
+                line(spokes),
+                line(Path::new().arc(8.0, 8.0, 4.4, 0.0, 359.9)),
+                Box::new(
+                    Circle::new()
+                        .center(8.0, 8.0)
+                        .radius(1.7)
+                        .stroke(1.5, color),
+                ),
+            ]
+        }
     };
     Canvas::new().width(ICON).height(ICON).shapes(shapes)
 }
