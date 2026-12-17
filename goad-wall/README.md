@@ -10,12 +10,18 @@ design is as sharp as the screen.
 goad-wall                      follow the saved wallpaper choice, each output at its own refresh rate
 goad-wall --design swell       show one design everywhere (--theme default-blue|ragebait-red)
 goad-wall --fps 30 --scale 0.5 cheaper: capped at 30 fps, drawn at half size and stretched
+goad-wall --msaa 4             smooth the towers' edges with 4 samples per pixel (default: off; --list-msaa)
 goad-wall --stats              print the frame rate of each output
 goad-wall --snapshot out.png --design sonar --time 7 --size 2560x1440
 goad-wall --snapshot out.png --design earth --at 41.9,-87.6 --date 1797184800
 goad-wall --snapshot out.png --design wind --wind 40 --from 315
 goad-wall --snapshot out.png --design towers --stored 800
 ```
+
+The frame cap, render scale and MSAA level are normally set in the settings menu
+(`Super+I`, Live wallpaper), which saves them in `~/.config/amane/settings.toml`.
+A running daemon picks up changes there without a restart; `--fps`, `--scale` and
+`--msaa` override the file.
 
 ## How it works
 

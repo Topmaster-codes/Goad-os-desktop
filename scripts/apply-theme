@@ -166,22 +166,11 @@ if [[ -r "$KITTY_CONFIG" ]] && grep -Fqx 'include amane-theme.conf' "$KITTY_CONF
     fi
 fi
 
-# Amane reads its palette when it starts. Restart the bar after a saved theme
-# change so its widgets immediately use the selected colors.
+# A running bar watches the theme file and recolors itself, and restarting it
+# would close the settings menu that may have asked for this. Only start one
+# if there is none.
 AMANE_BIN="${XDG_BIN_HOME:-$HOME/.local/bin}/amane-shell"
-if [[ -x "$AMANE_BIN" ]]; then
-    amane_pid="$(pgrep -o -u "${UID:-$(id -u)}" -x amane-shell 2>/dev/null || true)"
-    if [[ -n "$amane_pid" ]]; then
-        kill "$amane_pid" 2>/dev/null || true
-        for _attempt in {1..20}; do
-            pgrep -u "${UID:-$(id -u)}" -x amane-shell >/dev/null 2>&1 || break
-            sleep 0.1
-        done
-    fi
-    if pgrep -u "${UID:-$(id -u)}" -x amane-shell >/dev/null 2>&1; then
-        printf 'Could not restart Amane to apply its selected palette.\n' >&2
-        exit 1
-    fi
+if [[ -x "$AMANE_BIN" ]] && ! pgrep -u "${UID:-$(id -u)}" -x amane-shell >/dev/null 2>&1; then
     "$AMANE_BIN" >>"$RUNTIME_DIR/amane-shell.log" 2>&1 &
     disown "$!" 2>/dev/null || true
 fi

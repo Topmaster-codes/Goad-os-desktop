@@ -1,0 +1,2 @@
+-- Written by the Goad-OS settings menu (Super+I), from ~/.config/amane/settings.toml.
+-- It is replaced whole whenever a setting changes. Only changed values are here.

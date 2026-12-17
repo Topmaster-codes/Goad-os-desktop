@@ -137,6 +137,7 @@ hl.unbind("SUPER + SPACE")
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd([[sh -lc '"${XDG_CONFIG_HOME:-$HOME/.config}/amane/scripts/rofi-single" -show drun']]))
 hl.bind("SUPER + O", hl.dsp.exec_cmd([[sh -lc '"${XDG_CONFIG_HOME:-$HOME/.config}/amane/scripts/power-profile-menu"']]))
 hl.bind("SUPER + W", hl.dsp.exec_cmd([[sh -lc '"${XDG_CONFIG_HOME:-$HOME/.config}/amane/scripts/wallpaper-menu"']]))
+hl.bind("SUPER + I", hl.dsp.exec_cmd([[sh -lc '"${XDG_BIN_HOME:-$HOME/.local/bin}/amane-shell" settings']]))
 
 -- Start Mako and Hyprpaper when those packages are installed.
 hl.on("hyprland.start", function()

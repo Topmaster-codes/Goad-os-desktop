@@ -49,6 +49,31 @@ are always updated.
 If you only have a `hyprland.conf`, the installer adds `hyprland.lua`, and
 Hyprland then uses that instead. Move over any settings you need.
 
+### Settings
+
+Press `Super+I`, click **Settings** in the center menu, run `goad-os settings` or
+open **Goad-OS Settings** from the app menu. The clock stretches into the settings
+menu, with six pages:
+
+- **Appearance**: theme, wallpaper (for all monitors or one) and cursor size
+- **Live wallpaper**: MSAA, frame cap, render scale and the location
+- **Bar**: autohide, margins, workspaces and which items the bar shows
+- **Desktop**: gaps, borders, rounding, blur, animations and input; keybinds are listed
+- **Displays**: resolution, refresh rate, scale, position and main monitor. A change
+  is undone after 15 seconds unless you press **Keep**
+- **System**: power profile, CPU scheduler and other system tools. A control whose
+  program isn't installed is hidden. Changes that need root ask for your password
+  through your polkit agent (`hyprpolkitagent` on CachyOS)
+
+`Escape` goes back and then closes it. Your choices are saved in
+`~/.config/amane/settings.toml`. The Hyprland ones are written to
+`~/.config/hypr/goad-settings.lua`, which `hyprland.lua` loads last (the installer
+adds the line), so they win over `looks.lua`, `input.lua` and `monitors.lua`
+without editing those. Don't edit `goad-settings.lua` by hand: it is rewritten.
+The reset button beside a setting hands it back to your own files.
+
+### Wallpapers and themes
+
 Press `Super+W` to open the wallpaper and theme picker. It can apply one image
 or video to all monitors or choose a monitor and assign it its own image or
 video from `~/Pictures/wallpapers`. The installer puts six Goad-OS wallpapers
