@@ -110,6 +110,16 @@ fn monitor_names() -> Vec<String> {
         .unwrap_or_default()
 }
 
+// Draws the wallpaper tiles' pictures a while after the bar starts, so that the first
+// opening of the settings menu finds them in the cache: drawing them is a goad-wall
+// start per design, which used to happen in the middle of the menu's opening.
+pub fn prepare() {
+    jobs::run(|| {
+        std::thread::sleep(std::time::Duration::from_secs(10));
+        draw_thumbs();
+    });
+}
+
 // The pictures on the wallpaper tiles are frames goad-wall draws here, once per
 // theme, and keeps in the cache.
 fn draw_thumbs() {
@@ -137,7 +147,14 @@ fn draw_thumbs() {
                 if !fresh {
                     let temporary = dir.join(format!(".{design}.tmp.png"));
                     let size = format!("{}x{}", THUMB.0, THUMB.1);
-                    let mut command = Command::new(&binary);
+                    // at the lowest priority, so the bar keeps its frames while they draw
+                    let mut command = if jobs::installed("nice") {
+                        let mut nice = Command::new("nice");
+                        nice.args(["-n", "19"]).arg(&binary);
+                        nice
+                    } else {
+                        Command::new(&binary)
+                    };
                     command
                         .arg("--snapshot")
                         .arg(&temporary)

@@ -42,6 +42,7 @@ dependencies = [
  "amane",
  "goad-config",
  "naga",
+ "serde_json",
 ]
 
 [[package]]

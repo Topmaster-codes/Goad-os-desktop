@@ -114,7 +114,12 @@ fn quality(size: (u32, u32)) -> u32 {
 impl Gpu {
     /// `surface` is the first window's, so the adapter is one that can draw to it.
     pub fn new(instance: &wgpu::Instance, surface: Option<&wgpu::Surface>) -> Result<Self, String> {
+        // On a laptop with two gpus the default picks the discrete one, which wakes up to draw a
+        // wallpaper and presents through the integrated one. Take the low power gpu unless
+        // WGPU_POWER_PREF (low, high, none) says otherwise.
         let adapter = pollster(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference:
+                wgpu::PowerPreference::from_env().unwrap_or(wgpu::PowerPreference::LowPower),
             compatible_surface: surface,
             ..Default::default()
         }))
