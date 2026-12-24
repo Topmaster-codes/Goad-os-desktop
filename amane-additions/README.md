@@ -15,8 +15,8 @@ particles on the GPU. The particle code lives here, apart from upstream:
 ## Updating Amane
 
 1. Replace `vendor/amane` with the new release.
-2. Put the Vulkan default back in `src/graphics/gpu/shared.rs` (the lines marked
-   "changed for Goad-OS").
+2. Put the Vulkan default and the low power gpu choice back in
+   `src/graphics/gpu/shared.rs` (the lines marked "changed for Goad-OS").
 3. Run `amane-additions/apply.sh`. If the patch no longer fits, make its small
    edits by hand (every one is marked "changed for Goad-OS") and regenerate
    `hooks.patch` from the difference.

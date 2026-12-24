@@ -11,6 +11,8 @@ path = "src/main.rs"
 [dependencies]
 amane = { path = "vendor/amane" }
 goad-config = { path = "goad-config" }
+# Hyprland answers in JSON; the same version as the library, so the lock file gains nothing
+serde_json = "1.0.151"
 
 [dev-dependencies]
 # already built for amane; the tests check the shaders with the same compiler

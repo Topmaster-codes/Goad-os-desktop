@@ -4,7 +4,7 @@
 # applies hooks.patch, a few lines in Amane's own files. Safe to run again.
 #
 # To move to a newer Amane: replace vendor/amane with the new release, keep the
-# "changed for Goad-OS: Vulkan" edit in gpu/shared.rs, then run this script.
+# "changed for Goad-OS" edits (Vulkan, low power gpu) in gpu/shared.rs, then run this script.
 # If the patch no longer applies, only the hooks need updating by hand.
 set -euo pipefail
 

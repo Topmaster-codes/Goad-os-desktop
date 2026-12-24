@@ -196,6 +196,11 @@ fn morph() -> MutexGuard<'static, Morph> {
     MORPH.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+// Work the menu would otherwise do while it opens, done when the bar has started.
+pub fn prepare() {
+    appearance::prepare();
+}
+
 pub fn is_shown() -> bool {
     SettingsUi::read().shown
 }

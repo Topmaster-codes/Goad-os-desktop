@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use vello::wgpu::{
     Adapter, Backends, Device, DeviceDescriptor, DeviceLostReason, Instance, InstanceDescriptor,
-    MemoryHints, Queue, RequestAdapterOptions, Surface,
+    MemoryHints, PowerPreference, Queue, RequestAdapterOptions, Surface,
 };
 use vello::{AaSupport, RendererOptions};
 
@@ -73,7 +73,11 @@ pub fn clear() {
 }
 
 fn open(instance: &Instance, surface: &Surface) -> Shared {
+    // changed for Goad-OS: a bar has no use for a discrete gpu, which on a laptop wakes up
+    // for it, draws it slowly through the integrated one's display and burns battery. Take the
+    // low power one unless WGPU_POWER_PREF (low, high, none) says otherwise.
     let adapter_options = RequestAdapterOptions {
+        power_preference: PowerPreference::from_env().unwrap_or(PowerPreference::LowPower),
         compatible_surface: Some(surface),
         ..RequestAdapterOptions::default()
     };

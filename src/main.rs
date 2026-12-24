@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+mod autohide;
 mod bounce;
 mod calendar;
 mod center_menu;
@@ -330,7 +331,7 @@ fn read_ram_percent() -> Option<u8> {
 // the normal interval, so the dwell is not rounded up to whole polling ticks.
 const PENDING_POLL: Duration = Duration::from_millis(60);
 
-// Bottom edge of the bar in screen pixels. The shell script below gets this and
+// Bottom edge of the bar in pixels from the top of its monitor. `autohide` gets this and
 // the reveal strip height from the same setting that places the bar.
 fn bar_bottom() -> i32 {
     top_margin() + BAR_HEIGHT as i32
@@ -473,98 +474,9 @@ fn should_show_bar() -> bool {
         return true;
     }
 
-    const SCRIPT: &str = r#"
-set -u
-# BAR_REVEAL_PX and BAR_BOTTOM_PX come from TOP_MARGIN and the bar height in
-# main.rs. Fall back to the current layout if they are missing or not numbers.
-reveal="${BAR_REVEAL_PX:-4}"
-bottom="${BAR_BOTTOM_PX:-36}"
-case "$reveal$bottom" in
-    *[!0-9]*) reveal=4; bottom=36 ;;
-esac
-
-# If Hyprland is temporarily unavailable, fail open (show the bar).
-workspace_json="$(hyprctl -j activeworkspace 2>/dev/null || true)"
-if [ -z "$workspace_json" ]; then
-    echo show
-    exit 0
-fi
-cursor_json="$(hyprctl -j cursorpos 2>/dev/null || true)"
-[ -n "$cursor_json" ] || cursor_json='{"y": 999999}'
-clients="$(hyprctl -j clients 2>/dev/null || true)"
-
-# One jq pass answers three questions about the active workspace, in order:
-# is a client fullscreen, is the pointer in the top-edge strip, and does a client
-# overlap the bar area. Any failure (bad JSON, missing fields) leaves the answer
-# empty, which fails open below.
-answers="$(printf '%s\n' "$clients" | jq -r \
-    --argjson ws "$workspace_json" \
-    --argjson cur "$cursor_json" \
-    --argjson reveal "$reveal" \
-    --argjson bottom "$bottom" '
-    if $ws.id == null then error("no active workspace") else . end
-    | [ .[]
-        | select((.mapped // false) == true
-                 and (.hidden // false) == false
-                 and .workspace.id == $ws.id) ] as $on_workspace
-    | [
-        ($on_workspace | any(.[]; .fullscreen == true or .fullscreen == 2 or .fullscreen == 3)),
-        ((($cur.y // 999999) | floor) <= $reveal),
-        ($on_workspace | any(.[];
-            (.at[1] // 999999) < $bottom
-            and ((.at[1] // 0) + (.size[1] // 0)) > $reveal))
-      ]
-    | map(tostring) | join(" ")' 2>/dev/null || true)"
-set -- $answers
-if [ "$#" -ne 3 ]; then
-    echo show
-    exit 0
-fi
-fullscreen="$1"
-in_strip="$2"
-overlaps="$3"
-
-# Menus are Wayland layer surfaces and do not reliably appear in the Hyprland
-# client list. Keep the bar available for the full lifetime of any Rofi menu,
-# over a fullscreen window too, so that its menus can be reached from there.
-if command -v pgrep >/dev/null 2>&1 \
-    && pgrep -u "$(id -u)" -x 'rofi(-wayland)?' >/dev/null 2>&1; then
-    echo show
-    exit 0
-fi
-
-# A fullscreen client on the active workspace suppresses the edge trigger.
-# This prevents games from opening the bar when the pointer touches the top.
-if [ "$fullscreen" = true ]; then
-    echo hide
-    exit 0
-fi
-
-# Reveal the bar when the pointer reaches the strip at the top edge.
-if [ "$in_strip" = true ]; then
-    echo show
-    exit 0
-fi
-
-if [ "$overlaps" = true ]; then
-    echo hide
-else
-    echo show
-fi
-"#;
-
-    let Ok(output) = Command::new("sh")
-        .arg("-c")
-        .arg(SCRIPT)
-        // with no margin at all there is still a pixel to reach for
-        .env("BAR_REVEAL_PX", top_margin().max(1).to_string())
-        .env("BAR_BOTTOM_PX", bar_bottom().to_string())
-        .output()
-    else {
-        return true;
-    };
-    let decision = String::from_utf8_lossy(&output.stdout);
-    !decision.trim().eq("hide")
+    // reveal strip and bar bottom, from the same setting that places the bar; with no margin
+    // at all there is still a pixel to reach for
+    autohide::should_show(top_margin().max(1), bar_bottom())
 }
 
 fn label(value: impl Into<String>, size: f32, color: Color) -> Text {
@@ -1249,6 +1161,8 @@ fn main() {
     // Reminders go off from this service's own thread, so it has to be running
     // whether or not a menu is ever opened.
     drop(Reminders::read());
+    // pictures the settings menu shows, drawn before it is first opened
+    settings::prepare();
 
     App::new()
         .font("JetBrainsMono Nerd Font")
