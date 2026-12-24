@@ -5,13 +5,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/amane"
 MONITOR_STATE="$STATE_DIR/main-monitor"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/amane}"
 APPLY_ERROR=''
+X11_ERROR=''
 
+# Also printed, so the settings menu (which runs --set) can show what went wrong.
 notify() {
+    printf 'Main monitor: %s\n' "$1" >&2
     if command -v notify-send >/dev/null 2>&1; then
-        notify-send "Main monitor" "$1"
-    else
-        printf 'Main monitor: %s\n' "$1" >&2
+        notify-send "Main monitor" "$1" || true
     fi
 }
 
@@ -42,9 +44,26 @@ save_monitor_state() {
     fi
 }
 
-apply_monitor() {
+# The login restore, a hotplug and the menu can run at once; take turns.
+lock_apply() {
+    command -v flock >/dev/null 2>&1 || return 0
+    mkdir -p -- "$RUNTIME_DIR"
+    exec 8>"$RUNTIME_DIR/main-monitor.lock"
+    flock -w 10 8 || true
+}
+
+unlock_apply() {
+    exec 8>&-
+}
+
+valid_monitor_name() {
+    [[ "$1" =~ ^[A-Za-z0-9_.:-]+$ ]]
+}
+
+# The Wayland half: workspace 1's rule and, if it exists, the workspace itself.
+apply_workspace() {
     local monitor="$1" reload_rule="${2:-false}" workspaces
-    if [[ ! "$monitor" =~ ^[A-Za-z0-9_.:-]+$ ]]; then
+    if ! valid_monitor_name "$monitor"; then
         APPLY_ERROR="Unsupported monitor name: $monitor"
         return 1
     fi
@@ -53,23 +72,17 @@ apply_monitor() {
         return 1
     fi
 
-    # XRandR's primary flag serves X11/XWayland applications.
-    if ! xrandr --output "$monitor" --primary >/dev/null 2>&1; then
-        APPLY_ERROR="Could not mark $monitor as the X11 primary output. Check that XWayland exposes this output name."
-        return 1
-    fi
-
     # The selected monitor is read by deep-current.lua. Reloading replaces its
     # previous workspace rule instead of accumulating conflicting runtime rules.
     if [[ "$reload_rule" == true ]] && ! hyprctl reload >/dev/null; then
-        APPLY_ERROR="X11 primary changed, but Hyprland could not reload the workspace 1 rule for $monitor."
+        APPLY_ERROR="Hyprland could not reload the workspace 1 rule for $monitor."
         return 1
     fi
 
     workspaces="$(hyprctl -j workspaces 2>/dev/null || true)"
     if jq -e 'any(.[]; .id == 1)' <<<"$workspaces" >/dev/null 2>&1; then
         if ! hyprctl eval "hl.dispatch(hl.dsp.workspace.move({ workspace = \"1\", monitor = \"$monitor\" }))" >/dev/null; then
-            APPLY_ERROR="X11 primary changed, but Hyprland could not move workspace 1 to $monitor."
+            APPLY_ERROR="Hyprland could not move workspace 1 to $monitor."
             return 1
         fi
         workspaces="$(hyprctl -j workspaces 2>/dev/null || true)"
@@ -81,30 +94,90 @@ apply_monitor() {
     APPLY_ERROR=''
 }
 
+x11_outputs() {
+    awk '$2 == "connected" { print $1 }'
+}
+
+x11_primary() {
+    awk '$2 == "connected" && $3 == "primary" { print $1; exit }'
+}
+
+# The X11 half: XRandR's primary flag, which XWayland apps and games follow.
+# xrandr exits 0 for an output it does not know, and clears the primary while
+# doing so. So look for the output first, and read the flag back afterwards.
+apply_x11_primary() {
+    local monitor="$1" query
+    if ! command -v xrandr >/dev/null 2>&1; then
+        X11_ERROR='xrandr is not installed (package xorg-xrandr).'
+        return 1
+    fi
+    if ! query="$(xrandr --query 2>/dev/null)"; then
+        X11_ERROR='XWayland could not be reached.'
+        return 1
+    fi
+    if ! x11_outputs <<<"$query" | grep -Fqx -- "$monitor"; then
+        X11_ERROR="XWayland has no output named $monitor."
+        return 1
+    fi
+    if ! xrandr --output "$monitor" --primary >/dev/null 2>&1 \
+        || ! query="$(xrandr --query 2>/dev/null)" \
+        || [[ "$(x11_primary <<<"$query")" != "$monitor" ]]; then
+        X11_ERROR="XWayland did not accept $monitor as its primary output."
+        return 1
+    fi
+    X11_ERROR=''
+}
+
+# At login and when the main monitor is plugged back in. Both Hyprland and
+# XWayland may need a moment to list a new monitor, so this keeps trying.
 if [[ "${1:-}" == "--apply-saved" ]]; then
-    monitor="$(read_state "$MONITOR_STATE")"
-    [[ -n "$monitor" ]] || exit 0
+    monitor=''
+    placed=''
     for _attempt in {1..40}; do
-        if apply_monitor "$monitor" false; then
+        lock_apply
+        # read each time: another choice may have been made meanwhile
+        saved="$(read_state "$MONITOR_STATE")"
+        if [[ "$saved" != "$monitor" ]]; then
+            monitor="$saved"
+            placed=''
+        fi
+        if ! valid_monitor_name "$monitor"; then
+            exit 0
+        fi
+        if [[ -z "$placed" ]] && apply_workspace "$monitor" false; then
+            placed=1
+        fi
+        if [[ -n "$placed" ]] && apply_x11_primary "$monitor"; then
             printf 'Restored main monitor: %s\n' "$monitor"
             exit 0
         fi
+        unlock_apply
+        # waiting will not install it
+        if [[ -n "$placed" ]] && ! command -v xrandr >/dev/null 2>&1; then
+            break
+        fi
         sleep 0.5
     done
-    printf 'Could not restore saved main monitor: %s (%s)\n' "$monitor" "$APPLY_ERROR" >&2
+    printf 'Could not restore saved main monitor: %s (%s)\n' \
+        "$monitor" "${APPLY_ERROR:-$X11_ERROR}" >&2
     exit 1
 fi
 
 # Save a monitor as the main one and apply it, or put the previous one back.
 set_main_monitor() {
     local selected="$1" previous_monitor apply_error
+    if ! valid_monitor_name "$selected"; then
+        notify "Unsupported monitor name: $selected"
+        exit 1
+    fi
+    lock_apply
     previous_monitor="$(read_state "$MONITOR_STATE")"
     if ! save_monitor_state "$selected"; then
         notify 'Could not save the selected monitor preference.'
         exit 1
     fi
 
-    if ! apply_monitor "$selected" true; then
+    if ! apply_workspace "$selected" true; then
         apply_error="$APPLY_ERROR"
         if [[ -n "$previous_monitor" ]]; then
             save_monitor_state "$previous_monitor" || true
@@ -113,28 +186,31 @@ set_main_monitor() {
         fi
         hyprctl reload >/dev/null 2>&1 || true
         if [[ -n "$previous_monitor" ]]; then
-            apply_monitor "$previous_monitor" false || true
+            apply_workspace "$previous_monitor" false || true
         fi
         notify "$apply_error"
         exit 1
     fi
 
+    # X11 being unavailable does not undo the choice: workspace 1 has moved, and
+    # the primary flag is tried again at the next login.
+    if ! apply_x11_primary "$selected"; then
+        notify "$selected is now the main monitor for workspace 1, but X11 apps and games were not told: $X11_ERROR"
+        return 0
+    fi
+
     notify "$selected is now the main monitor. Workspace 1 will default there."
 }
-
-# "monitor-manager-menu --set NAME" skips the menu, for the settings menu.
-if [[ "${1:-}" == "--set" ]]; then
-    set_main_monitor "${2:-}"
-    exit 0
-fi
 
 if ! command -v hyprctl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
     notify 'hyprctl and jq are required to list Hyprland monitors.'
     exit 1
 fi
-if ! command -v xrandr >/dev/null 2>&1; then
-    notify 'xrandr is required to set the X11 primary monitor. Install xorg-xrandr.'
-    exit 1
+
+# "monitor-manager-menu --set NAME" skips the menu, for the settings menu.
+if [[ "${1:-}" == "--set" ]]; then
+    set_main_monitor "${2:-}"
+    exit 0
 fi
 
 monitor_json="$(hyprctl -j monitors 2>/dev/null || true)"
@@ -143,37 +219,34 @@ if ! jq -e 'type == "array" and length > 0' <<<"$monitor_json" >/dev/null 2>&1; 
     exit 1
 fi
 
-xrandr_json="$(xrandr --query 2>/dev/null || true)"
-if [[ -z "$xrandr_json" ]]; then
-    notify 'Could not query XWayland outputs. Check that DISPLAY and XWayland are available.'
-    exit 1
+# Mark the saved choice. Only when there is none, or it is unplugged, mark what
+# X11 currently treats as primary instead, so just one entry says [main].
+main_monitor="$(read_state "$MONITOR_STATE")"
+if ! jq -e --arg monitor "$main_monitor" 'any(.[]; .name == $monitor)' <<<"$monitor_json" >/dev/null 2>&1; then
+    main_monitor=''
+    if command -v xrandr >/dev/null 2>&1; then
+        main_monitor="$(xrandr --query 2>/dev/null | x11_primary || true)"
+    fi
 fi
-mapfile -t xrandr_outputs < <(awk '$2 == "connected" { print $1 }' <<<"$xrandr_json")
-xrandr_primary="$(awk '$2 == "connected" { for (i = 3; i <= NF; i++) if ($i == "primary") { print $1; exit } }' <<<"$xrandr_json")"
 
-saved_monitor="$(read_state "$MONITOR_STATE")"
 declare -a monitor_names=() labels=()
 while IFS=$'\t' read -r name description focused; do
     [[ -n "$name" ]] || continue
-    if ! printf '%s\n' "${xrandr_outputs[@]}" | grep -Fqx -- "$name"; then
-        continue
-    fi
     suffix=''
-    if [[ "$name" == "$saved_monitor" || "$name" == "$xrandr_primary" ]]; then
+    if [[ "$name" == "$main_monitor" ]]; then
         suffix='  [main]'
     elif [[ "$focused" == true ]]; then
         suffix='  [focused]'
     fi
     monitor_names+=("$name")
     labels+=("$name — $description$suffix")
-done < <(jq -r '.[] | [.name, (.description // .name), (.focused // false)] | @tsv' <<<"$monitor_json")
+# an empty field would be swallowed by "read", as tabs are whitespace to it
+done < <(jq -r '.[] | [.name,
+    (if (.description // "") == "" then .name else .description end),
+    (.focused // false)] | @tsv' <<<"$monitor_json")
 
 if ((${#monitor_names[@]} == 0)); then
-    if ((${#xrandr_outputs[@]} == 0)); then
-        notify 'XWayland has no connected XRandR outputs.'
-    else
-        notify 'Hyprland and XRandR output names do not match, so a primary monitor cannot be selected safely.'
-    fi
+    notify 'Hyprland did not report any usable monitors.'
     exit 1
 fi
 

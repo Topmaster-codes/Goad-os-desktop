@@ -276,7 +276,10 @@ straight through to its menus.
 The `MON` button beside the power button selects a monitor from Hyprland and
 marks its matching XRandR output as primary for X11/XWayland apps. It also
 moves workspace 1 there, reloads the saved workspace rule, and restores that
-monitor as the default at the next Hyprland login.
+monitor as the default at the next Hyprland login and whenever it is plugged
+back in. If XWayland or `xrandr` is unavailable, workspace 1 still moves and a
+notification says that X11 apps were not told. The login and hotplug restores
+log to `$XDG_RUNTIME_DIR/main-monitor.log`.
 
 On CachyOS/Arch, the installer's list of missing tools names the package for
 each. Package names can vary by enabled repositories.
