@@ -105,7 +105,10 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   - `start-amane-services`: run on `hyprland.start`. Applies theme, restores main
     monitor, starts the bar and Hyprpaper, restores saved wallpapers.
   - `monitor-manager-menu` (main monitor via xrandr + workspace 1; `--apply-saved` at
-    login), `audio-device-menu` + `audio-applications` (PipeWire),
+    login and from `deep-current.lua`'s `monitor.added` hook; `--set NAME` for the
+    settings menu. `xrandr` exits 0 and clears the primary when given an unknown
+    output, so check the name first and read the flag back),
+    `audio-device-menu` + `audio-applications` (PipeWire),
     `network-manager-menu` (systemd-networkd), `power-menu`, `power-profile-menu`.
   - `google-calendar-sync` (Python, stdlib only): run by the calendar's Sync button
     through `calendar::sync`, never on a schedule. OAuth loopback sign-in with the

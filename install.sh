@@ -456,7 +456,7 @@ check_tools() {
     need_tool pw-dump pipewire 'application volume menu'
     need_tool python3 python 'application volume menu, Google Calendar sync and cursor themes'
     need_tool xdg-open xdg-utils 'Google Calendar sign-in (optional)'
-    need_tool xrandr xorg-xrandr 'main monitor menu'
+    need_tool xrandr xorg-xrandr 'main monitor for X11 apps and games'
     need_tool curl curl 'weather'
     need_tool pkexec polkit 'network link controls and settings that ask for a password'
     if ! compgen -G '/usr/lib/hyprpolkitagent*' >/dev/null \

@@ -13,6 +13,13 @@ if monitor_state then
     monitor_state:close()
     if main_monitor and main_monitor:match("^[%w_.:-]+$") then
         hl.workspace_rule({ workspace = "1", monitor = main_monitor, default = true })
+        -- XWayland forgets its primary output when that monitor goes away, and
+        -- Hyprland leaves workspace 1 elsewhere. Put both back when it returns.
+        hl.on("monitor.added", function(monitor)
+            if monitor.name == main_monitor then
+                hl.exec_cmd([[sh -lc '"${XDG_CONFIG_HOME:-$HOME/.config}/amane/scripts/monitor-manager-menu" --apply-saved >>"${XDG_RUNTIME_DIR:-/tmp}/main-monitor.log" 2>&1']])
+            end
+        end)
     end
 end
 
