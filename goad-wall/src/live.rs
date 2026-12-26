@@ -1,12 +1,13 @@
-//! Turns the readings of `feed.rs` into the numbers the `towers`, `wind` and `earth` shaders
-//! take each frame, and keeps what moves between frames: how far the wind has carried things and
-//! where the camera over the globe is.
+//! Turns the readings of `feed.rs` into the numbers the `towers`, `wind`, `earth` and `pines`
+//! shaders take each frame, and keeps what moves between frames: how far the wind has carried
+//! things, where the camera over the globe is and how the weather is changing over the pines.
 
 use std::f32::consts::TAU;
 use std::time::Instant;
 
 use crate::design::{Design, Params};
-use crate::feed::{Feed, Readings, Wind};
+use crate::feed::{Feed, Readings, Weather, Wind};
+use crate::scenery::{self, Sky};
 use crate::sun;
 
 /// The data one tower stands for.
@@ -30,6 +31,8 @@ pub struct World {
     phase: f32,
     // latitude, longitude, and 0 to 1 of the way in from far out
     camera: Option<(f32, f32, f32)>,
+    // what the pines stand under
+    sky: Option<Sky>,
     unix: f64,
 }
 
@@ -109,6 +112,7 @@ impl World {
             travel: [0.0, 0.0],
             phase: 0.0,
             camera: None,
+            sky: None,
             unix: 0.0,
         }
     }
@@ -123,7 +127,7 @@ impl World {
         let storage = designs.contains(&Design::Towers);
         let weather = designs
             .iter()
-            .any(|d| matches!(d, Design::Wind | Design::Earth));
+            .any(|d| matches!(d, Design::Wind | Design::Earth | Design::Pines));
         self.feed.want(storage, weather);
     }
 
@@ -154,6 +158,11 @@ impl World {
         wind.degrees = (wind.degrees + turn * ease).rem_euclid(360.0);
         let wind = *wind;
         self.blow(wind, dt);
+        let (latitude, _) = scenery::place(&readings);
+        let weather = readings.weather.unwrap_or_default();
+        self.sky
+            .get_or_insert_with(|| Sky::new(weather))
+            .advance(weather, wind, latitude, dt);
 
         // the camera swings round to home, from far off the first time
         let (latitude, longitude) = Self::home(&readings);
@@ -184,6 +193,10 @@ impl World {
         self.travel = [0.0, 0.0];
         self.phase = 0.0;
         self.blow(wind, seconds);
+        let weather = readings.weather.unwrap_or_default();
+        let mut sky = Sky::new(weather);
+        sky.advance(weather, wind, scenery::place(&readings).0, seconds);
+        self.sky = Some(sky);
         let (latitude, longitude) = Self::home(&readings);
         self.camera = Some((latitude, longitude, 1.0));
         self.unix = unix;
@@ -229,6 +242,11 @@ impl World {
                     let home = on_globe(latitude, longitude);
                     params[4] = [home[0], home[1], home[2], 1.0];
                 }
+            }
+            Design::Pines => {
+                let wind = self.wind.unwrap_or(BREEZE);
+                let sky = self.sky.unwrap_or_else(|| Sky::new(Weather::default()));
+                params = sky.params(&self.feed.readings(), wind, self.unix);
             }
             _ => return None,
         }
@@ -284,6 +302,7 @@ mod tests {
                 degrees: 270.0,
             }),
             place: Some((41.9, -87.6)),
+            weather: None,
         }))
     }
 

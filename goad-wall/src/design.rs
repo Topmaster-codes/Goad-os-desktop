@@ -1,10 +1,11 @@
 //! The wallpapers and what each one needs to draw: its shader, its words, and the lines, points
 //! and triangles that are read out of its SVG source. The first six animate the designs of
-//! wallpapers/build.py; `towers`, `wind` and `earth` also follow readings from the computer and
-//! the outside world (live.rs).
+//! wallpapers/build.py; `towers`, `wind`, `earth` and `pines` also follow readings from the
+//! computer and the outside world (live.rs).
 
 use crate::globe::Globe;
 use crate::live;
+use crate::scenery;
 use crate::svg;
 use crate::text::{Anchor, Slot, TextItem};
 
@@ -31,6 +32,7 @@ pub enum Design {
     Towers,
     Wind,
     Earth,
+    Pines,
 }
 
 /// What a design draws straight over its background, between the two other passes.
@@ -80,7 +82,7 @@ pub struct Scene {
 }
 
 impl Design {
-    pub const ALL: [Design; 9] = [
+    pub const ALL: [Design; 10] = [
         Design::Emblem,
         Design::Current,
         Design::Trench,
@@ -90,6 +92,7 @@ impl Design {
         Design::Towers,
         Design::Wind,
         Design::Earth,
+        Design::Pines,
     ];
 
     pub fn name(self) -> &'static str {
@@ -103,6 +106,7 @@ impl Design {
             Design::Towers => "towers",
             Design::Wind => "wind",
             Design::Earth => "earth",
+            Design::Pines => "pines",
         }
     }
 
@@ -122,6 +126,7 @@ impl Design {
             Design::Towers => include_str!("shaders/towers.wgsl"),
             Design::Wind => include_str!("shaders/wind.wgsl"),
             Design::Earth => include_str!("shaders/earth.wgsl"),
+            Design::Pines => include_str!("shaders/pines.wgsl"),
         };
         format!("{COMMON}\n{own}")
     }
@@ -153,6 +158,12 @@ impl Design {
                 additive: true,
             }),
             Design::Earth => Some(Overlay::Mesh),
+            // the near trees, what falls and drifts in front of them, and the signature
+            Design::Pines => Some(Overlay::Shapes {
+                vertices: 6,
+                instances: (scenery::TREES + scenery::FALLING + scenery::DRIFTING + 1) as u32,
+                additive: false,
+            }),
             _ => None,
         }
     }
@@ -175,7 +186,7 @@ impl Design {
                 scene.instances = trails();
                 scene.texts = signature();
             }
-            Design::Wind => scene.texts = signature(),
+            Design::Wind | Design::Pines => scene.texts = signature(),
             Design::Earth => {
                 let globe = Globe::load();
                 scene.instances = globe.instances;
@@ -229,7 +240,7 @@ fn circles<'a>(svg: &'a str) -> impl Iterator<Item = svg::Tag<'a>> {
     svg::tags(svg).into_iter().filter(|t| t.name == "circle")
 }
 
-/// The words of the signature in the corner of `towers`, `wind` and `earth`, drawn where
+/// The words of the signature in the corner of `towers`, `wind`, `earth` and `pines`, drawn where
 /// `signature` in common.wgsl looks for them; it moves them to the corner of each screen.
 fn signature() -> Vec<TextItem> {
     vec![

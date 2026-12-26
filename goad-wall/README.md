@@ -2,9 +2,9 @@
 
 Live Goad-OS wallpapers, drawn in real time by Vulkan shaders (WGSL through
 wgpu) on a Wayland background layer: the six designs in `wallpapers/svg`, and
-three that follow readings (`towers`: data stored; `wind`: the wind; `earth`:
-your location and the sun). All Rust, no video, and no raster images, so every
-design is as sharp as the screen.
+four that follow readings (`towers`: data stored; `wind`: the wind; `earth`:
+your location and the sun; `pines`: the sun, moon, season and weather). All
+Rust, no video, and no raster images, so every design is as sharp as the screen.
 
 ```
 goad-wall                      follow the saved wallpaper choice, each output at its own refresh rate
@@ -16,6 +16,7 @@ goad-wall --snapshot out.png --design sonar --time 7 --size 2560x1440
 goad-wall --snapshot out.png --design earth --at 41.9,-87.6 --date 1797184800
 goad-wall --snapshot out.png --design wind --wind 40 --from 315
 goad-wall --snapshot out.png --design towers --stored 800
+goad-wall --snapshot out.png --design pines --date 1797184800 --weather 338 --cloud 90 --wind 30
 ```
 
 The frame cap, render scale and MSAA level are normally set in the settings menu
@@ -35,8 +36,8 @@ A running daemon picks up changes there without a restart; `--fps`, `--scale` an
   and never loses precision. Designs with many lines draw them into a layer
   first (`fs_lines`), then composite it (`fs_front`).
 - `feed.rs` reads the outside world on a background thread: used space on local
-  disks (`/proc/self/mounts` and `statvfs`, one count per device), and wind and
-  location from wttr.in through `curl`, kept in
+  disks (`/proc/self/mounts` and `statvfs`, one count per device), and weather,
+  wind and location from wttr.in through `curl`, kept in
   `~/.cache/amane/goad-wall-weather`. Only what is on screen is looked up.
   `live.rs` turns that into each frame's shader `params`: tower heights, how far
   the wind has carried things, and the camera over the globe (`sun.rs` says
@@ -45,10 +46,15 @@ A running daemon picks up changes there without a restart; `--fps`, `--scale` an
   from Natural Earth coastlines (public domain) and GeoNames cities (CC BY 4.0).
   `globe.rs` cuts its land into triangles and hands coasts and cities to the
   line shader; `earth.wgsl` wraps them round a sphere.
+- `pines`: `sky.rs` computes where the sun and moon are, the moon's phase and the
+  season; `scenery.rs` places them in the picture and eases the weather and wind
+  from one reading to the next. `pines.wgsl` draws the land, sky and lake, then
+  the near trees, rain, snow and drifting things as instanced shapes. No file
+  holds its geometry.
 - `text.rs` rasterizes the labels with a small stroke font into a mask, laid out
   like the SVG's text.
 - `signature` in `common.wgsl` draws the G and the name in the bottom right
-  corner of what each screen shows (`towers`, `wind`, `earth`); its words are
+  corner of what each screen shows (`towers`, `wind`, `earth`, `pines`); its words are
   `signature()` in `design.rs`.
 - `wayland.rs` makes one `wlr-layer-shell` background surface per output, with
   fractional scale and a viewport, and draws it through wgpu's Vulkan backend.
