@@ -12,7 +12,7 @@ use crate::feed::{Place, Readings, Weather, Wind};
 use crate::sky::{self, Seen};
 
 /// How many of each the overlay draws; `pines.wgsl` has the same numbers (a test checks them).
-pub const TREES: usize = 74;
+pub const TREES: usize = 30;
 pub const FALLING: usize = 900;
 pub const DRIFTING: usize = 70;
 
