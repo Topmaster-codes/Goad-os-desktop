@@ -647,21 +647,27 @@ fn nothing() -> Thing {
     return o;
 }
 
-// The forest on either bank, placed by hand so each crown reads, the farthest drawn first:
-// how far in from the edge, how far down the bank from the water, and how tall.
+// The forest on either bank, placed by hand, the farthest drawn first: how far in from the
+// edge, how far down the bank from the water, and how tall. As on real ground, a tree grows on
+// screen the further down it stands, so the nearest tower out of the frame and close it in.
 fn stand(k: u32) -> vec3f {
     var t = array<vec3f, 15>(
-        vec3f(395.0, 14.0, 138.0), vec3f(95.0, 14.0, 205.0), vec3f(462.0, 16.0, 98.0),
-        vec3f(196.0, 16.0, 238.0), vec3f(292.0, 18.0, 180.0), vec3f(8.0, 20.0, 268.0),
-        vec3f(344.0, 24.0, 108.0), vec3f(255.0, 70.0, 196.0), vec3f(352.0, 74.0, 112.0),
-        vec3f(140.0, 92.0, 325.0), vec3f(26.0, 104.0, 262.0), vec3f(262.0, 168.0, 150.0),
-        vec3f(78.0, 215.0, 450.0), vec3f(215.0, 270.0, 215.0), vec3f(-48.0, 275.0, 545.0),
+        vec3f(396.0, 12.0, 112.0), vec3f(108.0, 14.0, 168.0), vec3f(462.0, 16.0, 82.0),
+        vec3f(206.0, 16.0, 196.0), vec3f(296.0, 18.0, 144.0), vec3f(14.0, 22.0, 226.0),
+        vec3f(346.0, 26.0, 98.0), vec3f(262.0, 62.0, 224.0), vec3f(356.0, 80.0, 124.0),
+        vec3f(168.0, 100.0, 350.0), vec3f(-10.0, 150.0, 560.0), vec3f(300.0, 178.0, 196.0),
+        vec3f(196.0, 215.0, 540.0), vec3f(58.0, 300.0, 900.0), vec3f(258.0, 330.0, 240.0),
     );
     return t[k];
 }
 
-// `at` is measured from the foot of the trunk; a is height, seed, nearness and x; b.x how far
-// the tip leans.
+// the half width of a tree's lowest boughs: giants are a little slimmer for their height
+fn spread(tall: f32) -> f32 {
+    return tall * mix(0.39, 0.28, smooth01((tall - 250.0) / 600.0));
+}
+
+// `at` is measured from the foot of the trunk; a is height, seed, nearness and x; b is how far
+// the tip leans, which of seven it is, and the height of its foot
 fn tree(vi: u32, i: u32) -> Thing {
     let n = f32(i);
     let right = (i & 1u) == 1u;
@@ -669,27 +675,30 @@ fn tree(vi: u32, i: u32) -> Thing {
     // the far bank mirrors the near one, loosely
     var place = stand(i / 2u);
     if (right) {
-        place += vec3f(56.0 * (hash11(n + 11.0) - 0.5), 0.0, place.z * 0.24 * (hash11(n + 19.0) - 0.5));
+        place += vec3f(56.0 * (hash11(n + 11.0) - 0.5), 0.0, place.z * 0.2 * (hash11(n + 19.0) - 0.5));
     }
-    let near = clamp(place.y / 250.0, 0.0, 1.0);
+    let near = clamp(place.y / 260.0, 0.0, 1.0);
     let x = select(place.x, W - place.x, right);
-    let foot = min(shore(x) + place.y, 1130.0 - cropped());
+    let foot = min(shore(x) + place.y, 1190.0 - cropped());
     let tall = place.z;
 
+    // a giant gives less to the same wind
     let wind = g.params[4];
     let gust = sin(wind.z - x / 230.0 + seed * 1.8);
     let lean = (wind.x * (0.085 + 0.035 * gust) + wind.y * 0.032 * sin(wind.z * 2.0 + seed * 9.0)
-        + 0.004 * osc(g.view.z, 6.0, seed)) * tall;
+        + 0.004 * osc(g.view.z, 6.0, seed)) * tall * (1.0 - 0.55 * smooth01((tall - 250.0) / 700.0));
 
     let k = corner(vi);
-    let half = tall * 0.45 + abs(lean) + 4.0;
-    let local = vec2f(k.x * half, mix(-tall - 4.0, 8.0, k.y * 0.5 + 0.5));
+    // narrowing towards the top like the tree, so less empty air is shaded
+    let half = spread(tall) * mix(0.6, 1.45, k.y * 0.5 + 0.5) + abs(lean) + 4.0;
+    let below = spread(tall) * 0.3 + 6.0;
+    let local = vec2f(k.x * half, mix(-tall - 4.0, below, k.y * 0.5 + 0.5));
     var o: Thing;
     o.pos = clip_of(vec2f(x, foot) + local);
     o.at = local;
     o.kind = TREE;
     o.a = vec4f(tall, seed, near, x);
-    o.b = vec4f(lean, f32(i % 7u), 0.0, 0.0);
+    o.b = vec4f(lean, f32(i % 7u), foot, 0.0);
     return o;
 }
 
@@ -806,9 +815,16 @@ fn vs_over(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     return signed(vi);
 }
 
-// A full spruce: tiers of boughs, each flaring out from the trunk to drooping tips, its hem
-// hung with rounded clumps of needles. Upper tiers lie over lower ones. Faceted like the G: one
-// half of each tree catches the light.
+// Where a point lies round a cone: `across` is -1 to 1 over its width, and the answer counts
+// clumps of needles, narrowing towards the sides as they turn away
+fn around(across: f32, clumps: f32, phase: f32) -> f32 {
+    return (asin(clamp(across, -0.96, 0.96)) / PI + 0.5) * clumps + phase;
+}
+
+// A full spruce, drawn flat but built like a solid: each tier is the skirt of a cone seen from
+// the viewer's eye, so the hems above the horizon arch and show their dark undersides and the
+// ones below it curve the other way; boughs run round it from the trunk; the light wraps it
+// from the side the sun is on; and it casts a shadow towards the viewer.
 fn pine(in: Thing) -> vec4f {
     let tall = in.a.x;
     let seed = in.a.y;
@@ -825,14 +841,14 @@ fn pine(in: Thing) -> vec4f {
     let season = g.params[2];
     // every seventh is a larch: slimmer, fresh in spring, bright in autumn, bare-edged in winter
     let larch = in.b.y > 5.5;
-    let widest = tall * select(0.38, 0.31, larch);
-    let count = 6.0 + floor(seed * 2.0) + floor(tall / 190.0);
-    let s = tall * 0.9 / count;
+    let widest = spread(tall) * select(1.0, 0.84, larch);
+    let count = 6.0 + floor(seed * 2.0) + floor(tall / 310.0);
+    let s = tall * 0.83 / count;
 
     // paler with distance, so one tree stands clear of the next
     let far_tone = mix(mix(g.base.rgb, g.mantle.rgb, 0.7), g.accent.rgb, 0.06 + 0.26 * daylight());
     let mid_tone = mix(g.base.rgb, g.mantle.rgb, 0.45 + 0.35 * daylight());
-    let near_tone = mix(g.base.rgb, FLOOR, 0.5 - 0.3 * daylight());
+    let near_tone = mix(g.base.rgb, FLOOR, 0.62 - 0.3 * daylight());
     var body = mix(mix(far_tone, mid_tone, smooth01(near * 2.5)), near_tone, smooth01((near - 0.4) * 1.7));
     var edge = g.bright.rgb;
     if (larch) {
@@ -844,27 +860,29 @@ fn pine(in: Thing) -> vec4f {
     body = mix(body, FLOOR, 0.26 * (1.0 - glow));
     let lit_side = select(g.params[1].x, g.params[0].x, g.params[0].y > -4.0);
     let toward = select(-1.0, 1.0, W * 0.5 + lit_side * AZIMUTH > in.a.w);
-    let lit = select(0.0, 1.0, x * toward > 0.0);
-    let rim_light = (0.24 + 0.2 * glow + 0.18 * dusk()) * (1.0 - overcast() * 0.45) * mix(0.55, 1.0, lit);
+    let rim_base = (0.24 + 0.2 * glow + 0.18 * dusk()) * (1.0 - overcast() * 0.45);
     // snow lies on the boughs, heaped on each clump
     let lie = max(season.x, g.params[3].y * 0.7);
     let white = mix(mix(g.base.rgb, g.muted.rgb, 0.62), mix(g.muted.rgb, g.ink.rgb, 0.35), daylight());
 
-    // the trunk
-    var cover = clamp((tall * 0.03 - abs(x)) * g.view.w + 0.5, 0.0, 1.0) * step(tall * 0.75, d) * step(-0.02, up);
-    var colour = mix(g.base.rgb, FLOOR, 0.75) * cover;
-    var alpha = cover;
-    // how far inside the outline of the whole tree
+    // the boughs are gathered front to back, so those hidden behind are never shaded
+    var colour = vec3f(0.0);
+    var alpha = 0.0;
+    // how far inside the outline of the whole crown
     var inside = -100.0;
 
-    // the tiers that can reach this height, lowest first
-    let first = i32(floor(d / s - 1.7)) + 1;
-    for (var k: i32 = 2; k >= 0; k--) {
+    // the tiers that can reach this height, the highest, which lies over the rest, first
+    let first = i32(floor(d / s - 2.9)) + 1;
+    for (var k: i32 = 0; k < 5; k++) {
         let i = first + k;
         if (i < 0 || f32(i) >= count) {
             continue;
         }
         let fi = f32(i);
+        // above its trunk end, or below anything it hangs
+        if (d < (fi - 1.1) * s || d > (fi + 3.0) * s) {
+            continue;
+        }
         let id = seed * 97.0 + fi * 3.1;
         let half = widest * pow((fi + 1.0) / count, 0.72) * (0.9 + 0.2 * hash11(id));
         let across = x / half;
@@ -874,45 +892,104 @@ fn pine(in: Thing) -> vec4f {
         }
         // boughs tremble at their tips in a wind
         let y = d - g.params[4].y * s * 0.09 * u * sin(g.params[4].w * 3.0 + fi * 2.1 + seed * 40.0 + sign(x));
-        // the top flares out from the trunk; the hem droops, in scallops
         let from_y = max(fi - 0.9, 0.0) * s;
-        let hem = (fi + 0.82) * s;
-        let fall = hem + 0.5 * s - from_y;
-        let top = from_y + fall * pow(u, 0.85);
-        // counted right across the tier, so there is no seam down the middle
-        let clumps = 1.5 + floor(fi * 0.4);
-        let along = (across + 1.0) * clumps + hash11(id + 7.0);
-        let part = fract(along) * 2.0 - 1.0;
-        let hang = s * (0.2 + 0.2 * hash11(floor(along) + id * 3.0)) * (1.0 - smoothstep(0.8, 1.0, u));
-        let bottom = hem + 0.5 * s * u * u + hang * (1.0 - part * part);
-        let top_slope = fall * 0.85 * pow(max(u, 0.08), -0.15) / half;
-        let bottom_slope = abs(4.0 * part * clumps * hang / half) + u * s / half;
+        // where the outermost tips hang, below the trunk end of the tier
+        let tip = (fi + 1.32 + 0.25 * smooth01((tall - 300.0) / 500.0)) * s;
+        // the top flares out from the trunk; nothing of this tier is above it
+        let top = from_y + (tip - from_y) * pow(u, 0.85);
+        let top_slope = (tip - from_y) * 0.85 * pow(max(u, 0.08), -0.15) / half;
         let in_top = (y - top) / sqrt(1.0 + top_slope * top_slope);
+        if (in_top < -1.0) {
+            continue;
+        }
+        // how steeply the eye looks down on this hem: negative is up, from under it
+        let view = clamp((in.b.z - tall + tip - HORIZON) / 1700.0, -0.09, 0.13);
+        let lift = half * view;
+        let bulge = sqrt(max(1.0 - u * u, 0.0));
+        let base = tip - 0.45 * s * (1.0 - u * u) + lift * bulge;
+        // clumps of needles, evenly spaced round the cone
+        let clumps = 4.0 + floor(fi * 0.55);
+        let phase = hash11(id + 7.0);
+        let along = around(across, clumps, phase);
+        let part = fract(along) * 2.0 - 1.0;
+        let hang = s * (0.22 + 0.22 * hash11(floor(along) + id * 3.0)) * (1.0 - smoothstep(0.82, 1.0, u));
+        // near enough to make out the needles themselves
+        let fringe = s * 0.09 * smooth01((near - 0.45) * 2.5) * abs(fract(along * 4.0 + 0.3 * sin(along * 7.0)) * 2.0 - 1.0)
+            * hash11(floor(along * 4.0) + id) * bulge;
+        let front = base + hang * (1.0 - part * part) + fringe * (1.0 - smoothstep(0.82, 1.0, u))
+            + 0.16 * s * u * u * u * (1.0 - smoothstep(0.86, 1.0, u));
+        // seen from below, the far side of the skirt shows under the near side
+        let back = tip - 0.3 * s * (1.0 - u * u) - min(lift, 0.0) * 0.4 * bulge;
+        let bottom = max(front, back);
+        let bottom_slope = min(abs(2.0 * part * clumps * hang / (half * max(bulge, 0.35))) + u * s / half, 4.0);
         let in_bottom = (bottom - y) / sqrt(1.0 + bottom_slope * bottom_slope);
         let sd = min(in_top, in_bottom);
         inside = max(inside, sd);
-        cover = clamp(sd * g.view.w + 0.5, 0.0, 1.0);
+        let cover = clamp(sd * g.view.w + 0.5, 0.0, 1.0);
         if (cover <= 0.0) {
             continue;
         }
 
+        // round the cone: boughs run from the trunk, and the light wraps from one side
+        let v = clamp((y - from_y) / max(base - from_y, 1.0), 0.14, 1.1);
+        let surface = clamp(across / v, -1.0, 1.0);
+        let facing = sqrt(max(1.0 - surface * surface, 0.0));
+        let diffuse = clamp(0.42 + 0.58 * surface * toward + 0.12 * facing, 0.0, 1.0);
+        // banded, so it stays a drawing
+        let step_at = diffuse * 3.0;
+        let band = (floor(step_at) + smoothstep(0.35, 0.65, fract(step_at))) / 3.0;
         // shadow under the tier above, lifting towards the hem
-        let shade = smooth01((y - (fi - 0.18) * s - 0.5 * s * u * u - 0.2 * s * (1.0 - part * part)) / (0.75 * s));
-        var tone = body * mix(0.6, 1.22, shade) * mix(0.82, 1.18, lit);
-        let cap = s * (0.08 + 0.2 * (1.0 - part * part)) * smoothstep(0.02, 0.7, lie);
-        let snow = clamp((cap - in_bottom) * g.view.w * 0.7 + 0.5, 0.0, 1.0) * step(0.05, lie);
-        tone = mix(tone, mix(white, body, 0.2 + 0.25 * near + 0.2 * (1.0 - lit)), snow);
+        let above_hem = base - s + 0.3 * s * (1.0 - part * part);
+        let open = smooth01((y - above_hem + 0.1 * s) / (0.7 * s));
+        var tone = body * mix(0.5, 1.6, band) * mix(0.55, 1.14, open);
+        let groove = smoothstep(0.55, 1.0, abs(fract(around(surface, clumps, phase)) * 2.0 - 1.0));
+        tone *= 1.0 - 0.3 * groove * smoothstep(0.25, 0.8, v);
+
+        let shown = clamp((front - y) * g.view.w + 0.5, 0.0, 1.0);
+        let in_front = (front - y) / sqrt(1.0 + bottom_slope * bottom_slope);
+        let patch_of = hash11(floor(along) * 7.0 + id);
+        // (thinner on the closest trees; only the middle of each clump varies, so it joins up)
+        let thin = smooth01((near - 0.4) * 2.0);
+        let heap = 0.2 * (1.0 - part * part) * (1.0 - thin * (0.85 - 0.7 * patch_of));
+        let cap = s * (0.08 * (1.0 - 0.45 * thin) + heap) * smoothstep(0.02, 0.7, lie);
+        let snow = clamp((cap - in_front) * g.view.w * 0.7 + 0.5, 0.0, 1.0) * step(0.05, lie);
+        tone = mix(tone, mix(white * mix(0.7, 1.05, open), body, min(0.1 + 0.28 * near + 0.55 * (1.0 - band), 0.85)), snow);
+        // the underside, in its own shade, its boughs running out from the trunk
+        tone = mix(body * (0.42 + 0.22 * band) * (1.0 - 0.3 * groove), tone, shown);
         // the lit hem
-        tone = mix(tone, edge, cov(abs(in_bottom - 0.7), 1.4) * rim_light * 0.8);
-        colour = tone * cover + colour * (1.0 - cover);
-        alpha = cover + alpha * (1.0 - cover);
+        let rim_light = rim_base * mix(0.35, 1.1, band);
+        tone = mix(tone, edge, cov(abs(in_front - 0.7), 1.4) * rim_light * 0.85);
+        colour += tone * cover * (1.0 - alpha);
+        alpha += cover * (1.0 - alpha);
+        // solid, and too far inside to be on the outline
+        if (alpha > 0.995 && inside > 2.0) {
+            break;
+        }
+    }
+
+    if (alpha < 0.995) {
+        // the trunk, round, flaring into its roots
+        let flare = 1.0 + 1.1 * smoothstep(-0.07, 0.0, in.at.y / tall);
+        let thick = tall * 0.027 * flare;
+        let wood = clamp((thick - abs(x)) * g.view.w + 0.5, 0.0, 1.0) * step(tall * 0.7, d) * step(in.at.y, 0.0);
+        let turn = clamp(x / thick * toward, -1.0, 1.0);
+        let bark = mix(mix(FLOOR, g.base.rgb, 0.15), mix(g.base.rgb, g.mantle.rgb, 0.7), smoothstep(-0.2, 1.0, turn));
+        colour += bark * wood * (1.0 - alpha);
+        alpha += wood * (1.0 - alpha);
+        // its shadow on the ground, falling towards the viewer and away from the light
+        let shade_r = vec2f(widest * 1.05, widest * 0.17);
+        let from_shade = (in.at - vec2f(-toward * shade_r.x * 0.32, shade_r.y * 0.45)) / shade_r;
+        let cast_on = (1.0 - smoothstep(0.35, 1.0, length(from_shade))) * (0.4 + 0.3 * glow) * (1.0 - overcast() * 0.5);
+        colour += FLOOR * cast_on * (1.0 - alpha);
+        alpha += cast_on * (1.0 - alpha);
     }
     if (alpha <= 0.0) {
         return vec4f(0.0);
     }
     var c = colour / alpha;
-    // one clean line round the whole tree
-    c = mix(c, edge, cov(abs(inside - 0.7), 1.4) * rim_light * mix(0.8, 1.1, near));
+    // one clean line round the whole crown, strongest on the side the light comes from
+    let side = select(0.45, 1.25, x * toward > 0.0);
+    c = mix(c, edge, cov(abs(inside - 0.7), 1.4) * min(rim_base * side * mix(0.8, 1.15, near), 0.9));
     // thunder lights the whole forest for an instant
     c = mix(c, g.muted.rgb, strike().x * 0.12);
     let fog = g.params[3].w;
