@@ -1,6 +1,7 @@
 //! What the live wallpapers read from the outside world: how much data is stored on this
-//! computer (`towers`), and the wind and where we are (`wind` and `earth`). A background thread
-//! keeps it fresh, so drawing never waits on a disk or the network.
+//! computer (`towers`), the wind and where we are (`wind`, `earth` and `pines`), and what the
+//! sky is doing (`pines`). A background thread keeps it fresh, so drawing never waits on a disk
+//! or the network.
 //!
 //! The weather comes from wttr.in through curl, as in the bar, for the `location` in
 //! `~/.config/amane/weather.conf` (left out, wttr.in guesses from the IP address). `latitude`
@@ -27,11 +28,22 @@ pub struct Wind {
 /// Latitude and longitude, in degrees.
 pub type Place = (f32, f32);
 
+/// The sky as wttr.in reports it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Weather {
+    /// A World Weather Online condition code.
+    pub code: u16,
+    /// Percent of the sky.
+    pub cloud: u8,
+    pub precipitation_mm: f32,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Readings {
     pub stored_bytes: Option<u64>,
     pub wind: Option<Wind>,
     pub place: Option<Place>,
+    pub weather: Option<Weather>,
 }
 
 #[derive(Default)]
@@ -101,6 +113,7 @@ impl Feed {
                 let saved = saved_weather();
                 shared.readings.place = Settings::load().pinned().or(saved.place);
                 shared.readings.wind = shared.readings.wind.or(saved.wind);
+                shared.readings.weather = shared.readings.weather.or(saved.weather);
             }
         }
         if self.location.is_none() {
@@ -148,6 +161,7 @@ fn keep_fresh(shared: &Mutex<Shared>) {
                 if let Some(found) = fetched {
                     shared.readings.wind = found.wind.or(shared.readings.wind);
                     shared.readings.place = found.place.or(shared.readings.place);
+                    shared.readings.weather = found.weather.or(shared.readings.weather);
                     save_weather(&shared.readings);
                 }
                 if let Some(pinned) = settings.pinned() {
@@ -311,10 +325,16 @@ fn parse_weather(json: &[u8]) -> Option<Readings> {
     });
     let place = number("/nearest_area/0/latitude")
         .and_then(|latitude| Some((latitude, number("/nearest_area/0/longitude")?)));
-    (wind.is_some() || place.is_some()).then_some(Readings {
+    let weather = number("/current_condition/0/weatherCode").map(|code| Weather {
+        code: code as u16,
+        cloud: number("/current_condition/0/cloudcover").map_or(0, |c| c.clamp(0.0, 100.0) as u8),
+        precipitation_mm: number("/current_condition/0/precipMM").unwrap_or(0.0),
+    });
+    (wind.is_some() || place.is_some() || weather.is_some()).then_some(Readings {
         stored_bytes: None,
         wind,
         place,
+        weather,
     })
 }
 
@@ -341,6 +361,13 @@ fn parse_saved(text: &str) -> Readings {
                 readings.place = Some((latitude, longitude));
             }
             (Some("wind"), &[kmh, degrees]) => readings.wind = Some(Wind { kmh, degrees }),
+            (Some("weather"), &[code, cloud, precipitation_mm]) => {
+                readings.weather = Some(Weather {
+                    code: code as u16,
+                    cloud: cloud as u8,
+                    precipitation_mm,
+                });
+            }
             _ => {}
         }
     }
@@ -354,6 +381,12 @@ fn saved_text(readings: &Readings) -> String {
     }
     if let Some(wind) = readings.wind {
         text.push_str(&format!("wind {} {}\n", wind.kmh, wind.degrees));
+    }
+    if let Some(w) = readings.weather {
+        text.push_str(&format!(
+            "weather {} {} {}\n",
+            w.code, w.cloud, w.precipitation_mm
+        ));
     }
     text
 }
@@ -397,6 +430,17 @@ tank/data /tank/data zfs rw 0 0
             })
         );
         assert_eq!(found.place, Some((41.85, -87.65)));
+        assert_eq!(found.weather, None);
+        let sky = br#"{"current_condition":[{"weatherCode":"302","cloudcover":"90",
+            "precipMM":"2.5"}]}"#;
+        assert_eq!(
+            parse_weather(sky).unwrap().weather,
+            Some(Weather {
+                code: 302,
+                cloud: 90,
+                precipitation_mm: 2.5
+            })
+        );
         assert!(parse_weather(b"Unknown location").is_none());
         assert!(parse_weather(b"{}").is_none());
     }
@@ -410,6 +454,11 @@ tank/data /tank/data zfs rw 0 0
                 degrees: 90.0,
             }),
             place: Some((-33.9, 151.2)),
+            weather: Some(Weather {
+                code: 338,
+                cloud: 100,
+                precipitation_mm: 0.4,
+            }),
         };
         assert_eq!(parse_saved(&saved_text(&readings)), readings);
         assert_eq!(parse_saved("nonsense\nplace 1\n"), Readings::default());

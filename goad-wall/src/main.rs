@@ -11,6 +11,8 @@ mod hypr;
 mod live;
 mod pacing;
 mod palette;
+mod scenery;
+mod sky;
 mod state;
 mod sun;
 mod svg;
@@ -21,7 +23,7 @@ use std::fs::{File, TryLockError};
 use std::process::ExitCode;
 
 use design::Design;
-use feed::{Feed, Readings, Wind};
+use feed::{Feed, Readings, Weather, Wind};
 use live::World;
 use palette::Palette;
 
@@ -41,12 +43,14 @@ usage: goad-wall [options]
   --list           print the design names
   --snapshot FILE  write one frame as a PNG and exit (with --design, --theme, --time, --size WxH,
                    and the readings: --stored GB, --wind KMH, --from DEG, --at LAT,LON,
-                   --date UNIX_SECONDS)
+                   --date UNIX_SECONDS, --weather CODE, --cloud PERCENT, --rain MM)
 
 Without --design it follows the files in ~/.local/state/amane: a wallpaper saved as live:NAME
-(emblem, current, trench, sonar, swell, rings, towers, wind or earth) is drawn, and the theme
-picks blue or red. towers follows how much data is stored; wind and earth ask wttr.in for the
-weather where you are (~/.config/amane/weather.conf). --fps, --scale and --msaa override what
+(emblem, current, trench, sonar, swell, rings, towers, wind, earth or pines) is drawn, and the
+theme picks blue or red. towers follows how much data is stored; wind, earth and pines ask
+wttr.in for the weather where you are (~/.config/amane/weather.conf), and pines also follows the
+sun, the moon and the season there. --weather takes a wttr.in condition code (113 clear, 302
+rain, 338 heavy snow, 389 thunder, 248 fog). --fps, --scale and --msaa override what
 is set in ~/.config/amane/settings.toml, which the settings menu (Super+I) writes and which is
 read again whenever it changes.
 An output stops drawing while a fullscreen window covers it, in Hyprland sessions.
@@ -198,6 +202,12 @@ fn readings(args: &Args) -> Result<Readings, String> {
         Some(text) => signed("--from", &text)?,
     };
     let stored = args.number("--stored", 400.0)?;
+    let whole = |flag: &str, default: u16| match args.value(flag) {
+        None => Ok(default),
+        Some(text) => text
+            .parse::<u16>()
+            .map_err(|_| format!("{flag} wants a whole number, not {text:?}")),
+    };
     Ok(Readings {
         stored_bytes: Some((f64::from(stored) * 1e9) as u64),
         wind: Some(Wind {
@@ -205,6 +215,14 @@ fn readings(args: &Args) -> Result<Readings, String> {
             degrees: from,
         }),
         place: Some(place),
+        weather: Some(Weather {
+            code: whole("--weather", 113)?,
+            cloud: whole("--cloud", 0)?.min(100) as u8,
+            precipitation_mm: match args.value("--rain") {
+                None => 0.0,
+                Some(text) => signed("--rain", &text)?.max(0.0),
+            },
+        }),
     })
 }
 

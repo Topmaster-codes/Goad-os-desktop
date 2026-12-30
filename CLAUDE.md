@@ -133,11 +133,13 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
 - `goad-wall/` (a workspace member, all Rust, built with the shell by `cargo build`):
   the live wallpapers, the six `wallpapers/svg` designs animated in real time by
   WGSL shaders on wgpu's Vulkan backend, plus `towers` (data stored), `wind`
-  (wind speed and direction) and `earth` (location and sun; its map is
-  `assets/earth.svg`, built by `assets/build-earth.py`): `feed.rs` reads the
+  (wind speed and direction), `earth` (location and sun; its map is
+  `assets/earth.svg`, built by `assets/build-earth.py`) and `pines` (a lake, two
+  mountains and a pine forest; `sky.rs` places the sun and moon and picks the
+  season, `scenery.rs` eases the weather and wind): `feed.rs` reads the
   world, `live.rs` makes the per-frame `params`. `towers` is a top-down view
   after the PS2 boot screen with flat-noise fog (the user asked for no
-  volumetric fog, to keep it light). Those three carry the signature (`signature`
+  volumetric fog, to keep it light). Those four carry the signature (`signature`
   in `common.wgsl`, which also holds the G's polygons). The user wants only vector
   (SVG) or shader-drawn graphics, no raster images. They run on one `wlr-layer-shell` background
   surface per output. It is not video and must stay Rust (the user said so

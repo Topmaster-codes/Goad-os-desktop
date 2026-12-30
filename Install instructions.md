@@ -112,7 +112,7 @@ switching between Default Blue and Ragebait Red fades the colors. They can be
 mixed with images and videos across monitors, and the choice is saved as
 `live:<design>` in the same files as any other wallpaper.
 
-Three live wallpapers follow what is really going on:
+Four live wallpapers follow what is really going on:
 
 - **towers**: looking straight down into a drifting fog, at stone and glass
   towers rising out of it, one for every 16 GB stored on your local disks (at
@@ -122,13 +122,21 @@ Three live wallpapers follow what is really going on:
   direction the wind is blowing where you are, at a pace set by its speed.
 - **earth**: the planet seen from space, turning to face your location, with day,
   twilight and night where the sun really is. City lights come on after dark.
+- **pines**: a lake between two mountains, seen from the near shore through a
+  pine forest. The sun and the moon rise, cross and set where and when they
+  really do for your location, and the moon shows its real phase. The view faces
+  the equator, so they rise on the left and set on the right (the other way round
+  south of it). The ground, the trees and the snow on the peaks change with the
+  season, the trees sway with the wind and lean the way it blows, and rain, snow,
+  cloud, fog and lightning follow the weather.
 
-All three carry the Goad-OS signature in the bottom right corner.
+All four carry the Goad-OS signature in the bottom right corner.
 
-`wind` and `earth` ask wttr.in every 15 minutes, using the same
+`wind`, `earth` and `pines` ask wttr.in every 15 minutes, using the same
 `~/.config/amane/weather.conf` as the bar (`location=Chicago`; left out, wttr.in
-guesses from your IP address). To put the globe's marker on an exact spot, add
-`latitude=41.88` and `longitude=-87.63` lines there.
+guesses from your IP address). To put the globe's marker on an exact spot, or to
+time the sun and moon for one, add `latitude=41.88` and `longitude=-87.63` lines
+there.
 
 `goad-wall` stays out of the way of games. In Hyprland it stops drawing on any
 monitor that a fullscreen window covers, including a borderless window the size

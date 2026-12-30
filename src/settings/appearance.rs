@@ -20,9 +20,12 @@ use crate::ui;
 use crate::{BLUE_PALETTE, Palette, RED_PALETTE, label, palette};
 
 // the live designs, in the order the grid shows them
-const DESIGNS: [&str; 9] = [
-    "towers", "current", "emblem", "trench", "sonar", "swell", "rings", "wind", "earth",
+const DESIGNS: [&str; 10] = [
+    "towers", "current", "emblem", "trench", "sonar", "swell", "rings", "wind", "earth", "pines",
 ];
+// the moment the tiles are drawn at: an autumn sunset, so `pines` is not a picture of the night
+// whenever the thumbnails happen to be made
+const THUMB_DATE: &str = "1791671400";
 const THEMES: [(&str, &str); 2] = [
     ("default-blue", "Default Blue"),
     ("ragebait-red", "Ragebait Red"),
@@ -160,6 +163,9 @@ fn draw_thumbs() {
                         .arg(&temporary)
                         .args(["--design", design, "--theme", theme, "--size", &size])
                         .args(["--time", "40"]);
+                    if design == "pines" {
+                        command.args(["--date", THUMB_DATE]);
+                    }
                     let made = jobs::finish(&mut command, "goad-wall").is_ok()
                         && fs::rename(&temporary, &file).is_ok();
                     if !made {
