@@ -26,3 +26,7 @@ allow = [
     "LGPL-2.1-or-later",
     "LGPL-3.0-or-later",
 ]
+# egui's built-in fallback fonts, compiled into the Goad-OS apps.
+exceptions = [
+    { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
+]

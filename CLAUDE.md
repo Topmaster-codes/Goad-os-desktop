@@ -24,6 +24,16 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
 
 ## Layout
 
+- `goad-apps/` (a workspace member): the native apps `goad-calc` and
+  `goad-notepad`, one folder each under `src/bin/`, with the shared look and
+  window setup in `src/lib.rs`, `theme.rs` and `widgets.rs`. They use eframe/egui
+  on Wayland and wgpu, not Amane, which has no multi-line text editing, key
+  modifiers or shortcuts and fixes every window's app id to `amane`. The
+  calculator's parser (`expr.rs`) and the notepad's file handling (`document.rs`)
+  and search (`search.rs`) are tested without a window. `assets/` has one SVG
+  icon and `.desktop` entry per app, all named after its app id; a new app also
+  goes in `APPS` in `install.sh`, in CI, and, if it should float, in
+  `deep-current.lua`. Test the windows under headless Sway with lavapipe.
 - `src/settings/` (the settings menu, Super+I or `amane-shell settings`: the clock
   pill morphs into it, in the bar's window, like the weather page. `mod.rs` is the
   frame, one file per page, `controls.rs` the widgets, `jobs.rs` runs commands off
@@ -251,7 +261,7 @@ daemons: `cmd >>log 2>&1 &` then `disown`.
    755 vs 644, so sourced libraries stay non-executable and new executables need
    `chmod +x` before commit.
 3. **CI doesn't check most scripts.** It runs Rust fmt, check, clippy `-D warnings` and
-   `cargo test -p amane-shell -p goad-wall -p goad-config`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
+   `cargo test -p amane-shell -p goad-apps -p goad-wall -p goad-config`, a release build, plus `bash -n` on `install.sh`, `bundle.sh` and `greetd/greeter`,
    and `py_compile` of the two Python scripts only. Run `bash -n` on any script you touch.
 4. **Rofi:** the user runs plain `rofi` 2.1.2; a flag fixed the squash/stretch resize
    animation that 2.1.1 broke. Which flag is unconfirmed: both themes set

@@ -27,5 +27,5 @@ debug = false
 incremental = false
 
 [workspace]
-members = ["goad-config", "goad-wall"]
-default-members = [".", "goad-config", "goad-wall"]
+members = ["goad-apps", "goad-config", "goad-wall"]
+default-members = [".", "goad-apps", "goad-config", "goad-wall"]

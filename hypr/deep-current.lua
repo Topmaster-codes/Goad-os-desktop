@@ -79,6 +79,16 @@ if cursor_manifest then
     hl.env("HYPRCURSOR_THEME", cursor_theme)
 end
 
+-- The Goad-OS calculator floats over the tiles and opens from a calculator key.
+-- (The notepad, goad-notepad, tiles like any other window.)
+hl.window_rule({
+    name = "deep-current-calculator",
+    match = { class = "^goad-calc$" },
+    float = true,
+    center = true,
+})
+hl.bind("XF86Calculator", hl.dsp.exec_cmd([[sh -lc '"${XDG_BIN_HOME:-$HOME/.local/bin}/goad-calc"']]))
+
 -- Use the Qt 6 configuration tool for Qt applications.
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 

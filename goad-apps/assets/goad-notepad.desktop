@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Goad-OS Notepad
+GenericName=Text Editor
+Comment=Edit text files
+Exec=goad-notepad %F
+Icon=goad-notepad
+Terminal=false
+Categories=Utility;TextEditor;
+Keywords=notepad;text;editor;notes;
+MimeType=text/plain;text/markdown;text/x-log;text/csv;text/x-csrc;text/x-chdr;text/x-python;text/x-rust;text/x-shellscript;text/x-lua;application/json;application/toml;application/x-shellscript;application/xml;application/yaml;
+StartupWMClass=goad-notepad
