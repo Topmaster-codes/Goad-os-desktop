@@ -8,7 +8,7 @@ Rust, no video, and no raster images, so every design is as sharp as the screen.
 
 ```
 goad-wall                      follow the saved wallpaper choice, each output at its own refresh rate
-goad-wall --design swell       show one design everywhere (--theme default-blue|ragebait-red)
+goad-wall --design swell       show one design everywhere (--theme default-blue|ragebait-red|lambda-orange|purple-nebula)
 goad-wall --fps 30 --scale 0.5 cheaper: capped at 30 fps, drawn at half size and stretched
 goad-wall --msaa 4             smooth the towers' edges with 4 samples per pixel (default: off; --list-msaa)
 goad-wall --stats              print the frame rate of each output
@@ -28,7 +28,7 @@ A running daemon picks up changes there without a restart; `--fps`, `--scale` an
 
 - `design.rs` reads each design's geometry from the blue SVG (streamlines,
   contours, stars, crests, speckles) and turns it into line instances and shader
-  parameters. The red SVGs have identical geometry (a test checks it), so a
+  parameters. The other colors' SVGs have identical geometry (a test checks it), so a
   palette switch is all that separates the themes.
 - `shaders/*.wgsl` draw the design in the SVG's 1920x1080 space, "cover" scaled
   like the stills, with the animation as a function of time. Every period

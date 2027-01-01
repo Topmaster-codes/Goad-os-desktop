@@ -11,7 +11,7 @@ use crate::text::{Anchor, Slot, TextItem};
 
 const COMMON: &str = include_str!("shaders/common.wgsl");
 
-// The geometry is the same in blue and red, only the colours differ (see the test below), so one
+// The geometry is the same in every color, only the colours differ (see the test below), so one
 // copy of each source is enough. Colours come from the palette instead.
 const CURRENT_SVG: &str = include_str!("../../wallpapers/svg/goad-os-current-blue.svg");
 const TRENCH_SVG: &str = include_str!("../../wallpapers/svg/goad-os-trench-blue.svg");
@@ -618,7 +618,7 @@ mod tests {
     }
 
     #[test]
-    fn red_and_blue_sources_share_their_geometry() {
+    fn every_color_of_a_source_shares_its_geometry() {
         // the reason one copy of each source is embedded
         for (name, blue) in [
             ("current", CURRENT_SVG),
@@ -626,12 +626,18 @@ mod tests {
             ("swell", SWELL_SVG),
             ("sonar", SONAR_SVG),
         ] {
-            let red = std::fs::read_to_string(format!(
-                "{}/../wallpapers/svg/goad-os-{name}-red.svg",
-                env!("CARGO_MANIFEST_DIR")
-            ))
-            .unwrap();
-            assert_eq!(strip_colours(blue), strip_colours(&red), "{name}");
+            for colour in ["red", "orange", "purple"] {
+                let other = std::fs::read_to_string(format!(
+                    "{}/../wallpapers/svg/goad-os-{name}-{colour}.svg",
+                    env!("CARGO_MANIFEST_DIR")
+                ))
+                .unwrap();
+                assert_eq!(
+                    strip_colours(blue),
+                    strip_colours(&other),
+                    "{name} {colour}"
+                );
+            }
         }
     }
 

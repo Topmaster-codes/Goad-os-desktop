@@ -19,7 +19,7 @@ mod weather_scene;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -71,9 +71,45 @@ const RED_PALETTE: Palette = Palette {
     lo: Color::rgba(74, 16, 28, 209),
 };
 
-// Whether the saved theme is the red one. The Theme service keeps it current, so a
-// theme switch recolors the bar without restarting it.
-static RED: AtomicBool = AtomicBool::new(false);
+const ORANGE_PALETTE: Palette = Palette {
+    accent: Color::rgba(217, 107, 39, 255),
+    bright: Color::rgba(240, 138, 54, 255),
+    ink: Color::rgba(245, 233, 223, 255),
+    muted: Color::rgba(189, 169, 152, 255),
+    deep: Color::rgba(23, 25, 27, 255),
+    panel: Color::rgba(37, 41, 43, 214),
+    lo: Color::rgba(59, 42, 34, 209),
+};
+
+const PURPLE_PALETTE: Palette = Palette {
+    accent: Color::rgba(121, 40, 202, 255),
+    bright: Color::rgba(180, 76, 255, 255),
+    ink: Color::rgba(239, 228, 255, 255),
+    muted: Color::rgba(179, 155, 214, 255),
+    deep: Color::rgba(5, 5, 9, 255),
+    panel: Color::rgba(25, 11, 45, 214),
+    lo: Color::rgba(44, 14, 85, 209),
+};
+
+// Every theme: the id scripts/set-theme saves, its name and its colors. An id
+// that isn't here gets the first.
+const THEMES: [(&str, &str, Palette); 4] = [
+    ("default-blue", "Default Blue", BLUE_PALETTE),
+    ("ragebait-red", "Ragebait Red", RED_PALETTE),
+    ("lambda-orange", "Lambda Orange", ORANGE_PALETTE),
+    ("purple-nebula", "Purple Nebula", PURPLE_PALETTE),
+];
+
+fn theme_from_id(id: &str) -> usize {
+    THEMES
+        .iter()
+        .position(|(known, _, _)| *known == id.trim())
+        .unwrap_or(0)
+}
+
+// Which of THEMES is saved. The Theme service keeps it current, so a theme switch
+// recolors the bar without restarting it.
+static THEME: AtomicUsize = AtomicUsize::new(0);
 
 fn theme_file() -> Option<PathBuf> {
     let state_home = std::env::var_os("XDG_STATE_HOME")
@@ -85,10 +121,10 @@ fn theme_file() -> Option<PathBuf> {
     Some(state_home.join("amane/theme"))
 }
 
-fn saved_theme_is_red() -> bool {
+fn saved_theme() -> usize {
     theme_file()
         .and_then(|path| fs::read_to_string(path).ok())
-        .is_some_and(|theme| theme.trim() == "ragebait-red")
+        .map_or(0, |theme| theme_from_id(&theme))
 }
 
 // bar() reads this, which is what redraws it when the theme changes
@@ -96,7 +132,7 @@ struct Theme;
 
 impl Service for Theme {
     fn new() -> Self {
-        RED.store(saved_theme_is_red(), Ordering::Relaxed);
+        THEME.store(saved_theme(), Ordering::Relaxed);
         Self
     }
 
@@ -114,25 +150,21 @@ impl Service for Theme {
             return;
         };
         for () in amane::watch_file(name) {
-            let red = saved_theme_is_red();
-            if RED.swap(red, Ordering::Relaxed) != red {
+            let theme = saved_theme();
+            if THEME.swap(theme, Ordering::Relaxed) != theme {
                 drop(Self::write());
             }
         }
     }
 }
 
-fn theme_is_red() -> bool {
+fn theme_index() -> usize {
     drop(Theme::read());
-    RED.load(Ordering::Relaxed)
+    THEME.load(Ordering::Relaxed)
 }
 
 fn palette() -> Palette {
-    if RED.load(Ordering::Relaxed) {
-        RED_PALETTE
-    } else {
-        BLUE_PALETTE
-    }
+    THEMES[THEME.load(Ordering::Relaxed)].2
 }
 
 fn accent(alpha: u8) -> Color {

@@ -1,12 +1,13 @@
 # Goad-OS cursors
 
-Two themes, `goad-os-blue` and `goad-os-red`, each holding hyprcursor (Hyprland
+Four themes, `goad-os-blue`, `goad-os-red`, `goad-os-orange` and
+`goad-os-purple`, each holding hyprcursor (Hyprland
 and Wayland apps) and XCursor (XWayland apps, and apps that draw their own).
 
     python3 cursors/build.py      # build into ~/.local/share/icons, link ~/.icons
     hyprctl setcursor goad-os-blue 24
 
-`install.sh` does the build, and the theme picker switches between the two. The
+`install.sh` does the build, and the theme picker switches between them. The
 size comes from `HYPRCURSOR_SIZE` / `XCURSOR_SIZE`; 24 or more shows the detail.
 
 ## Switching with the theme picker

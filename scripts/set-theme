@@ -3,7 +3,7 @@
 # Save a theme and apply it. The theme picker (wallpaper-menu) and the settings
 # menu both switch themes through this.
 #
-#   set-theme default-blue | ragebait-red
+#   set-theme default-blue | ragebait-red | lambda-orange | purple-nebula
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,8 +30,16 @@ case "${1:-}" in
         switched='Switched to the ragebait red theme.'
         saved='The ragebait red theme was saved, but Mako could not be updated.'
         ;;
+    lambda-orange)
+        switched='Switched to the Lambda Orange theme.'
+        saved='The Lambda Orange theme was saved, but Mako could not be updated.'
+        ;;
+    purple-nebula)
+        switched='Switched to the Purple Nebula theme.'
+        saved='The Purple Nebula theme was saved, but Mako could not be updated.'
+        ;;
     *)
-        printf 'Usage: set-theme default-blue | ragebait-red\n' >&2
+        printf 'Usage: set-theme default-blue | ragebait-red | lambda-orange | purple-nebula\n' >&2
         exit 2
         ;;
 esac

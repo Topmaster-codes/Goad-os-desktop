@@ -17,7 +17,7 @@ use goad_config::Value;
 use super::{controls, jobs, prefs, say, say_error};
 use crate::bounce::{self, pressable};
 use crate::ui;
-use crate::{BLUE_PALETTE, Palette, RED_PALETTE, label, palette};
+use crate::{Palette, THEMES, label, palette};
 
 // the live designs, in the order the grid shows them
 const DESIGNS: [&str; 10] = [
@@ -26,10 +26,6 @@ const DESIGNS: [&str; 10] = [
 // the moment the tiles are drawn at: an autumn sunset, so `pines` is not a picture of the night
 // whenever the thumbnails happen to be made
 const THUMB_DATE: &str = "1791671400";
-const THEMES: [(&str, &str); 2] = [
-    ("default-blue", "Default Blue"),
-    ("ragebait-red", "Ragebait Red"),
-];
 const SIZES: [u32; 3] = [16, 24, 32];
 const THUMB: (u32, u32) = (288, 160);
 
@@ -42,7 +38,7 @@ struct Look {
     everywhere: String,
     single: HashMap<String, String>,
     // the pictures of the designs that are ready, in the theme they were asked for in
-    thumbs: HashMap<(bool, &'static str), PathBuf>,
+    thumbs: HashMap<(usize, &'static str), PathBuf>,
 }
 
 impl Service for Look {
@@ -129,8 +125,8 @@ fn draw_thumbs() {
     if DRAWING.swap(true, Ordering::AcqRel) {
         return;
     }
-    let red = crate::theme_is_red();
-    let theme = THEMES[usize::from(red)].0;
+    let chosen = crate::theme_index();
+    let theme = THEMES[chosen].0;
     let cache = std::env::var_os("XDG_CACHE_HOME")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
@@ -173,7 +169,7 @@ fn draw_thumbs() {
                         continue;
                     }
                 }
-                Look::write().thumbs.insert((red, design), file);
+                Look::write().thumbs.insert((chosen, design), file);
             }
         }
     }
@@ -307,12 +303,7 @@ fn emblem(of: Palette) -> Canvas {
 }
 
 fn theme_card(width: f32, index: usize, chosen: bool) -> Rectangle {
-    let (id, name) = THEMES[index];
-    let of = if index == 1 {
-        RED_PALETTE
-    } else {
-        BLUE_PALETTE
-    };
+    let (id, name, of) = THEMES[index];
     let swatch = |color: Color| -> Box<dyn Widget> {
         Box::new(
             Rectangle::new()
@@ -324,27 +315,15 @@ fn theme_card(width: f32, index: usize, chosen: bool) -> Rectangle {
         )
     };
     let key = ("settings-theme", index as u32);
-    let inside = Row::new(vec![
-        Box::new(emblem(of)),
-        Box::new(
-            Rectangle::new()
-                .width(width - 24.0 - 34.0 - 24.0 - 48.0)
-                .height(30.0)
-                .align_child(Start, Center)
-                .child(label(name, 12.0, of.ink).weight(Weight::SemiBold)),
-        ),
-        Box::new(
-            Rectangle::new()
-                .width(48.0)
-                .height(30.0)
-                .align_child(End, Center)
-                .child(
-                    Row::new(vec![swatch(of.deep), swatch(of.accent), swatch(of.bright)]).gap(6.0),
-                ),
-        ),
+    // the name with the theme's colors under it, so that all the cards fit in one row
+    let words = Column::new(vec![
+        Box::new(label(name, 12.0, of.ink).weight(Weight::SemiBold)),
+        Box::new(Row::new(vec![swatch(of.deep), swatch(of.accent), swatch(of.bright)]).gap(6.0)),
     ])
-    .gap(12.0)
-    .align(Center);
+    .gap(5.0);
+    let inside = Row::new(vec![Box::new(emblem(of)), Box::new(words)])
+        .gap(12.0)
+        .align(Center);
     let edge = if chosen {
         of.bright
     } else {
@@ -364,7 +343,7 @@ fn theme_card(width: f32, index: usize, chosen: bool) -> Rectangle {
             bottom: 0.0,
             left: 12.0,
         })
-        .align_child(Center, Center)
+        .align_child(Start, Center)
         .child(inside);
     pressable(card, key, 0.015, move || set_theme(id))
 }
@@ -442,7 +421,7 @@ fn more_tile(width: f32) -> Rectangle {
 }
 
 pub fn body(width: f32) -> Vec<Box<dyn Widget>> {
-    let red = crate::theme_is_red();
+    let theme = crate::theme_index();
     let (monitors, target, shown, thumbs) = {
         let look = Look::read();
         let shown = match &look.target {
@@ -452,20 +431,18 @@ pub fn body(width: f32) -> Vec<Box<dyn Widget>> {
         };
         let thumbs: Vec<Option<PathBuf>> = DESIGNS
             .iter()
-            .map(|design| look.thumbs.get(&(red, *design)).cloned())
+            .map(|design| look.thumbs.get(&(theme, *design)).cloned())
             .collect();
         (look.monitors.clone(), look.target.clone(), shown, thumbs)
     };
 
     let mut parts: Vec<Box<dyn Widget>> = vec![controls::caption("Theme")];
-    let card = (width - 10.0) / 2.0;
-    parts.push(Box::new(
-        Row::new(vec![
-            Box::new(theme_card(card, 0, !red)),
-            Box::new(theme_card(card, 1, red)),
-        ])
-        .gap(10.0),
-    ));
+    let gaps = (THEMES.len() - 1) as f32 * 8.0;
+    let card = (width - gaps) / THEMES.len() as f32;
+    let cards: Vec<Box<dyn Widget>> = (0..THEMES.len())
+        .map(|index| Box::new(theme_card(card, index, index == theme)) as Box<dyn Widget>)
+        .collect();
+    parts.push(Box::new(Row::new(cards).gap(8.0)));
 
     parts.push(controls::caption("Wallpaper"));
     if monitors.len() > 1 {

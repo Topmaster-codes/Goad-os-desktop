@@ -1,0 +1,20 @@
+# Goad-OS Lambda Orange, light mode for HyprFM's Dark Mode switch.
+[colors]
+base    = "#faf1ea"
+mantle  = "#f3e4d8"
+crust   = "#e8d3c2"
+surface = "#fff9f5"
+overlay = "#c9956f"
+text    = "#25292b"
+subtext = "#4a4f52"
+muted   = "#7a5a48"
+accent  = "#a84720"
+success = "#48663a"
+warning = "#7a560e"
+error   = "#b0341f"
+
+[terminal]
+palette = [
+    "#4a4f52", "#b0341f", "#48663a", "#7a560e", "#a84720", "#8c4a3c", "#8a4a2a", "#25292b",
+    "#7a5a48", "#b9561b", "#567a45", "#8f6714", "#b9561b", "#a45a49", "#9e5a36", "#17191b",
+]

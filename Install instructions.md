@@ -77,10 +77,11 @@ The reset button beside a setting hands it back to your own files.
 Press `Super+W` to open the wallpaper and theme picker. It can apply one image
 or video to all monitors or choose a monitor and assign it its own image or
 video from `~/Pictures/wallpapers`. The installer puts six Goad-OS wallpapers
-there, each in blue and in red. Until you pick a wallpaper, the Goad-OS emblem in
+there, each in blue, red, orange and purple. Until you pick a wallpaper, the Goad-OS emblem in
 your theme's color is shown. Per-monitor assignments and the all-monitor
-fallback are restored at login. The picker also switches the Rofi menus between
-Default Blue and Ragebait Red; the theme updates the Amane bar, Mako
+fallback are restored at login. The picker also switches between four themes:
+Default Blue, Ragebait Red, Lambda Orange and Purple Nebula. The theme updates
+the Amane bar, Rofi menus, Mako
 notifications, Kitty, HyprFM, Qt apps, the lock screen and window borders.
 Fastfetch follows the Kitty colors. Qt apps that are already open change when
 you restart them. HyprFM and Qt keep the theme file names `amane-teal` and
@@ -108,7 +109,7 @@ program, draws each design as a Vulkan shader straight onto the desktop, so
 there is no video file, no decoder and no bitrate to worry about. They are all
 vector art or computed by the shaders, so they are sharp on any monitor. Six are
 the same designs as the still wallpapers (`wallpapers/svg`), and all follow the theme, so
-switching between Default Blue and Ragebait Red fades the colors. They can be
+switching themes fades the colors. They can be
 mixed with images and videos across monitors, and the choice is saved as
 `live:<design>` in the same files as any other wallpaper.
 
@@ -218,8 +219,8 @@ two halves. Run `goad-os help` for the list.
 Click the weather in the center menu and the same menu stretches into a large
 weather view: current conditions, wind, humidity, rain, pressure, visibility and
 UV, the next 24 hours, three days, sunrise, sunset and the moon. Behind it the
-weather is drawn flat in your theme's colors (`Super+W` picks blue or red): the
-sun or moon, clouds, stars, lightning, snow, fog and dark blue or red rain, which
+weather is drawn flat in your theme's colors (`Super+W` picks the theme): the
+sun or moon, clouds, stars, lightning, snow, fog and rain in the theme's color, which
 gets heavier or lighter with the conditions. In front, a few hundred particles are
 simulated on the GPU: rain splashes on the boxes, runs along them, down their
 sides and off; snow drifts and settles on them; and in dry weather small motes
@@ -337,7 +338,7 @@ Every user config file the installer replaces or edits is backed up under
 ## Login screen (greetd + tuigreet)
 
 The optional themed greeter has Matrix rain, a gradient Goad-OS logo, a short
-decrypt intro and the blue or red Deep Current palette. It needs `greetd` and
+decrypt intro, all in your theme's colors. It needs `greetd` and
 `greetd-tuigreet` 0.11 or newer:
 
 ```sh

@@ -37,7 +37,7 @@ usage: goad-wall [options]
   --msaa N         smooth the edges of the towers with 2, 4 or 8 samples per pixel (default 1: off)
   --list-msaa      print the --msaa values this gpu can draw with
   --design NAME    show this design on every output instead of the saved choice
-  --theme ID       with --design: default-blue or ragebait-red
+  --theme ID       with --design: default-blue, ragebait-red, lambda-orange or purple-nebula
   --stay           keep running while no output has a live wallpaper
   --stats          print the frame rate of each output every two seconds
   --list           print the design names
@@ -47,7 +47,7 @@ usage: goad-wall [options]
 
 Without --design it follows the files in ~/.local/state/amane: a wallpaper saved as live:NAME
 (emblem, current, trench, sonar, swell, rings, towers, wind, earth or pines) is drawn, and the
-theme picks blue or red. towers follows how much data is stored; wind, earth and pines ask
+theme picks the colors. towers follows how much data is stored; wind, earth and pines ask
 wttr.in for the weather where you are (~/.config/amane/weather.conf), and pines also follows the
 sun, the moon and the season there. --weather takes a wttr.in condition code (113 clear, 302
 rain, 338 heavy snow, 389 thunder, 248 fog). --fps, --scale and --msaa override what

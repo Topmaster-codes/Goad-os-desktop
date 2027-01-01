@@ -40,26 +40,29 @@ fi
 
 if (( ! direct )); then
 current_theme="$(read_state "$THEME_STATE")"
-if [[ "$current_theme" == "ragebait-red" ]]; then
-    blue_label="Theme: Default Blue"
-    red_label="Theme: Ragebait Red (current)"
-else
-    blue_label="Theme: Default Blue (current)"
-    red_label="Theme: Ragebait Red"
-fi
+theme_ids=(default-blue ragebait-red lambda-orange purple-nebula)
+theme_names=('Default Blue' 'Ragebait Red' 'Lambda Orange' 'Purple Nebula')
+# an unknown or missing id means the default blue
+[[ " ${theme_ids[*]} " == *" $current_theme "* ]] || current_theme=default-blue
+theme_labels=()
+for theme_index in "${!theme_ids[@]}"; do
+    entry="Theme: ${theme_names[theme_index]}"
+    [[ "${theme_ids[theme_index]}" != "$current_theme" ]] || entry+=' (current)'
+    theme_labels+=("$entry")
+done
 
-choice="$(printf '%s\n' "Wallpaper: All monitors" "Wallpaper: One monitor" "$blue_label" "$red_label" \
+choice="$(printf '%s\n' "Wallpaper: All monitors" "Wallpaper: One monitor" "${theme_labels[@]}" \
     | "$SCRIPT_DIR/rofi-single" -dmenu -format s -p "Wallpaper & theme" -l 6 || true)"
 [[ -n "$choice" ]] || exit 0
 
 case "$choice" in
-    "Theme: Default Blue"|"Theme: Default Blue (current)")
-        "$SCRIPT_DIR/set-theme" default-blue || exit 1
-        exec "$SCRIPT_DIR/wallpaper-menu"
-        ;;
-    "Theme: Ragebait Red"|"Theme: Ragebait Red (current)")
-        "$SCRIPT_DIR/set-theme" ragebait-red || exit 1
-        exec "$SCRIPT_DIR/wallpaper-menu"
+    "Theme: "*)
+        for theme_index in "${!theme_labels[@]}"; do
+            [[ "${theme_labels[theme_index]}" == "$choice" ]] || continue
+            "$SCRIPT_DIR/set-theme" "${theme_ids[theme_index]}" || exit 1
+            exec "$SCRIPT_DIR/wallpaper-menu"
+        done
+        exit 0
         ;;
     "Wallpaper: All monitors") target_monitor='' ;;
     "Wallpaper: One monitor")

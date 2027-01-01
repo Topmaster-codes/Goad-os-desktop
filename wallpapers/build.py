@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draws the Goad-OS wallpapers, in blue and red, as WebP files next to this one.
+"""Draws the Goad-OS wallpapers, in every theme's color, as WebP files next to this one.
 
 Each design is an SVG written here, 1920x1080, rendered at 2560x1440. Needs
 Playwright with Chromium, Pillow and the JetBrains Mono Nerd Font.
@@ -25,6 +25,12 @@ THEMES = {
     "red": {"accent": "#c42345", "bright": "#ff8094", "mantle": "#481520",
             "base": "#260b0f", "deep": "#150609", "ink": "#f5e1e4", "muted": "#d9909c",
             "logo": ("#fff3f4", "#ff9aaa")},
+    "orange": {"accent": "#d96b27", "bright": "#f08a36", "mantle": "#4c2c1d",
+               "base": "#25292b", "deep": "#17191b", "ink": "#f5e9df", "muted": "#bda998",
+               "logo": ("#fff5ec", "#f9b274")},
+    "purple": {"accent": "#7928ca", "bright": "#b44cff", "mantle": "#431078",
+               "base": "#190b2d", "deep": "#050509", "ink": "#efe4ff", "muted": "#b39bd6",
+               "logo": ("#faf5ff", "#d3a0ff")},
 }
 FLOOR = "#04080a"
 

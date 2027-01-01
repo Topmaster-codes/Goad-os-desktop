@@ -48,7 +48,11 @@ default_wallpaper() {
     if [[ -r "$config" ]] && grep -Eq '^[[:space:]]*(wallpaper|preload)([[:space:]]*[={]|[[:space:]]*$)' "$config"; then
         return 0
     fi
-    [[ "$(read_state "$state/theme")" != ragebait-red ]] || colour=red
+    case "$(read_state "$state/theme")" in
+        ragebait-red) colour=red ;;
+        lambda-orange) colour=orange ;;
+        purple-nebula) colour=purple ;;
+    esac
     file="$HOME/Pictures/wallpapers/goad-os-emblem-$colour.webp"
     [[ ! -f "$file" ]] || printf '%s' "$file"
 }

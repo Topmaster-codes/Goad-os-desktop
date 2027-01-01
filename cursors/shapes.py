@@ -29,6 +29,18 @@ PALETTES = {
         "mantle": "#481520", "surface": "#581a28", "accent": "#c42345",
         "bright": "#ff8094", "ink": "#f5e1e4",
     },
+    "goad-os-orange": {
+        "label": "Goad-OS Lambda Orange",
+        "void": "#0c0d0e", "deep": "#17191b", "base": "#25292b",
+        "mantle": "#34393c", "surface": "#42484b", "accent": "#d96b27",
+        "bright": "#f08a36", "ink": "#f5e9df",
+    },
+    "goad-os-purple": {
+        "label": "Goad-OS Purple Nebula",
+        "void": "#050509", "deep": "#0e0719", "base": "#190b2d",
+        "mantle": "#2a1150", "surface": "#431078", "accent": "#7928ca",
+        "bright": "#b44cff", "ink": "#efe4ff",
+    },
 }
 
 # fill gradient (upper left, lower right), rim gradient, facet shade

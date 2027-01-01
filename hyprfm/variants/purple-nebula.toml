@@ -1,0 +1,20 @@
+# Goad-OS Purple Nebula. Terminal colors match kitty/themes/purple-nebula.conf.
+[colors]
+base    = "#190b2d"
+mantle  = "#2a1150"
+crust   = "#0b0616"
+surface = "#431078"
+overlay = "#7928ca"
+text    = "#efe4ff"
+subtext = "#d9cdef"
+muted   = "#b39bd6"
+accent  = "#7928ca"
+success = "#7fc7a8"
+warning = "#d9b56b"
+error   = "#e5618f"
+
+[terminal]
+palette = [
+    "#0f0820", "#e5618f", "#7fc7a8", "#d9b56b", "#9655e6", "#c26be0", "#7d8be0", "#d9cdef",
+    "#4a3370", "#b44cff", "#a6e3c7", "#f0d295", "#b44cff", "#e19bf5", "#a6b2f5", "#faf5ff",
+]

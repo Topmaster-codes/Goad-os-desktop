@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The two Goad-OS palettes, read from the theme picker's state file and
+//! The Goad-OS palettes, read from the theme picker's state file and
 //! followed while an app is open.
 
 use std::path::{Path, PathBuf};
@@ -16,6 +16,8 @@ const FONT: &str = "JetBrainsMono Nerd Font";
 pub enum Theme {
     Blue,
     Red,
+    Orange,
+    Purple,
 }
 
 #[derive(Clone, Copy)]
@@ -36,12 +38,13 @@ const fn rgb(hex: u32) -> Color32 {
 }
 
 impl Theme {
-    /// the same rule as the bar: anything but the red id is blue
+    /// the same rule as the bar: an id it doesn't know is blue
     pub fn from_id(id: &str) -> Self {
-        if id.trim() == "ragebait-red" {
-            Self::Red
-        } else {
-            Self::Blue
+        match id.trim() {
+            "ragebait-red" => Self::Red,
+            "lambda-orange" => Self::Orange,
+            "purple-nebula" => Self::Purple,
+            _ => Self::Blue,
         }
     }
 
@@ -66,6 +69,26 @@ impl Theme {
                 bright: rgb(0xff8094),
                 ink: rgb(0xf5e1e4),
                 muted: rgb(0xd9909c),
+            },
+            Self::Orange => Palette {
+                deep: rgb(0x17191b),
+                base: rgb(0x25292b),
+                mantle: rgb(0x34393c),
+                surface: rgb(0x42484b),
+                accent: rgb(0xd96b27),
+                bright: rgb(0xf08a36),
+                ink: rgb(0xf5e9df),
+                muted: rgb(0xbda998),
+            },
+            Self::Purple => Palette {
+                deep: rgb(0x050509),
+                base: rgb(0x190b2d),
+                mantle: rgb(0x2a1150),
+                surface: rgb(0x431078),
+                accent: rgb(0x7928ca),
+                bright: rgb(0xb44cff),
+                ink: rgb(0xefe4ff),
+                muted: rgb(0xb39bd6),
             },
         }
     }
@@ -269,9 +292,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_red_id_is_red() {
+    fn each_id_has_its_theme() {
         assert_eq!(Theme::from_id("ragebait-red\n"), Theme::Red);
         assert_eq!(Theme::from_id("default-blue"), Theme::Blue);
+        assert_eq!(Theme::from_id("lambda-orange\n"), Theme::Orange);
+        assert_eq!(Theme::from_id("purple-nebula"), Theme::Purple);
         assert_eq!(Theme::from_id(""), Theme::Blue);
         assert_eq!(Theme::from_id("something-else"), Theme::Blue);
     }

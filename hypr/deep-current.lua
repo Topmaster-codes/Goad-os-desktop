@@ -28,20 +28,23 @@ end
 -- soft halo, where the bar and its menus have brackets. Colors follow the theme
 -- picker. This loads after looks.lua, so these override it. Delete this block to
 -- use your own.
-local border_active = "rgba(1e7a9899)"
-local border_inactive = "rgba(1e7a9847)"
-local glow = 0x471e7a98
-local cursor_theme = "goad-os-blue"
+-- border color, glow color and cursor theme of each theme
+local themes = {
+    ["default-blue"] = { "1e7a98", 0x471e7a98, "goad-os-blue" },
+    ["ragebait-red"] = { "c42345", 0x47c42345, "goad-os-red" },
+    ["lambda-orange"] = { "d96b27", 0x47d96b27, "goad-os-orange" },
+    ["purple-nebula"] = { "7928ca", 0x477928ca, "goad-os-purple" },
+}
+local theme = themes["default-blue"]
 local theme_state = io.open(state_home .. "/amane/theme", "r")
 if theme_state then
-    if theme_state:read("*l") == "ragebait-red" then
-        border_active = "rgba(c4234599)"
-        border_inactive = "rgba(c4234547)"
-        glow = 0x47c42345
-        cursor_theme = "goad-os-red"
-    end
+    theme = themes[theme_state:read("*l")] or theme
     theme_state:close()
 end
+local border_active = "rgba(" .. theme[1] .. "99)"
+local border_inactive = "rgba(" .. theme[1] .. "47)"
+local glow = theme[2]
+local cursor_theme = theme[3]
 hl.config({
     general = {
         border_size = 1,

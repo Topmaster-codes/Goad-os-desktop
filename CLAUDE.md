@@ -93,15 +93,15 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   (`slim`) under the weather page, which the user found crowded. `edge.glsl` must
   not contain the word `time`, or Amane redraws the bar without end; the weather
   glass shader reads the glow from `values[11]`.
-- `src/main.rs`: the rest of the bar. `Palette` (blue/red), `Service` structs (clock,
+- `src/main.rs`: the rest of the bar. `Palette` and `THEMES`, `Service` structs (clock,
   CPU/RAM, networkd, power daemon), chips and panels, `bar()`,
   `main()`. Buttons run scripts through `launch_amane_script(name)`: audio-device-menu,
   network-manager-menu, power-profile-menu, power-menu, monitor-manager-menu.
 - `scripts/` (installed to `~/.config/amane/scripts`; bash, except the Python
   `audio-applications`, `google-calendar-sync` and `x11-cursor-refresh`):
   - `rofi-single`: every menu goes through it. Picks `rofi-wayland`, else `rofi`;
-    flock single-instance lock; chooses `rofi/amane.rasi` or `amane-red.rasi` from the
-    saved theme.
+    flock single-instance lock; chooses `rofi/amane.rasi` or `amane-<colour>.rasi` from
+    the saved theme.
   - `rofi-dismiss`: run by the bar on clicks (`dismiss_rofi` in `src/main.rs`, and
     before `launch_amane_script`). It sends SIGTERM, so a waiting script sees exit
     143, not Escape's 1. A menu that reopens its parent on cancel must exit on 143.
@@ -135,8 +135,12 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   profile, Super+W wallpaper), starts `start-amane-services`. Uses the Hyprland 0.55+
   Lua API (`hl.*`).
 - Themes: `rofi/amane*.rasi`, `mako*.conf`, `kitty/themes/*`, `hyprfm/variants/*`
-  (dark and light), `qt/*` (Qt 5 and 6 share one file) and `hyprlock/*`, each in a blue
-  and a red variant. `apply-theme` copies the HyprFM, Qt and hyprlock ones over fixed
+  (dark and light), `qt/*` (Qt 5 and 6 share one file) and `hyprlock/*`, one per theme:
+  `default-blue`, `ragebait-red`, `lambda-orange`, `purple-nebula` (file suffixes `blue`,
+  `red`, `orange`, `purple`). A new theme is added in `THEMES` (`src/main.rs`),
+  `goad-wall/src/palette.rs`, `goad-apps/src/theme.rs`, `set-theme`, `apply-theme`,
+  `rofi-single`, `wallpaper-menu`, `wallpaper-lib`, `deep-current.lua`, `greeter`,
+  `install.sh`, `cursors/shapes.py` and `wallpapers/build.py`, plus the files above. `apply-theme` copies the HyprFM, Qt and hyprlock ones over fixed
   names (`amane-teal*`, `~/.config/hypr/amane-lock-theme.conf`). Window borders are set
   in `deep-current.lua`; `wallpaper-menu` runs `hyprctl reload` to apply them.
   Fastfetch uses ANSI slots, so it follows Kitty.
@@ -154,7 +158,7 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   (SVG) or shader-drawn graphics, no raster images. They run on one `wlr-layer-shell` background
   surface per output. It is not video and must stay Rust (the user said so
   twice). See `goad-wall/README.md`. `design.rs` reads geometry from the blue SVGs
-  (`include_str!`; red is identical, a test checks it), `shaders/` has one file per
+  (`include_str!`; the other colors are identical, a test checks it), `shaders/` has one file per
   design plus `common.wgsl` (the `Globals` layout is repeated in `gpu.rs`), and a
   test compiles every shader with naga. Animation periods must divide 600 s: the
   daemon passes time modulo 600. `hypr.rs` stops an output completely while a
@@ -165,7 +169,7 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   the daemon exits by itself when nothing live is left. The `goad-wall` layer
   rule in `deep-current.lua` needs `no_anim`. Test with `--snapshot` under
   lavapipe, or the daemon under headless Sway.
-- `wallpapers/`: six designs in blue and red (`emblem`, `current`, `trench`, `sonar`,
+- `wallpapers/`: six designs in every theme's color (`emblem`, `current`, `trench`, `sonar`,
   `swell`, and `rings` from the mockup), 2560x1440 WebP drawn by `build.py` (SVG
   rendered with Playwright; rerun it rather than editing images; `svg/` holds the
   vector sources, rewritten by `build.py --svg wallpapers/svg`, and `install.sh` ignores it). `install.sh` copies
@@ -178,7 +182,11 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `164c58`/`581a28`, accent `1e7a98`/`c42345`, bright `62b7c9`/`ff8094`, ink
   `d8edf1`/`f5e1e4`, muted `84b1bc`/`d9909c`. The full set is at the top of the Discord
   themes in `vencordandotherdiscordclients-themes/`.
-- `cursors/`: the cursor themes `goad-os-blue` and `goad-os-red`. `shapes.py` holds
+  Lambda Orange: base `25292b`, mantle `34393c`, surface `42484b`, accent `d96b27`,
+  bright `f08a36`, ink `f5e9df`, muted `bda998`; rust `a84720` is its second accent.
+  Purple Nebula: deep `050509`, base `190b2d`, mantle `2a1150`, surface `431078`,
+  accent `7928ca`, bright `b44cff`, ink `efe4ff`, muted `b39bd6`.
+- `cursors/`: the cursor themes `goad-os-<colour>`, one per theme. `shapes.py` holds
   the palettes, geometry and animation, `build.py` writes hyprcursor and XCursor
   into one folder per theme (`~/.local/share/icons`, linked from `~/.icons` because
   not every libXcursor searches the former). Only the source is in git; `install.sh`

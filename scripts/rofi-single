@@ -21,12 +21,19 @@ CONFIG_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 THEME="$CONFIG_DIR/rofi/amane.rasi"
 COLOUR=blue
 THEME_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/amane/theme"
-if [[ -r "$THEME_STATE" ]] && [[ "$(<"$THEME_STATE")" == "ragebait-red" ]]; then
-    RED_THEME="$CONFIG_DIR/rofi/amane-red.rasi"
-    if [[ -r "$RED_THEME" ]]; then
-        THEME="$RED_THEME"
-        COLOUR=red
-    fi
+theme=''
+if [[ -r "$THEME_STATE" ]]; then
+    IFS= read -r theme <"$THEME_STATE" || true
+fi
+case "$theme" in
+    ragebait-red) wanted=red ;;
+    lambda-orange) wanted=orange ;;
+    purple-nebula) wanted=purple ;;
+    *) wanted='' ;;
+esac
+if [[ -n "$wanted" && -r "$CONFIG_DIR/rofi/amane-$wanted.rasi" ]]; then
+    THEME="$CONFIG_DIR/rofi/amane-$wanted.rasi"
+    COLOUR="$wanted"
 fi
 
 # The themes' pictures. Rofi only finds one by its full path, so they are named
