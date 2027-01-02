@@ -185,6 +185,14 @@ impl World {
         self.phase = (self.phase + roll * (0.12 + 0.012 * wind.kmh) * seconds).rem_euclid(TAU);
     }
 
+    /// Puts a camera that has not started yet straight over home, without the way in.
+    pub fn arrive(&mut self) {
+        if self.camera.is_none() {
+            let (latitude, longitude) = Self::home(&self.feed.readings());
+            self.camera = Some((latitude, longitude, 1.0));
+        }
+    }
+
     /// For a single picture: as if it had all been running for `seconds`.
     pub fn settle(&mut self, seconds: f32, unix: f64) {
         let readings = self.feed.readings();
@@ -249,6 +257,8 @@ impl World {
                 for (row, v) in params.iter_mut().zip(axes) {
                     *row = [v[0], v[1], v[2], 0.0];
                 }
+                // the debris in place and every crack open (intro.rs holds these back)
+                params[3] = [1.0, 1.0, 0.0, 0.0];
             }
             Design::Pines => {
                 let wind = self.wind.unwrap_or(BREEZE);

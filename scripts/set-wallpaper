@@ -80,6 +80,11 @@ if wallpaper_is_live "$selected"; then
         mpvpaper_stop_all
         live_state="$WALLPAPER_STATE"
     fi
+    # picking the hidden wallpaper plays the way into it; goad-wall takes this note, so a
+    # login, which starts the daemon without it, does not
+    if [[ "$selected" == live:shattered ]]; then
+        save_state "$STATE_DIR/intro" "${target_monitor:-*}" || true
+    fi
     if ! save_state "$live_state" "$selected"; then
         notify "The live wallpaper could not be saved. Check permissions for $STATE_DIR."
         exit 1

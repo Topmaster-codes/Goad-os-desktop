@@ -9,6 +9,7 @@ mod feed;
 mod globe;
 mod gpu;
 mod hypr;
+mod intro;
 mod live;
 mod pacing;
 mod palette;
@@ -263,12 +264,26 @@ fn snapshot(args: &Args, file: &str) -> Result<(), String> {
             .ok_or(format!("--date wants seconds since 1970, not {text:?}"))?,
     };
     world.settle(time, date);
-    let live = world.params(design, time);
+    // not in the help, like the wallpaper it leads to: one frame of the intro, this many seconds in
+    let intro = match args.value("--intro") {
+        None => None,
+        Some(text) => Some(
+            text.parse::<f32>()
+                .ok()
+                .filter(|t| (0.0..=intro::LENGTH).contains(t))
+                .ok_or(format!("--intro wants seconds, not {text:?}"))?,
+        ),
+    };
+    let design = intro.map_or(design, intro::design);
+    let mut live = world.params(design, time);
+    if let (Some(at), Some(params)) = (intro, &mut live) {
+        intro::apply(params, at);
+    }
 
     let mut gpu = gpu::Gpu::new(&vulkan(), None)?;
     gpu.set_msaa(msaa(args)?.unwrap_or(1));
     let palette = Palette::from_theme(&theme);
-    let rgba = gpu.snapshot(design, size, time, &palette, live.as_ref());
+    let rgba = gpu.snapshot(design, size, time, &palette, live.as_ref(), intro.is_some());
 
     let out = File::create(file).map_err(|e| format!("cannot write {file}: {e}"))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(out), size.0, size.1);

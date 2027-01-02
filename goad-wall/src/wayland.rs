@@ -52,6 +52,7 @@ use crate::egg::{self, Combo};
 use crate::feed::Feed;
 use crate::gpu::{Canvas, Gpu};
 use crate::hypr::{self, Events, Hypr};
+use crate::intro::{self, Cue, Intro};
 use crate::live::World;
 use crate::pacing::{self, Limiter};
 use crate::palette::Palette;
@@ -59,6 +60,8 @@ use crate::state::{self, Selection};
 
 // the compositor counts a fractional scale in 120ths
 const DENOMINATOR: f32 = 120.0;
+// how long outputs have to take up a request for the intro
+const CUE_LASTS: Duration = Duration::from_secs(5);
 // how long a new theme takes to fade in
 const FADE: Duration = Duration::from_millis(800);
 // a look at Hyprland even when it said nothing, in case an event was missed
@@ -122,6 +125,9 @@ struct Out {
     frames: u32,
     // where the surface takes clicks; nowhere, nearly always
     input: Vec<[i32; 4]>,
+    // the way into the hidden wallpaper, while it plays, and the last note it answered
+    intro: Option<Intro>,
+    cue: u64,
 }
 
 /// A seat's pointer, and the means to give it the desktop's own cursor.
@@ -178,6 +184,9 @@ struct App {
     pointers: Vec<Pointer>,
     // clicks so far, and the output they were on
     combo: (u64, Combo),
+    // the last time the intro was asked for, and its number
+    cue: Option<(Cue, Instant)>,
+    cues: u64,
 
     options: Options,
     // from settings.toml; the options given on the command line win over it
@@ -258,6 +267,8 @@ pub fn run(options: Options) -> Result<(), String> {
         cursor_shapes: CursorShapeManager::bind(&globals, &qh).ok(),
         pointers: Vec::new(),
         combo: (0, Combo::default()),
+        cue: None,
+        cues: 0,
         options,
         settings: goad_config::load().wallpaper,
         start: Instant::now(),
@@ -285,6 +296,7 @@ pub fn run(options: Options) -> Result<(), String> {
         .insert(handle.clone())
         .map_err(|e| format!("could not watch the wayland socket: {e}"))?;
     app.watch_state();
+    app.take_cue();
     app.connect_events();
     app.refresh_cover();
     app.start_safety_poll();
@@ -369,6 +381,7 @@ impl App {
         }
         self.refresh_settings();
         self.world.check_location();
+        self.take_cue();
         let selection = Selection::read(&self.state_dir);
         if selection == self.selection {
             return;
@@ -583,7 +596,14 @@ impl App {
             }
         }
 
-        let designs: Vec<Design> = wanted.iter().map(|w| w.2).collect();
+        let mut designs: Vec<Design> = wanted.iter().map(|w| w.2).collect();
+        // the intro starts from the earth, which wants to know where home is
+        if wanted
+            .iter()
+            .any(|w| w.2 == Design::Shattered && self.cued(&w.1))
+        {
+            designs.push(Design::Earth);
+        }
         self.world.want(&designs);
 
         // the ones that are no longer wanted
@@ -606,6 +626,8 @@ impl App {
                     if self.outs[i].design != design {
                         self.outs[i].design = design;
                         self.outs[i].canvas = None;
+                        self.outs[i].intro = None;
+                        self.start_cued(i);
                         let id = self.outs[i].id;
                         self.redraw_now(id);
                     }
@@ -617,6 +639,48 @@ impl App {
         for i in 0..self.outs.len() {
             self.update_input(i);
         }
+    }
+
+    // ---- the intro -----------------------------------------------------------------------
+
+    // has the intro been asked for, just now
+    fn take_cue(&mut self) {
+        if self.options.forced.is_some() {
+            return;
+        }
+        if let Some(cue) = Cue::take(&self.state_dir) {
+            self.ask_intro(cue);
+        }
+    }
+
+    fn ask_intro(&mut self, cue: Cue) {
+        self.cue = Some((cue, Instant::now()));
+        self.cues += 1;
+        // outputs already showing it begin again; the others when they switch to it
+        for i in 0..self.outs.len() {
+            if self.start_cued(i) {
+                let id = self.outs[i].id;
+                self.redraw_now(id);
+            }
+        }
+    }
+
+    // outputs can take a moment to switch over or to appear
+    fn cued(&self, output: &str) -> bool {
+        self.cue
+            .as_ref()
+            .is_some_and(|(cue, at)| at.elapsed() < CUE_LASTS && cue.covers(output))
+    }
+
+    /// Begins the intro on an output that shows the hidden wallpaper and was asked to.
+    fn start_cued(&mut self, i: usize) -> bool {
+        let out = &self.outs[i];
+        if out.design != Design::Shattered || out.cue == self.cues || !self.cued(&out.name) {
+            return false;
+        }
+        self.outs[i].intro = Some(Intro::default());
+        self.outs[i].cue = self.cues;
+        true
     }
 
     // ---- clicks --------------------------------------------------------------------------
@@ -677,7 +741,8 @@ impl App {
 
     // remember it, and show it where the earth was
     fn reveal(&mut self, output: &str) {
-        let chosen = if self.selection.has_own(output) {
+        let own = self.selection.has_own(output);
+        let chosen = if own {
             self.state_dir.join("wallpapers-by-monitor").join(output)
         } else {
             self.state_dir.join("wallpaper")
@@ -689,6 +754,7 @@ impl App {
             eprintln!("goad-wall: could not save the unlocked wallpaper: {e}");
             return;
         }
+        self.ask_intro(Cue::new(own.then_some(output)));
         self.schedule_refresh();
     }
 
@@ -767,7 +833,10 @@ impl App {
             timer: None,
             frames: 0,
             input: Vec::new(),
+            intro: None,
+            cue: 0,
         });
+        self.start_cued(self.outs.len() - 1);
     }
 
     fn gpu_surface(
@@ -866,6 +935,17 @@ impl App {
         }
 
         let palette = self.palette_at(now);
+        if self.outs[i].intro.is_some() {
+            self.world.arrive();
+        }
+        let at = self.outs[i]
+            .intro
+            .as_mut()
+            .map(|intro| intro.advance(now))
+            .filter(|at| *at < intro::LENGTH);
+        if at.is_none() {
+            self.outs[i].intro = None;
+        }
         let time = pacing::loop_time(now.saturating_duration_since(self.start));
         let unix = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -885,8 +965,16 @@ impl App {
             out.swapchain = px;
             out.canvas = None;
         }
-        if !matches!(&out.canvas, Some(c) if c.design == out.design && c.size == px) {
-            out.canvas = Some(gpu.canvas(out.design, px));
+        // on the way into the hidden wallpaper the earth is shown first
+        let shown = at.map_or(out.design, intro::design);
+        if !matches!(&out.canvas, Some(c)
+            if c.design == shown && c.size == px && c.is_staged() == at.is_some())
+        {
+            let mut canvas = gpu.canvas(shown, px);
+            if at.is_some() {
+                gpu.stage(&mut canvas);
+            }
+            out.canvas = Some(canvas);
             rebuilt = true;
         }
 
@@ -921,7 +1009,10 @@ impl App {
             Some(frame) => {
                 let view = frame.texture.create_view(&Default::default());
                 if let Some(canvas) = &out.canvas {
-                    let live = self.world.params(out.design, time);
+                    let mut live = self.world.params(shown, time);
+                    if let (Some(at), Some(params)) = (at, &mut live) {
+                        intro::apply(params, at);
+                    }
                     gpu.draw(canvas, &view, time, &palette, live.as_ref());
                 }
                 // presenting attaches the frame to the wayland surface and commits it

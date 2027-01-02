@@ -27,6 +27,8 @@ pub struct Gpu {
     layer_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     designs: HashMap<Key, Prepared>,
+    // made the first time the sequence of intro.rs plays
+    intro: Option<wgpu::RenderPipeline>,
 }
 
 /// A design, the quality its words are drawn at, and its samples per pixel.
@@ -65,6 +67,14 @@ pub struct Canvas {
     layer: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     // what the background is drawn into before it is resolved onto the screen, with MSAA on
     multisampled: Option<wgpu::TextureView>,
+    // with this the design is drawn off screen, and the intro's shader puts it on the screen
+    staged: Option<(wgpu::TextureView, wgpu::BindGroup)>,
+}
+
+impl Canvas {
+    pub fn is_staged(&self) -> bool {
+        self.staged.is_some()
+    }
 }
 
 /// Pixels per SVG unit when the 1920x1080 design covers a target, like the still wallpapers.
@@ -219,6 +229,7 @@ impl Gpu {
             layer_layout,
             sampler,
             designs: HashMap::new(),
+            intro: None,
         })
     }
 
@@ -623,7 +634,78 @@ impl Gpu {
             globals,
             layer,
             multisampled,
+            staged: None,
         }
+    }
+
+    /// Readies a canvas for the intro: its frames then go through `shaders/intro.wgsl`.
+    pub fn stage(&mut self, canvas: &mut Canvas) {
+        if self.intro.is_none() {
+            let module = self
+                .device
+                .create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("intro"),
+                    source: wgpu::ShaderSource::Wgsl(Cow::Owned(Design::intro_shader())),
+                });
+            let layout = self
+                .device
+                .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: None,
+                    bind_group_layouts: &[Some(&self.globals_layout), Some(&self.layer_layout)],
+                    immediate_size: 0,
+                });
+            let pipeline = self
+                .device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("intro"),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some("vs_full"),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some("fs_intro"),
+                        compilation_options: Default::default(),
+                        targets: &[Some(self.format.into())],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                });
+            self.intro = Some(pipeline);
+        }
+        let view = self
+            .device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("under the intro"),
+                size: wgpu::Extent3d {
+                    width: canvas.size.0,
+                    height: canvas.size.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("under the intro"),
+            layout: &self.layer_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            }],
+        });
+        canvas.staged = Some((view, group));
     }
 
     /// Draws one frame of the canvas's design. `time` is seconds, already taken modulo 600, and
@@ -660,6 +742,9 @@ impl Gpu {
         }
         self.queue.write_buffer(&canvas.uniform, 0, &bytes);
 
+        // the screen, unless the intro stands in between
+        let screen = target;
+        let target = canvas.staged.as_ref().map_or(screen, |(view, _)| view);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -731,6 +816,25 @@ impl Gpu {
             pass.set_bind_group(1, layer_group, &[]);
             pass.draw(0..3, 0..1);
         }
+        if let (Some((_, group)), Some(pipeline)) = (&canvas.staged, &self.intro) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("intro"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: screen,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &canvas.globals, &[]);
+            pass.set_bind_group(1, group, &[]);
+            pass.draw(0..3, 0..1);
+        }
         self.queue.submit([encoder.finish()]);
     }
 
@@ -742,8 +846,12 @@ impl Gpu {
         time: f32,
         palette: &Palette,
         live: Option<&Params>,
+        intro: bool,
     ) -> Vec<u8> {
-        let canvas = self.canvas(design, size);
+        let mut canvas = self.canvas(design, size);
+        if intro {
+            self.stage(&mut canvas);
+        }
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("snapshot"),
             size: wgpu::Extent3d {

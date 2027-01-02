@@ -131,9 +131,21 @@ impl Design {
             Design::Wind => include_str!("shaders/wind.wgsl"),
             Design::Earth => include_str!("shaders/earth.wgsl"),
             Design::Pines => include_str!("shaders/pines.wgsl"),
-            Design::Shattered => include_str!("shaders/shattered.wgsl"),
+            Design::Shattered => concat!(
+                include_str!("shaders/hue.wgsl"),
+                include_str!("shaders/shattered.wgsl")
+            ),
         };
         format!("{COMMON}\n{own}")
+    }
+
+    /// The shader laid over the frames that lead up to the hidden wallpaper (intro.rs).
+    pub fn intro_shader() -> String {
+        format!(
+            "{COMMON}\n{}{}",
+            include_str!("shaders/hue.wgsl"),
+            include_str!("shaders/intro.wgsl")
+        )
     }
 
     /// Designs with lines draw them into a layer of their own that a second shader lays over the
@@ -599,6 +611,19 @@ mod tests {
     use super::*;
 
     // the compiler wgpu uses, so a broken shader fails here and not on someone's desktop
+    #[test]
+    fn the_intro_shader_compiles_and_validates() {
+        let source = Design::intro_shader();
+        let module = naga::front::wgsl::parse_str(&source)
+            .unwrap_or_else(|e| panic!("intro: {}", e.emit_to_string(&source)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("intro: {e:?}"));
+    }
+
     #[test]
     fn every_shader_compiles_and_validates() {
         for design in Design::ALL {

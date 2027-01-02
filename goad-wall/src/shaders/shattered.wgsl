@@ -2,7 +2,8 @@
 // of rock turning round it. The land is the same vector map as `earth` (globe.rs); the rest is
 // made here, so there are no pictures. Everything is painted in Lambda Orange's fire and then
 // turned to the hue of the theme in use (`themed`). params: 0 to 2 the camera's right, up and forward (towards the
-// viewer) in the earth's own axes.
+// viewer) in the earth's own axes; 3 is (how far the debris has flown out, how far the cracks have
+// run), both 1 except while intro.wgsl is breaking the planet.
 //
 // The overlay mesh holds three things, told apart by place.w: 0 land (longitude, latitude),
 // 1 a corner of a rock (rock number, corner), 2 a corner of the signature.
@@ -20,41 +21,6 @@ fn radius() -> f32 {
 
 fn sun_at() -> vec2f {
     return CENTRE + vec2f(-0.74, -0.74) * radius();
-}
-
-// ---- colour ----
-
-// Lambda Orange's accent, d96b27: the colour all the others here are picked against
-const PAINTED: vec3f = vec3f(0.851, 0.420, 0.153);
-
-// hue (in turns), saturation and value
-fn to_hsv(c: vec3f) -> vec3f {
-    let top = max(c.r, max(c.g, c.b));
-    let spread = top - min(c.r, min(c.g, c.b));
-    var h = 0.0;
-    if (spread > 1e-6) {
-        if (top == c.r) {
-            h = (c.g - c.b) / spread;
-        } else if (top == c.g) {
-            h = (c.b - c.r) / spread + 2.0;
-        } else {
-            h = (c.r - c.g) / spread + 4.0;
-        }
-    }
-    return vec3f(fract(h / 6.0), spread / max(top, 1e-6), top);
-}
-
-fn from_hsv(c: vec3f) -> vec3f {
-    let k = abs(fract(c.x + vec3f(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
-    return c.z * mix(vec3f(1.0), clamp(k - 1.0, vec3f(0.0), vec3f(1.0)), c.y);
-}
-
-// the same light and shade, as far round the colour wheel as the theme's accent is from orange;
-// under Lambda Orange nothing changes, and a theme fading in carries the scene with it
-fn themed(c: vec3f) -> vec3f {
-    var hsv = to_hsv(clamp(c, vec3f(0.0), vec3f(1.0)));
-    hsv.x = fract(hsv.x + to_hsv(g.accent.rgb).x - to_hsv(PAINTED).x);
-    return from_hsv(hsv);
 }
 
 // ---- noise ----
@@ -115,6 +81,30 @@ fn glare(p: vec2f, open: f32) -> vec3f {
 
 // ---- the planet ----
 
+// where the three missiles hit, as the camera sees the globe (intro.wgsl aims at the same places)
+fn impact(i: i32) -> vec3f {
+    var at = array<vec2f, 3>(vec2f(-0.38, 0.22), vec2f(0.34, 0.05), vec2f(-0.05, -0.36));
+    let a = at[i];
+    return vec3f(a, sqrt(1.0 - dot(a, a)));
+}
+
+// how far the cracks have got: x is 1 where they are open, y where one is just splitting
+fn broken(n: vec3f, v: vec3f) -> vec2f {
+    let spread = g.params[3].y;
+    if (spread >= 1.0) {
+        return vec2f(1.0, 0.0);
+    }
+    var d = 9.0;
+    for (var i = 0; i < 3; i++) {
+        d = min(d, distance(v, impact(i)));
+    }
+    // a ragged front
+    d += (fbm(n * 6.0) - 0.5) * 0.5;
+    let front = spread * 2.4 - 0.3;
+    let tip = exp(-pow((d - front) / 0.09, 2.0)) * min(spread * 12.0, 1.0) * (1.0 - spread);
+    return vec2f(1.0 - smoothstep(front - 0.12, front, d), tip);
+}
+
 // the colour of the planet at a point: n on the globe, v the same as the camera sees it
 fn surface(n: vec3f, v: vec3f, land: f32) -> vec3f {
     let t = g.view.z;
@@ -135,16 +125,19 @@ fn surface(n: vec3f, v: vec3f, land: f32) -> vec3f {
     let wide = crack(q * 3.1, 0.018 + 0.028 * heat);
     let fine = crack(q * 8.5 + 5.0, 0.028) * smoothstep(0.25, 0.8, heat);
     let pulse = 0.82 + 0.18 * osc(t, 6.0, noise3(n * 4.0));
+    let open = broken(n, v);
     var molten = wide * (0.28 + 0.85 * heat) + fine * 0.5 * (0.4 + 0.6 * land);
-    molten *= mix(0.7, 1.0, land) * pulse;
+    molten *= mix(0.7, 1.0, land) * pulse * open.x;
+    // white hot where the ground is giving way
+    molten += crack(q * 3.1, 0.045) * open.y * 2.2;
     var c = ground + fire(molten) * smoothstep(0.02, 0.55, molten);
     // the ground round an open seam glows too
-    c += vec3f(0.55, 0.11, 0.0) * heat * heat * (0.10 + 0.16 * crack(q * 3.1, 0.12)) * pulse;
+    c += vec3f(0.55, 0.11, 0.0) * heat * heat * (0.10 + 0.16 * crack(q * 3.1, 0.12)) * pulse * open.x;
 
     // ash and smoke lying over it
     let drift = vec3f(cos(TAU * t / 600.0), sin(TAU * t / 600.0), 0.0) * 0.35;
     let smoke = smoothstep(0.48, 0.74, fbm(q * 3.4 + drift));
-    c = mix(c, vec3f(0.085, 0.052, 0.045), smoke * 0.72);
+    c = mix(c, vec3f(0.085, 0.052, 0.045), smoke * 0.72 * mix(0.35, 1.0, open.x));
 
     // lit from behind and above on the left, with a little fill so the near side still reads
     let from_sun = normalize(vec3f(-0.66, 0.66, -0.36));
@@ -224,6 +217,15 @@ struct Rock {
     spin: f32,
 };
 
+// on its way out from the blast to where it belongs
+fn thrown(rock: Rock) -> Rock {
+    var o = rock;
+    let out = g.params[3].x;
+    o.at = mix(CENTRE + (o.at - CENTRE) * 0.2, o.at, out);
+    o.size *= mix(0.45, 1.0, out);
+    return o;
+}
+
 fn rock(i: u32) -> Rock {
     let t = g.view.z;
     let f = f32(i);
@@ -252,7 +254,7 @@ fn rock(i: u32) -> Rock {
         o.size = spot.z * clamp(r / 390.0, 0.55, 1.0);
         o.depth = 1.0;
         o.spin = TAU * (h.z + select(-1.0, 1.0, h.y > 0.5) * t / 600.0);
-        return o;
+        return thrown(o);
     }
 
     // a place in the belt: a flat ring, tipped towards the viewer and rolled down to the right
@@ -277,7 +279,7 @@ fn rock(i: u32) -> Rock {
         size = 22.0 + 40.0 * k;
     }
     o.size = size * (1.0 + 0.4 * o.depth) * (r / 390.0);
-    return o;
+    return thrown(o);
 }
 
 @vertex
