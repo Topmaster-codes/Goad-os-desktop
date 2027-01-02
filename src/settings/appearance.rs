@@ -19,10 +19,25 @@ use crate::bounce::{self, pressable};
 use crate::ui;
 use crate::{Palette, THEMES, label, palette};
 
-// the live designs, in the order the grid shows them
-const DESIGNS: [&str; 10] = [
-    "towers", "current", "emblem", "trench", "sonar", "swell", "rings", "wind", "earth", "pines",
+// the live designs, in the order the grid shows them; the last is listed once it is unlocked
+const DESIGNS: [&str; 11] = [
+    "towers",
+    "current",
+    "emblem",
+    "trench",
+    "sonar",
+    "swell",
+    "rings",
+    "wind",
+    "earth",
+    "pines",
+    "shattered",
 ];
+
+fn designs() -> &'static [&'static str] {
+    let found = state_dir().is_some_and(|dir| first_line(&dir.join("unlocked")) == "shattered");
+    &DESIGNS[..DESIGNS.len() - usize::from(!found)]
+}
 // the moment the tiles are drawn at: an autumn sunset, so `pines` is not a picture of the night
 // whenever the thumbnails happen to be made
 const THUMB_DATE: &str = "1791671400";
@@ -135,7 +150,7 @@ fn draw_thumbs() {
         let dir = cache.join("amane/thumbs").join(theme);
         let newest = fs::metadata(&binary).and_then(|meta| meta.modified()).ok();
         if fs::create_dir_all(&dir).is_ok() {
-            for design in DESIGNS {
+            for &design in designs() {
                 let file = dir.join(format!("{design}.png"));
                 let drawn = fs::metadata(&file).and_then(|meta| meta.modified()).ok();
                 let fresh = match (drawn, newest) {
@@ -429,7 +444,7 @@ pub fn body(width: f32) -> Vec<Box<dyn Widget>> {
             None if look.single.is_empty() => look.everywhere.clone(),
             None => String::new(),
         };
-        let thumbs: Vec<Option<PathBuf>> = DESIGNS
+        let thumbs: Vec<Option<PathBuf>> = designs()
             .iter()
             .map(|design| look.thumbs.get(&(theme, *design)).cloned())
             .collect();
@@ -462,7 +477,7 @@ pub fn body(width: f32) -> Vec<Box<dyn Widget>> {
         parts.push(Box::new(Rectangle::new().width(1.0).height(8.0)));
     }
     let tile_width = (width - 4.0 * 8.0) / 5.0;
-    let mut tiles: Vec<Box<dyn Widget>> = DESIGNS
+    let mut tiles: Vec<Box<dyn Widget>> = designs()
         .iter()
         .zip(thumbs)
         .enumerate()

@@ -79,6 +79,11 @@ impl Selection {
         Design::from_name(saved.strip_prefix("live:")?)
     }
 
+    /// Whether this output has a saved choice of its own, over the global one.
+    pub fn has_own(&self, output: &str) -> bool {
+        self.monitors.contains_key(output)
+    }
+
     /// Whether any output at all, known or not, could be asked to show one.
     pub fn wants_any(&self) -> bool {
         self.forced.is_some()

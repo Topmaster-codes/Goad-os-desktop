@@ -169,6 +169,9 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   the daemon exits by itself when nothing live is left. The `goad-wall` layer
   rule in `deep-current.lua` needs `no_anim`. Test with `--snapshot` under
   lavapipe, or the daemon under headless Sway.
+  `shattered` is a secret design (`egg.rs`): keep it out of the README, menus and
+  `--list` until `unlocked` in the state dir names it, and give the click no hint (no
+  hover effect, the default cursor). The surface's input region is empty otherwise.
 - `wallpapers/`: six designs in every theme's color (`emblem`, `current`, `trench`, `sonar`,
   `swell`, and `rings` from the mockup), 2560x1440 WebP drawn by `build.py` (SVG
   rendered with Playwright; rerun it rather than editing images; `svg/` holds the

@@ -4,6 +4,7 @@
 //! on any output a fullscreen window covers.
 
 mod design;
+mod egg;
 mod feed;
 mod globe;
 mod gpu;
@@ -109,7 +110,11 @@ fn go(args: &Args) -> Result<(), String> {
         return Ok(());
     }
     if args.has("--list") {
+        let found = egg::unlocked(&state::state_dir());
         for design in Design::ALL {
+            if design == Design::Shattered && !found {
+                continue;
+            }
             println!("{}", design.name());
         }
         return Ok(());

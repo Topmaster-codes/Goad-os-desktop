@@ -75,6 +75,20 @@ impl TextItem {
         }
     }
 
+    /// Each character's cell as left, top, right and bottom, a little taller than the letter.
+    pub fn cells(&self) -> impl Iterator<Item = [f32; 4]> + '_ {
+        let (start, advance) = (self.start(), self.advance());
+        (0..self.text.chars().count()).map(move |index| {
+            let middle = start + advance * index as f32 + 0.3 * self.size;
+            [
+                middle - advance / 2.0,
+                self.y - 0.73 * self.size - 5.0,
+                middle + advance / 2.0,
+                self.y + 5.0,
+            ]
+        })
+    }
+
     fn stroke(&self) -> f32 {
         self.size * (0.095 + 0.04 * ((self.weight as f32 - 400.0) / 200.0))
     }

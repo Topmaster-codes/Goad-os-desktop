@@ -26,7 +26,13 @@ use smithay_client_toolkit::reexports::protocols::wp::viewporter::client::{
     wp_viewport::{self, WpViewport},
     wp_viewporter::{self, WpViewporter},
 };
+use smithay_client_toolkit::reexports::protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{
+    Shape, WpCursorShapeDeviceV1,
+};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
+use smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager;
+use smithay_client_toolkit::seat::pointer::{BTN_LEFT, PointerEvent, PointerEventKind, PointerHandler};
+use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{
     Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
@@ -35,11 +41,14 @@ use smithay_client_toolkit::shell::wlr_layer::{
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::wl_output::{Transform, WlOutput};
+use wayland_client::protocol::wl_pointer::WlPointer;
 use wayland_client::protocol::wl_region::{self, WlRegion};
+use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
 
 use crate::design::Design;
+use crate::egg::{self, Combo};
 use crate::feed::Feed;
 use crate::gpu::{Canvas, Gpu};
 use crate::hypr::{self, Events, Hypr};
@@ -111,6 +120,26 @@ struct Out {
     timer: Option<RegistrationToken>,
     // frames drawn since the last line of --stats
     frames: u32,
+    // where the surface takes clicks; nowhere, nearly always
+    input: Vec<[i32; 4]>,
+}
+
+/// A seat's pointer, and the means to give it the desktop's own cursor.
+struct Pointer {
+    seat: WlSeat,
+    pointer: WlPointer,
+    shape: Option<WpCursorShapeDeviceV1>,
+}
+
+impl Drop for Pointer {
+    fn drop(&mut self) {
+        if let Some(shape) = &self.shape {
+            shape.destroy();
+        }
+        if self.pointer.version() >= 3 {
+            self.pointer.release();
+        }
+    }
 }
 
 impl Out {
@@ -144,6 +173,11 @@ struct App {
     layer_shell: LayerShell,
     fractional_manager: Option<WpFractionalScaleManagerV1>,
     viewporter: Option<WpViewporter>,
+    seat_state: SeatState,
+    cursor_shapes: Option<CursorShapeManager>,
+    pointers: Vec<Pointer>,
+    // clicks so far, and the output they were on
+    combo: (u64, Combo),
 
     options: Options,
     // from settings.toml; the options given on the command line win over it
@@ -220,6 +254,10 @@ pub fn run(options: Options) -> Result<(), String> {
         layer_shell,
         fractional_manager,
         viewporter,
+        seat_state: SeatState::new(&globals, &qh),
+        cursor_shapes: CursorShapeManager::bind(&globals, &qh).ok(),
+        pointers: Vec::new(),
+        combo: (0, Combo::default()),
         options,
         settings: goad_config::load().wallpaper,
         start: Instant::now(),
@@ -576,6 +614,82 @@ impl App {
             }
         }
         self.trim_gpu();
+        for i in 0..self.outs.len() {
+            self.update_input(i);
+        }
+    }
+
+    // ---- clicks --------------------------------------------------------------------------
+
+    /// A wallpaper lets every click through, but for the few letters of egg.rs while they count.
+    fn update_input(&mut self, i: usize) {
+        let out = &self.outs[i];
+        if !out.configured {
+            return;
+        }
+        let listens = self.options.forced.is_none()
+            && egg::listens(
+                out.design,
+                &self.selection.theme,
+                egg::unlocked(&self.state_dir),
+            );
+        let wanted: Vec<[i32; 4]> = if listens {
+            egg::letters(out.size.0 as f32, out.size.1 as f32)
+                .iter()
+                .map(egg::Rect::whole)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if wanted == out.input {
+            return;
+        }
+        let region = self.compositor.wl_compositor().create_region(&self.qh, ());
+        for &[x, y, width, height] in &wanted {
+            region.add(x, y, width, height);
+        }
+        let surface = out.layer.wl_surface();
+        surface.set_input_region(Some(&region));
+        region.destroy();
+        surface.commit();
+        self.outs[i].input = wanted;
+    }
+
+    fn click(&mut self, surface: &WlSurface, x: f64, y: f64) {
+        let Some(out) = self.outs.iter().find(|o| o.layer.wl_surface() == surface) else {
+            return;
+        };
+        if out.input.is_empty() {
+            return;
+        }
+        let (width, height) = (out.size.0 as f32, out.size.1 as f32);
+        let Some(letter) = egg::letter_at(width, height, x as f32, y as f32) else {
+            return;
+        };
+        if self.combo.0 != out.id {
+            self.combo = (out.id, Combo::default());
+        }
+        if self.combo.1.press(letter) {
+            let name = out.name.clone();
+            self.reveal(&name);
+        }
+    }
+
+    // remember it, and show it where the earth was
+    fn reveal(&mut self, output: &str) {
+        let chosen = if self.selection.has_own(output) {
+            self.state_dir.join("wallpapers-by-monitor").join(output)
+        } else {
+            self.state_dir.join("wallpaper")
+        };
+        let choice = format!("live:{}\n", Design::Shattered.name());
+        let saved = egg::unlock(&self.state_dir)
+            .and_then(|()| goad_config::write_atomically(&chosen, &choice));
+        if let Err(e) = saved {
+            eprintln!("goad-wall: could not save the unlocked wallpaper: {e}");
+            return;
+        }
+        self.schedule_refresh();
     }
 
     fn open(&mut self, output: WlOutput, name: String, design: Design, cap: f32) {
@@ -594,7 +708,7 @@ impl App {
         layer.set_exclusive_zone(-1);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
 
-        // a wallpaper takes no clicks, so whatever is under it gets them
+        // a wallpaper takes no clicks, so whatever is under it gets them (see `update_input`)
         let region = self.compositor.wl_compositor().create_region(&self.qh, ());
         surface.set_input_region(Some(&region));
         region.destroy();
@@ -652,6 +766,7 @@ impl App {
             limiter: Limiter::new(cap),
             timer: None,
             frames: 0,
+            input: Vec::new(),
         });
     }
 
@@ -928,6 +1043,9 @@ impl LayerShellHandler for App {
         out.configured = true;
         let id = out.id;
         if changed {
+            if let Some(i) = self.outs.iter().position(|o| o.id == id) {
+                self.update_input(i);
+            }
             self.redraw_now(id);
         }
     }
@@ -938,7 +1056,85 @@ impl ProvidesRegistryState for App {
         &mut self.registry
     }
 
-    registry_handlers![OutputState];
+    registry_handlers![OutputState, SeatState];
+}
+
+impl SeatHandler for App {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seat_state
+    }
+
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
+
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: WlSeat,
+        capability: Capability,
+    ) {
+        if capability != Capability::Pointer || self.pointers.iter().any(|p| p.seat == seat) {
+            return;
+        }
+        let Ok(pointer) = self.seat_state.get_pointer(qh, &seat) else {
+            return;
+        };
+        let shape = self
+            .cursor_shapes
+            .as_ref()
+            .map(|shapes| shapes.get_shape_device(&pointer, qh));
+        self.pointers.push(Pointer {
+            seat,
+            pointer,
+            shape,
+        });
+    }
+
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        seat: WlSeat,
+        capability: Capability,
+    ) {
+        if capability == Capability::Pointer {
+            self.pointers.retain(|p| p.seat != seat);
+        }
+    }
+
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: WlSeat) {
+        self.pointers.retain(|p| p.seat != seat);
+    }
+}
+
+impl PointerHandler for App {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        pointer: &WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for event in events {
+            match event.kind {
+                // the same arrow as on the bare desktop, so the letters do not give themselves away
+                PointerEventKind::Enter { serial } => {
+                    let shape = self
+                        .pointers
+                        .iter()
+                        .find(|p| p.pointer == *pointer)
+                        .and_then(|p| p.shape.as_ref());
+                    if let Some(shape) = shape {
+                        shape.set_shape(serial, Shape::Default);
+                    }
+                }
+                PointerEventKind::Press {
+                    button: BTN_LEFT, ..
+                } => self.click(&event.surface, event.position.0, event.position.1),
+                _ => {}
+            }
+        }
+    }
 }
 
 impl Dispatch<WpFractionalScaleV1, WlSurface> for App {
