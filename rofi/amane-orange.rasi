@@ -24,7 +24,7 @@ window {
     border: 0px;
     border-radius: 18px;
     background-color: transparent;
-    background-image: linear-gradient(to top, #3b2a22d1, #25292bd6, #25292bd6);
+    background-image: linear-gradient(to top, #2a1b13d1, #15181ad6, #15181ad6);
 }
 
 /* The outline is the bar's. Its corners are pictures in assets/, which

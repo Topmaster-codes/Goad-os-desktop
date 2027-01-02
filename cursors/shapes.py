@@ -31,8 +31,8 @@ PALETTES = {
     },
     "goad-os-orange": {
         "label": "Goad-OS Lambda Orange",
-        "void": "#0c0d0e", "deep": "#17191b", "base": "#25292b",
-        "mantle": "#34393c", "surface": "#42484b", "accent": "#d96b27",
+        "void": "#050606", "deep": "#0c0e0f", "base": "#15181a",
+        "mantle": "#202426", "surface": "#2c3134", "accent": "#d96b27",
         "bright": "#f08a36", "ink": "#f5e9df",
     },
     "goad-os-purple": {

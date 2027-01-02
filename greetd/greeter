@@ -37,8 +37,8 @@ case "$theme" in
                 65303c ff8094 b7ddb2 f4cb8a ff8094 d9909c ff9aaa fff3f4)
         ;;
     lambda-orange)
-        COLORS=(17191b e5604d 9db38a e0b25a d96b27 c07a6a a84720 f5e9df
-                5a6064 f08a36 bdd1a8 f2ce85 f08a36 bda998 f9b274 fff5ec)
+        COLORS=(0c0e0f e5604d 9db38a e0b25a d96b27 c07a6a a84720 f5e9df
+                4d5357 f08a36 bdd1a8 f2ce85 f08a36 bda998 f9b274 fff5ec)
         ;;
     purple-nebula)
         COLORS=(0f0820 e5618f 7fc7a8 d9b56b 7928ca c26be0 431078 efe4ff

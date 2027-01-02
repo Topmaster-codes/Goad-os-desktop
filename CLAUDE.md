@@ -182,7 +182,7 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `164c58`/`581a28`, accent `1e7a98`/`c42345`, bright `62b7c9`/`ff8094`, ink
   `d8edf1`/`f5e1e4`, muted `84b1bc`/`d9909c`. The full set is at the top of the Discord
   themes in `vencordandotherdiscordclients-themes/`.
-  Lambda Orange: base `25292b`, mantle `34393c`, surface `42484b`, accent `d96b27`,
+  Lambda Orange: base `15181a`, mantle `202426`, surface `2c3134`, accent `d96b27`,
   bright `f08a36`, ink `f5e9df`, muted `bda998`; rust `a84720` is its second accent.
   Purple Nebula: deep `050509`, base `190b2d`, mantle `2a1150`, surface `431078`,
   accent `7928ca`, bright `b44cff`, ink `efe4ff`, muted `b39bd6`.

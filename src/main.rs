@@ -76,9 +76,9 @@ const ORANGE_PALETTE: Palette = Palette {
     bright: Color::rgba(240, 138, 54, 255),
     ink: Color::rgba(245, 233, 223, 255),
     muted: Color::rgba(189, 169, 152, 255),
-    deep: Color::rgba(23, 25, 27, 255),
-    panel: Color::rgba(37, 41, 43, 214),
-    lo: Color::rgba(59, 42, 34, 209),
+    deep: Color::rgba(12, 14, 15, 255),
+    panel: Color::rgba(21, 24, 26, 214),
+    lo: Color::rgba(42, 27, 19, 209),
 };
 
 const PURPLE_PALETTE: Palette = Palette {
