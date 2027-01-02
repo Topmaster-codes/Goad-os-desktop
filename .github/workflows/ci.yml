@@ -36,12 +36,14 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Run tests
-        run: cargo test --locked -p amane-shell -p goad-wall -p goad-config
+        run: cargo test --locked -p amane-shell -p goad-apps -p goad-wall -p goad-config
       - name: Build release binaries
         run: |
           cargo build --release
           test -x target/release/amane-shell
           test -x target/release/goad-wall
+          test -x target/release/goad-calc
+          test -x target/release/goad-notepad
 
   scripts:
     name: Script checks

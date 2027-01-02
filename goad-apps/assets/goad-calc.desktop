@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Goad-OS Calculator
+GenericName=Calculator
+Comment=Scientific calculator with function graphs
+Exec=goad-calc
+Icon=goad-calc
+Terminal=false
+Categories=Utility;Calculator;
+Keywords=calculator;math;scientific;graph;plot;
+StartupWMClass=goad-calc

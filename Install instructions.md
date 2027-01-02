@@ -181,6 +181,31 @@ location=Chicago
 units=F
 ```
 
+### Calculator and notepad
+
+`./install.sh` builds two native apps, installs them in `~/.local/bin` and adds
+them to the app menu (`Super+Space`). Both are Rust, run on Wayland and draw with
+Vulkan, and follow the theme picker while open.
+
+**Goad-OS Calculator** (`goad-calc`) is a scientific calculator with variables, a
+history and up to six function graphs. It floats over your windows, and a
+keyboard's calculator key opens it. Type an expression and press `Enter`; `r = 5`
+saves a variable; `Up` and `Down` bring back earlier entries. `Ctrl+1` and
+`Ctrl+2` switch between the calculator and the graph (`goad-calc --graph` opens
+on the graph). In the graph, drag to move, scroll to zoom and double-click to
+reset. The calculator starts in degrees and the graph in radians.
+
+**Goad-OS Notepad** (`goad-notepad [files...]`) is a plain text editor with tabs,
+find and replace, line numbers and word wrap. `Ctrl+N`, `Ctrl+O`, `Ctrl+S` and
+`Ctrl+W` make, open, save and close a tab, `Ctrl+F` and `Ctrl+H` find and
+replace, `Ctrl+G` goes to a line and `Alt+Z` toggles wrapping. It opens UTF-8 text
+files up to 2 MB (with no single line over 500 KB), asks before discarding unsaved changes, and tells you if a file
+changed on disk before saving over it.
+
+File managers offer the notepad for text files. If you have never chosen a
+default text editor, it may become the one that opens them; choose another with
+`xdg-mime default <app>.desktop text/plain`.
+
 ### The goad-os command
 
 `./install.sh` also puts a `goad-os` command next to `amane-shell` in

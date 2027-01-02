@@ -154,7 +154,7 @@ install_tree() {
     done < <(find "$source_dir" -type f -print0)
 }
 
-printf 'Building Amane and the live wallpaper daemon...\n'
+printf 'Building Amane, the live wallpaper daemon and the apps...\n'
 # --target-dir keeps the output where the next line looks, even if Cargo is
 # configured to build elsewhere. --locked keeps the versions in Cargo.lock.
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
@@ -162,6 +162,10 @@ cargo build --release --locked --manifest-path "$ROOT/Cargo.toml" --target-dir "
 install_file "$TARGET_DIR/release/amane-shell" "$BIN_HOME/amane-shell" 'local-bin/amane-shell'
 install_file "$TARGET_DIR/release/goad-wall" "$BIN_HOME/goad-wall" 'local-bin/goad-wall'
 install_file "$ROOT/bin/goad-os" "$BIN_HOME/goad-os" 'local-bin/goad-os'
+APPS=(goad-calc goad-notepad)
+for app in "${APPS[@]}"; do
+    install_file "$TARGET_DIR/release/$app" "$BIN_HOME/$app" "local-bin/$app"
+done
 
 # A live wallpaper daemon that is already running does not know designs added
 # since it started, so it is replaced by the one just built.
@@ -297,6 +301,21 @@ DESKTOP
 chmod 644 "$tmp"
 install_file "$tmp" "$DATA_HOME/applications/goad-settings.desktop" 'local-share/applications/goad-settings.desktop'
 rm -f -- "$tmp"
+
+# The Goad-OS apps in app launchers. Their icon and launcher entry are named
+# after the window class they open with, and Exec gets the installed path.
+for app in "${APPS[@]}"; do
+    install_file "$ROOT/goad-apps/assets/$app.svg" "$DATA_HOME/icons/hicolor/scalable/apps/$app.svg" "local-share/icons/$app.svg"
+    tmp="$(mktemp)"
+    sed "s#^Exec=$app#Exec=\"$BIN_HOME/$app\"#" "$ROOT/goad-apps/assets/$app.desktop" >"$tmp"
+    chmod 644 "$tmp"
+    install_file "$tmp" "$DATA_HOME/applications/$app.desktop" "local-share/applications/$app.desktop"
+    rm -f -- "$tmp"
+done
+# So that file managers offer the notepad under "Open with".
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$DATA_HOME/applications" || true
+fi
 
 # A bar that is already running is replaced by the one just built.
 if [[ -n "${WAYLAND_DISPLAY:-}" ]] && pgrep -u "$(id -u)" -x amane-shell >/dev/null 2>&1; then

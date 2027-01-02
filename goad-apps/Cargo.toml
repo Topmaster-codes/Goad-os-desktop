@@ -1,0 +1,14 @@
+[package]
+name = "goad-apps"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+# Wayland only, drawn with wgpu; no web view and no X11 backend.
+# Not "system_fonts": it loads fontconfig at run time, and Cargo would build the
+# fontconfig bindings the shell links against the same way, which fails.
+eframe = { version = "0.38.1", default-features = false, features = ["clipboard", "default_fonts", "wayland", "wgpu"] }
+egui = "0.38.1"
+# already in the lock file for the shell: follows the theme picker
+inotify = { version = "0.11.5", default-features = false }
