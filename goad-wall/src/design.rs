@@ -11,7 +11,7 @@ use crate::text::{Anchor, Slot, TextItem};
 
 const COMMON: &str = include_str!("shaders/common.wgsl");
 
-// The geometry is the same in blue and red, only the colours differ (see the test below), so one
+// The geometry is the same in every color, only the colours differ (see the test below), so one
 // copy of each source is enough. Colours come from the palette instead.
 const CURRENT_SVG: &str = include_str!("../../wallpapers/svg/goad-os-current-blue.svg");
 const TRENCH_SVG: &str = include_str!("../../wallpapers/svg/goad-os-trench-blue.svg");
@@ -33,6 +33,8 @@ pub enum Design {
     Wind,
     Earth,
     Pines,
+    /// Hidden until found (egg.rs).
+    Shattered,
 }
 
 /// What a design draws straight over its background, between the two other passes.
@@ -82,7 +84,7 @@ pub struct Scene {
 }
 
 impl Design {
-    pub const ALL: [Design; 10] = [
+    pub const ALL: [Design; 11] = [
         Design::Emblem,
         Design::Current,
         Design::Trench,
@@ -93,6 +95,7 @@ impl Design {
         Design::Wind,
         Design::Earth,
         Design::Pines,
+        Design::Shattered,
     ];
 
     pub fn name(self) -> &'static str {
@@ -107,6 +110,7 @@ impl Design {
             Design::Wind => "wind",
             Design::Earth => "earth",
             Design::Pines => "pines",
+            Design::Shattered => "shattered",
         }
     }
 
@@ -127,6 +131,7 @@ impl Design {
             Design::Wind => include_str!("shaders/wind.wgsl"),
             Design::Earth => include_str!("shaders/earth.wgsl"),
             Design::Pines => include_str!("shaders/pines.wgsl"),
+            Design::Shattered => include_str!("shaders/shattered.wgsl"),
         };
         format!("{COMMON}\n{own}")
     }
@@ -157,7 +162,7 @@ impl Design {
                 instances: 1100,
                 additive: true,
             }),
-            Design::Earth => Some(Overlay::Mesh),
+            Design::Earth | Design::Shattered => Some(Overlay::Mesh),
             // the near trees, what falls and drifts in front of them, and the signature
             Design::Pines => Some(Overlay::Shapes {
                 vertices: 6,
@@ -191,6 +196,10 @@ impl Design {
                 let globe = Globe::load();
                 scene.instances = globe.instances;
                 scene.mesh = globe.land;
+                scene.texts = signature();
+            }
+            Design::Shattered => {
+                scene.mesh = shattered();
                 scene.texts = signature();
             }
         }
@@ -242,7 +251,7 @@ fn circles<'a>(svg: &'a str) -> impl Iterator<Item = svg::Tag<'a>> {
 
 /// The words of the signature in the corner of `towers`, `wind`, `earth` and `pines`, drawn where
 /// `signature` in common.wgsl looks for them; it moves them to the corner of each screen.
-fn signature() -> Vec<TextItem> {
+pub fn signature() -> Vec<TextItem> {
     vec![
         TextItem::new(1856.0, 1006.0, "GOAD-OS", Slot::Ink, 22.0, 0.5)
             .anchor(Anchor::End)
@@ -251,6 +260,29 @@ fn signature() -> Vec<TextItem> {
         TextItem::new(1852.15, 1024.0, "DEEP CURRENT", Slot::Muted, 11.0, 0.655)
             .anchor(Anchor::End),
     ]
+}
+
+/// The rocks of `shattered`, the dust included (see `BIG` and `DUST` in shattered.wgsl).
+const ROCKS: usize = 1500;
+
+/// `shattered`'s one mesh: the land, then the rocks of the belt, then a sheet for the signature,
+/// which has to come last to lie over both. The shader tells them apart by the fourth number.
+fn shattered() -> Vec<[f32; 4]> {
+    const QUAD: [[f32; 2]; 6] = [
+        [-1.0, -1.0],
+        [1.0, -1.0],
+        [-1.0, 1.0],
+        [-1.0, 1.0],
+        [1.0, -1.0],
+        [1.0, 1.0],
+    ];
+    let mut mesh = Globe::load().land;
+    // the big ones are the first seven numbers and nearest, so they are drawn after the rest
+    for rock in (7..ROCKS).chain(0..7) {
+        mesh.extend(QUAD.map(|[x, y]| [rock as f32, x, y, 1.0]));
+    }
+    mesh.extend(QUAD.map(|[x, y]| [x.max(0.0), y.max(0.0), 0.0, 2.0]));
+    mesh
 }
 
 /// How many lights cross `towers`, and how many pieces each one's trail has.
@@ -618,7 +650,7 @@ mod tests {
     }
 
     #[test]
-    fn red_and_blue_sources_share_their_geometry() {
+    fn every_color_of_a_source_shares_its_geometry() {
         // the reason one copy of each source is embedded
         for (name, blue) in [
             ("current", CURRENT_SVG),
@@ -626,12 +658,18 @@ mod tests {
             ("swell", SWELL_SVG),
             ("sonar", SONAR_SVG),
         ] {
-            let red = std::fs::read_to_string(format!(
-                "{}/../wallpapers/svg/goad-os-{name}-red.svg",
-                env!("CARGO_MANIFEST_DIR")
-            ))
-            .unwrap();
-            assert_eq!(strip_colours(blue), strip_colours(&red), "{name}");
+            for colour in ["red", "orange", "purple"] {
+                let other = std::fs::read_to_string(format!(
+                    "{}/../wallpapers/svg/goad-os-{name}-{colour}.svg",
+                    env!("CARGO_MANIFEST_DIR")
+                ))
+                .unwrap();
+                assert_eq!(
+                    strip_colours(blue),
+                    strip_colours(&other),
+                    "{name} {colour}"
+                );
+            }
         }
     }
 

@@ -19,25 +19,24 @@ theme=''
 if [[ -r "$THEME_STATE" ]]; then
     IFS= read -r theme <"$THEME_STATE" || true
 fi
+# Everything below is named after the theme's id or its color. An unknown id is
+# the default blue.
 case "$theme" in
-    ragebait-red) source_config="$AMANE_DIR/mako-red.conf" ;;
-    *) source_config="$AMANE_DIR/mako.conf" ;;
+    ragebait-red) theme_id='ragebait-red' colour='red' ;;
+    lambda-orange) theme_id='lambda-orange' colour='orange' ;;
+    purple-nebula) theme_id='purple-nebula' colour='purple' ;;
+    *) theme_id='default-blue' colour='blue' ;;
 esac
-case "$theme" in
-    ragebait-red) kitty_source="$AMANE_DIR/kitty/themes/ragebait-red.conf" ;;
-    *) kitty_source="$AMANE_DIR/kitty/themes/default-blue.conf" ;;
-esac
+source_config="$AMANE_DIR/mako.conf"
+[[ "$colour" == blue ]] || source_config="$AMANE_DIR/mako-$colour.conf"
+kitty_source="$AMANE_DIR/kitty/themes/$theme_id.conf"
 
 # Keep the greetd login screen on the same theme. install.sh --system-greeter
 # makes this one file writable by the installing user, so no sudo is needed.
 # This never creates the file, and a failure doesn't stop the rest.
 GREETER_THEME="${AMANE_GREETER_THEME_FILE:-/etc/greetd/goad-os/theme}"
 if [[ -f "$GREETER_THEME" && -w "$GREETER_THEME" ]]; then
-    case "$theme" in
-        ragebait-red) greeter_theme='ragebait-red' ;;
-        *) greeter_theme='default-blue' ;;
-    esac
-    if ! printf '%s\n' "$greeter_theme" >"$GREETER_THEME"; then
+    if ! printf '%s\n' "$theme_id" >"$GREETER_THEME"; then
         printf 'Could not update the login screen theme: %s\n' "$GREETER_THEME" >&2
     fi
 fi
@@ -46,10 +45,7 @@ fi
 # XCursor form. Hyprland, GTK apps and XWayland apps switch at once; an app that
 # drew its own copy of the cursor keeps it until restarted. A failure doesn't
 # stop the rest.
-case "$theme" in
-    ragebait-red) cursor_theme='goad-os-red' ;;
-    *) cursor_theme='goad-os-blue' ;;
-esac
+cursor_theme="goad-os-$colour"
 if [[ -r "$HOME/.local/share/icons/$cursor_theme/manifest.hl" ]]; then
     cursor_size="${HYPRCURSOR_SIZE:-${XCURSOR_SIZE:-24}}"
     [[ "$cursor_size" =~ ^[1-9][0-9]*$ ]] || cursor_size=24
@@ -92,11 +88,6 @@ fi
 # settings point to, so the selected colors are copied over that file. HyprFM
 # reloads its theme live; Qt apps pick it up when they next start. A failure
 # here doesn't stop the rest.
-case "$theme" in
-    ragebait-red) theme_id='ragebait-red' ;;
-    *) theme_id='default-blue' ;;
-esac
-
 copy_theme_file() {
     local source="$1" target="$2" temporary="$2.tmp.$$"
     [[ -r "$source" ]] || return 0

@@ -1,4 +1,4 @@
-//! The two Goad-OS palettes, the same values as `THEMES` in wallpapers/build.py and the Amane
+//! The Goad-OS palettes, the same values as `THEMES` in wallpapers/build.py and the Amane
 //! shell. The wallpapers fade from one to the other when the theme is switched.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,14 +46,39 @@ pub const RED: Palette = Palette {
     logo_bottom: rgb(0xff9aaa),
 };
 
+pub const ORANGE: Palette = Palette {
+    accent: rgb(0xd96b27),
+    bright: rgb(0xf08a36),
+    mantle: rgb(0x4c2c1d),
+    base: rgb(0x15181a),
+    deep: rgb(0x0c0e0f),
+    ink: rgb(0xf5e9df),
+    muted: rgb(0xbda998),
+    logo_top: rgb(0xfff5ec),
+    logo_bottom: rgb(0xf9b274),
+};
+
+pub const PURPLE: Palette = Palette {
+    accent: rgb(0x7928ca),
+    bright: rgb(0xb44cff),
+    mantle: rgb(0x431078),
+    base: rgb(0x190b2d),
+    deep: rgb(0x050509),
+    ink: rgb(0xefe4ff),
+    muted: rgb(0xb39bd6),
+    logo_top: rgb(0xfaf5ff),
+    logo_bottom: rgb(0xd3a0ff),
+};
+
 impl Palette {
-    /// The palette of a saved theme id (`default-blue`, `ragebait-red`); anything else is blue,
-    /// as everywhere else in Goad-OS.
+    /// The palette of a saved theme id (`default-blue`, `ragebait-red`, `lambda-orange`,
+    /// `purple-nebula`); anything else is blue, as everywhere else in Goad-OS.
     pub fn from_theme(id: &str) -> Self {
-        if id.trim() == "ragebait-red" {
-            RED
-        } else {
-            BLUE
+        match id.trim() {
+            "ragebait-red" => RED,
+            "lambda-orange" => ORANGE,
+            "purple-nebula" => PURPLE,
+            _ => BLUE,
         }
     }
 
@@ -116,6 +141,8 @@ mod tests {
     #[test]
     fn unknown_themes_are_blue() {
         assert_eq!(Palette::from_theme("ragebait-red"), RED);
+        assert_eq!(Palette::from_theme("lambda-orange\n"), ORANGE);
+        assert_eq!(Palette::from_theme("purple-nebula"), PURPLE);
         assert_eq!(Palette::from_theme("default-blue\n"), BLUE);
         assert_eq!(Palette::from_theme("something else"), BLUE);
     }

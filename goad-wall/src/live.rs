@@ -1,5 +1,5 @@
-//! Turns the readings of `feed.rs` into the numbers the `towers`, `wind`, `earth` and `pines`
-//! shaders take each frame, and keeps what moves between frames: how far the wind has carried
+//! Turns the readings of `feed.rs` into the numbers the `towers`, `wind`, `earth`, `pines` and
+//! `shattered` shaders take each frame, and keeps what moves between frames: how far the wind has carried
 //! things, where the camera over the globe is and how the weather is changing over the pines.
 
 use std::f32::consts::TAU;
@@ -241,6 +241,13 @@ impl World {
                 if let Some((latitude, longitude)) = readings.place {
                     let home = on_globe(latitude, longitude);
                     params[4] = [home[0], home[1], home[2], 1.0];
+                }
+            }
+            Design::Shattered => {
+                // a dead world turning once every ten minutes, whatever the time or place
+                let axes = camera_axes(16.0, -95.0 + 360.0 * time / 600.0);
+                for (row, v) in params.iter_mut().zip(axes) {
+                    *row = [v[0], v[1], v[2], 0.0];
                 }
             }
             Design::Pines => {

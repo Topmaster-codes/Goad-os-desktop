@@ -36,6 +36,14 @@ case "$theme" in
         COLORS=(1c070b f04462 8eb89a e0aa66 c42345 b05a78 7a1b31 f5e1e4
                 65303c ff8094 b7ddb2 f4cb8a ff8094 d9909c ff9aaa fff3f4)
         ;;
+    lambda-orange)
+        COLORS=(0c0e0f e5604d 9db38a e0b25a d96b27 c07a6a a84720 f5e9df
+                4d5357 f08a36 bdd1a8 f2ce85 f08a36 bda998 f9b274 fff5ec)
+        ;;
+    purple-nebula)
+        COLORS=(0f0820 e5618f 7fc7a8 d9b56b 7928ca c26be0 431078 efe4ff
+                4a3370 b44cff a6e3c7 f0d295 b44cff b39bd6 d3a0ff faf5ff)
+        ;;
     *)
         COLORS=(071c23 d06f78 71b7a2 c4a86b 1e7a98 8f9cc7 17627a d8edf1
                 31545d ed8990 9ad9bd e6c98b 62b7c9 84b1bc 91dce3 eff9fb)

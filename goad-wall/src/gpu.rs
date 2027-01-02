@@ -362,7 +362,8 @@ impl Gpu {
                         usage: wgpu::BufferUsages::VERTEX,
                     });
                     let count = scene.mesh.len() as u32;
-                    (vec![Some(corner)], None, Some(mesh), count, 1)
+                    let blend = Some(wgpu::BlendState::ALPHA_BLENDING);
+                    (vec![Some(corner)], blend, Some(mesh), count, 1)
                 }
             };
             let pipeline = self

@@ -1,0 +1,230 @@
+configuration {
+    modi: "drun,run,window";
+    show-icons: true;
+    drun-display-format: "{name}\t<span size='smaller' foreground='#b39bd6'>{generic}</span>";
+    window-format: "{t:36}\t<span size='smaller' foreground='#b39bd6'>{c}</span>";
+    display-drun: "Apps";
+    display-run: "Run";
+    display-window: "Windows";
+    font: "JetBrainsMono Nerd Font 13px";
+    click-to-exit: false;
+}
+
+* {
+    background-color: transparent;
+    text-color: #efe4ffff;
+}
+
+window {
+    location: north;
+    anchor: north;
+    y-offset: 40px;
+    width: 600px;
+    padding: 0px;
+    border: 0px;
+    border-radius: 18px;
+    background-color: transparent;
+    background-image: linear-gradient(to top, #2c0e55d1, #190b2dd6, #190b2dd6);
+}
+
+/* The outline is the bar's. Its corners are pictures in assets/, which
+   rofi-single hands to head, foot, textbox-ticks and the chosen row: Rofi only
+   finds a picture by its full path. The struts keep each row's height fixed, so
+   that the pictures line up. */
+mainbox {
+    orientation: vertical;
+    children: [ head, body, foot ];
+    spacing: 0px;
+}
+
+head, foot {
+    orientation: horizontal;
+    expand: false;
+    spacing: 0px;
+}
+
+head {
+    children: [ head-strut, header ];
+}
+
+head-strut {
+    expand: false;
+    padding: 43px 0px 0px 0px;
+}
+
+header {
+    orientation: horizontal;
+    spacing: 12px;
+    padding: 17px 19px 10px 37px;
+    children: [ prompt, textbox-ticks, count ];
+}
+
+prompt {
+    font: "JetBrainsMono Nerd Font 10px";
+    text-color: #b44cffff;
+    text-transform: uppercase;
+    vertical-align: 0.5;
+}
+
+textbox-ticks {
+    content: "";
+    expand: true;
+    font: "JetBrainsMono Nerd Font 10px";
+}
+
+count {
+    orientation: horizontal;
+    expand: false;
+    spacing: 0px;
+    children: [ count-strut, num-filtered-rows, textbox-of, num-rows ];
+}
+
+count-strut {
+    expand: false;
+    padding: 16px 0px 0px 0px;
+}
+
+num-filtered-rows, textbox-of, num-rows {
+    expand: false;
+    font: "JetBrainsMono Nerd Font 11px";
+    text-color: #b39bd6ff;
+    vertical-align: 0.5;
+}
+
+textbox-of {
+    content: " / ";
+    width: 3ch;
+}
+
+body {
+    orientation: vertical;
+    children: [ inputbar, message, listview ];
+    spacing: 10px;
+    padding: 0px 18px;
+    border: 0px 1px;
+    border-color: #7928ca73;
+}
+
+inputbar {
+    children: [ input-strut, textbox-arrow, entry ];
+    spacing: 12px;
+    padding: 0px 14px 0px 4px;
+    border-radius: 8px;
+    background-color: #7928ca24;
+}
+
+input-strut {
+    expand: false;
+    padding: 40px 0px 0px 0px;
+}
+
+textbox-arrow {
+    content: "›";
+    expand: false;
+    width: 1ch;
+    font: "JetBrainsMono Nerd Font 16px";
+    text-color: #b44cffff;
+    vertical-align: 0.5;
+}
+
+entry {
+    vertical-align: 0.5;
+    cursor: text;
+    cursor-width: 2px;
+    cursor-color: #b44cffff;
+    blink: false;
+    placeholder: "";
+}
+
+message {
+    padding: 4px 14px;
+}
+
+textbox {
+    text-color: #b39bd6ff;
+}
+
+listview {
+    lines: 8;
+    fixed-height: false;
+    scrollbar: false;
+    spacing: 2px;
+}
+
+/* the left border is there at rest too, unseen, so the text doesn't shift */
+element {
+    padding: 8px 42px 8px 12px;
+    spacing: 12px;
+    border-radius: 8px;
+}
+
+element selected {
+    background-color: #7928ca47;
+    text-color: #ffffffff;
+}
+
+element-icon {
+    size: 16px;
+    padding: 4px;
+    border-radius: 6px;
+    background-image: linear-gradient(55deg, #7928caff, #431078ff);
+}
+
+element-text {
+    text-color: inherit;
+    vertical-align: 0.5;
+    tab-stops: [ 370px ];
+    highlight: None;
+}
+
+foot {
+    children: [ foot-strut, footer ];
+}
+
+foot-strut {
+    expand: false;
+    padding: 49px 0px 0px 0px;
+}
+
+footer {
+    orientation: horizontal;
+    padding: 16px 19px 14px 19px;
+    spacing: 16px;
+    children: [ textbox-keys, mode-switcher ];
+}
+
+textbox-keys {
+    markup: true;
+    content: "<span foreground='#b44cff'>ENTER</span> launch   <span foreground='#b44cff'>TAB</span> mode   <span foreground='#b44cff'>ESC</span> close";
+    font: "JetBrainsMono Nerd Font 10px";
+    text-color: #b39bd6ff;
+    vertical-align: 0.5;
+}
+
+textbox-choose {
+    markup: true;
+    content: "<span foreground='#b44cff'>ENTER</span> choose   <span foreground='#b44cff'>ESC</span> close";
+    font: "JetBrainsMono Nerd Font 10px";
+    text-color: #b39bd6ff;
+    vertical-align: 0.5;
+}
+
+mode-switcher {
+    expand: false;
+    spacing: 16px;
+}
+
+button {
+    expand: false;
+    padding: 0px 0px 2px 0px;
+    border: 0px 0px 2px 0px;
+    border-color: transparent;
+    font: "JetBrainsMono Nerd Font 11px";
+    text-color: #b39bd6ff;
+    cursor: pointer;
+}
+
+button selected {
+    text-color: #b44cffff;
+    border-color: #b44cffff;
+}

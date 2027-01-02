@@ -48,7 +48,11 @@ default_wallpaper() {
     if [[ -r "$config" ]] && grep -Eq '^[[:space:]]*(wallpaper|preload)([[:space:]]*[={]|[[:space:]]*$)' "$config"; then
         return 0
     fi
-    [[ "$(read_state "$state/theme")" != ragebait-red ]] || colour=red
+    case "$(read_state "$state/theme")" in
+        ragebait-red) colour=red ;;
+        lambda-orange) colour=orange ;;
+        purple-nebula) colour=purple ;;
+    esac
     file="$HOME/Pictures/wallpapers/goad-os-emblem-$colour.webp"
     [[ ! -f "$file" ]] || printf '%s' "$file"
 }
@@ -134,6 +138,10 @@ mpvpaper_start() {
 # towers follows the data stored on this computer; wind, earth and pines ask
 # wttr.in for the weather at the location in weather.conf.
 GOAD_WALL_DESIGNS=(emblem current trench sonar swell rings towers wind earth pines)
+# goad-wall notes here what has been found; it is offered from then on
+if [[ "$(read_state "${XDG_STATE_HOME:-$HOME/.local/state}/amane/unlocked")" == shattered ]]; then
+    GOAD_WALL_DESIGNS+=(shattered)
+fi
 
 # Succeeds when the saved value is a live wallpaper.
 wallpaper_is_live() {

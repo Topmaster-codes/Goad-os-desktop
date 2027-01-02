@@ -1,0 +1,20 @@
+# Goad-OS Purple Nebula, light mode for HyprFM's Dark Mode switch.
+[colors]
+base    = "#f4eefc"
+mantle  = "#eadff9"
+crust   = "#ddccf4"
+surface = "#fbf8ff"
+overlay = "#a98bd4"
+text    = "#190b2d"
+subtext = "#431078"
+muted   = "#6a4a96"
+accent  = "#7928ca"
+success = "#2e6b52"
+warning = "#7a560e"
+error   = "#a82062"
+
+[terminal]
+palette = [
+    "#431078", "#a82062", "#2e6b52", "#7a560e", "#7928ca", "#8a2db0", "#3f4fa8", "#190b2d",
+    "#6a4a96", "#8f3be0", "#387d62", "#8f6714", "#8f3be0", "#a038c8", "#4c5ec0", "#0f0820",
+]

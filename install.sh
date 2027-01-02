@@ -178,7 +178,7 @@ printf 'Installing Amane user configuration...\n'
 for dir in scripts rofi kitty qt hyprlock hyprfm/variants; do
     install_tree "$ROOT/$dir" "$AMANE_HOME/$dir" "config/amane/$dir"
 done
-for file in mako.conf mako-red.conf; do
+for file in mako.conf mako-red.conf mako-orange.conf mako-purple.conf; do
     install_file "$ROOT/$file" "$AMANE_HOME/$file" "config/amane/$file"
 done
 
@@ -220,7 +220,10 @@ ACTIVE_THEME='default-blue'
 if [[ -r "$STATE_HOME/amane/theme" ]]; then
     IFS= read -r ACTIVE_THEME <"$STATE_HOME/amane/theme" || true
 fi
-[[ "$ACTIVE_THEME" == ragebait-red ]] || ACTIVE_THEME='default-blue'
+case "$ACTIVE_THEME" in
+    ragebait-red | lambda-orange | purple-nebula) ;;
+    *) ACTIVE_THEME='default-blue' ;;
+esac
 install_file "$ROOT/hyprfm/variants/$ACTIVE_THEME.toml" "$CONFIG_HOME/hyprfm/themes/amane-teal.toml" 'config/hyprfm/themes/amane-teal.toml'
 install_file "$ROOT/hyprfm/variants/$ACTIVE_THEME-light.toml" "$CONFIG_HOME/hyprfm/themes/amane-teal-light.toml" 'config/hyprfm/themes/amane-teal-light.toml'
 for version in 5 6; do
@@ -235,7 +238,7 @@ for version in 5 6; do
     rm -f -- "$tmp"
 done
 
-# Both color variants, as hyprcursor and XCursor themes, in ~/.local/share/icons
+# Every color variant, as hyprcursor and XCursor themes, in ~/.local/share/icons
 # with links in ~/.icons. scripts/apply-theme picks the one to use.
 printf 'Building the cursor themes...\n'
 if ! command -v python3 >/dev/null 2>&1 || ! python3 "$ROOT/cursors/build.py"; then

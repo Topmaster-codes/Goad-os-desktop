@@ -1,0 +1,20 @@
+# Goad-OS Lambda Orange. Terminal colors match kitty/themes/lambda-orange.conf.
+[colors]
+base    = "#15181a"
+mantle  = "#202426"
+crust   = "#0a0b0c"
+surface = "#2c3134"
+overlay = "#d96b27"
+text    = "#f5e9df"
+subtext = "#e2d5cb"
+muted   = "#bda998"
+accent  = "#d96b27"
+success = "#9db38a"
+warning = "#e0b25a"
+error   = "#e5604d"
+
+[terminal]
+palette = [
+    "#0c0e0f", "#e5604d", "#9db38a", "#e0b25a", "#d96b27", "#c07a6a", "#b5643c", "#e2d5cb",
+    "#4d5357", "#f08a36", "#bdd1a8", "#f2ce85", "#f08a36", "#d99b8a", "#d68e62", "#fff5ec",
+]
