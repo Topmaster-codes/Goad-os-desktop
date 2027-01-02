@@ -1,7 +1,7 @@
 // "shattered": a burnt earth, split open and glowing, with the sun coming up behind it and a belt
 // of rock turning round it. The land is the same vector map as `earth` (globe.rs); the rest is
-// made here, so there are no pictures. Its colours are its own whatever the theme; only the
-// signature follows the theme. params: 0 to 2 the camera's right, up and forward (towards the
+// made here, so there are no pictures. Everything is painted in Lambda Orange's fire and then
+// turned to the hue of the theme in use (`themed`). params: 0 to 2 the camera's right, up and forward (towards the
 // viewer) in the earth's own axes.
 //
 // The overlay mesh holds three things, told apart by place.w: 0 land (longitude, latitude),
@@ -20,6 +20,41 @@ fn radius() -> f32 {
 
 fn sun_at() -> vec2f {
     return CENTRE + vec2f(-0.74, -0.74) * radius();
+}
+
+// ---- colour ----
+
+// Lambda Orange's accent, d96b27: the colour all the others here are picked against
+const PAINTED: vec3f = vec3f(0.851, 0.420, 0.153);
+
+// hue (in turns), saturation and value
+fn to_hsv(c: vec3f) -> vec3f {
+    let top = max(c.r, max(c.g, c.b));
+    let spread = top - min(c.r, min(c.g, c.b));
+    var h = 0.0;
+    if (spread > 1e-6) {
+        if (top == c.r) {
+            h = (c.g - c.b) / spread;
+        } else if (top == c.g) {
+            h = (c.b - c.r) / spread + 2.0;
+        } else {
+            h = (c.r - c.g) / spread + 4.0;
+        }
+    }
+    return vec3f(fract(h / 6.0), spread / max(top, 1e-6), top);
+}
+
+fn from_hsv(c: vec3f) -> vec3f {
+    let k = abs(fract(c.x + vec3f(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+    return c.z * mix(vec3f(1.0), clamp(k - 1.0, vec3f(0.0), vec3f(1.0)), c.y);
+}
+
+// the same light and shade, as far round the colour wheel as the theme's accent is from orange;
+// under Lambda Orange nothing changes, and a theme fading in carries the scene with it
+fn themed(c: vec3f) -> vec3f {
+    var hsv = to_hsv(clamp(c, vec3f(0.0), vec3f(1.0)));
+    hsv.x = fract(hsv.x + to_hsv(g.accent.rgb).x - to_hsv(PAINTED).x);
+    return from_hsv(hsv);
 }
 
 // ---- noise ----
@@ -167,7 +202,7 @@ fn fs_back(@builtin(position) frag: vec4f) -> @location(0) vec4f {
         c = mix(c, surface(n, v, 0.0), inside);
     }
     c += glare(p, 1.0 - inside);
-    return finish(c, frag.xy);
+    return finish(themed(c), frag.xy);
 }
 
 // ---- land, rocks and signature ----
@@ -288,7 +323,7 @@ fn fs_over(in: OverV) -> @location(0) vec4f {
         if (v.z < 0.0) {
             discard;
         }
-        return vec4f(surface(n, v, 1.0) + glare(p, 0.0), 1.0);
+        return vec4f(themed(surface(n, v, 1.0) + glare(p, 0.0)), 1.0);
     }
 
     if (kind > 1.5 && kind < 2.5) {
@@ -310,7 +345,7 @@ fn fs_over(in: OverV) -> @location(0) vec4f {
     if (kind > 2.5) {
         let soft = max(1.0 - length(in.local), 0.0);
         let dust = mix(vec3f(0.30, 0.13, 0.07), vec3f(1.0, 0.55, 0.2), near_sun);
-        return vec4f(dust, soft * soft * (0.035 + 0.05 * near_sun));
+        return vec4f(themed(dust), soft * soft * (0.035 + 0.05 * near_sun));
     }
 
     // turned with the rock
@@ -347,5 +382,5 @@ fn fs_over(in: OverV) -> @location(0) vec4f {
     c += vec3f(0.35, 0.09, 0.02) * max(dot(normal, to_planet), 0.0) * 0.35;
     // the far side of the belt sits back in the haze
     c = mix(c, vec3f(0.10, 0.04, 0.025), clamp(-depth, 0.0, 1.0) * 0.4);
-    return vec4f(c + glare(p, 0.0) * 0.25, cover);
+    return vec4f(themed(c + glare(p, 0.0) * 0.25), cover);
 }
