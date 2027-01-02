@@ -172,8 +172,9 @@ is a future goal with no code. GPL-3.0-or-later; `vendor/amane` is MIT.
   `shattered` is a secret design (`egg.rs`): keep it out of the README, menus and
   `--list` until `unlocked` in the state dir names it, and give the click no hint (no
   hover effect, the default cursor). The surface's input region is empty otherwise.
-  Finding it, or picking it again, plays a 12 s intro (`intro.rs`, `shaders/intro.wgsl`
-  laid over `earth` and then `shattered`). `set-wallpaper` asks for it with a one-off
+  Finding it, or picking it again, plays a 17.5 s intro (`intro.rs`, `shaders/intro.wgsl`
+  laid over `earth` and then `shattered`; the rockets are raymarched, modelled on the ones in Black
+  Ops Zombies' Moon map, and deliberately carry no insignia). `set-wallpaper` asks for it with a one-off
   `intro` file in the state dir, so a login plays nothing; `--snapshot --intro SECONDS`
   renders a frame of it.
 - `wallpapers/`: six designs in every theme's color (`emblem`, `current`, `trench`, `sonar`,

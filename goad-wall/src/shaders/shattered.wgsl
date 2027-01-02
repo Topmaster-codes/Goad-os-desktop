@@ -3,7 +3,8 @@
 // made here, so there are no pictures. Everything is painted in Lambda Orange's fire and then
 // turned to the hue of the theme in use (`themed`). params: 0 to 2 the camera's right, up and forward (towards the
 // viewer) in the earth's own axes; 3 is (how far the debris has flown out, how far the cracks have
-// run), both 1 except while intro.wgsl is breaking the planet.
+// run, how much closer the view is, a flare along the cracks): (1, 1, 1, 0) except while intro.wgsl
+// is breaking the planet.
 //
 // The overlay mesh holds three things, told apart by place.w: 0 land (longitude, latitude),
 // 1 a corner of a rock (rock number, corner), 2 a corner of the signature.
@@ -17,6 +18,16 @@ const DUST: u32 = 1300u;
 fn radius() -> f32 {
     let seen = g.view.xy / g.view.w;
     return 0.36 * min(seen.x, seen.y);
+}
+
+// the intro starts close in on the planet and pulls back
+fn pull() -> f32 {
+    return max(g.params[3].z, 1.0);
+}
+
+// where a point of the scene lands on the screen, that taken into account
+fn pulled(p: vec2f) -> vec2f {
+    return CENTRE + (p - CENTRE) * pull();
 }
 
 fn sun_at() -> vec2f {
@@ -130,6 +141,7 @@ fn surface(n: vec3f, v: vec3f, land: f32) -> vec3f {
     molten *= mix(0.7, 1.0, land) * pulse * open.x;
     // white hot where the ground is giving way
     molten += crack(q * 3.1, 0.045) * open.y * 2.2;
+    molten *= 1.0 + 0.9 * g.params[3].w;
     var c = ground + fire(molten) * smoothstep(0.02, 0.55, molten);
     // the ground round an open seam glows too
     c += vec3f(0.55, 0.11, 0.0) * heat * heat * (0.10 + 0.16 * crack(q * 3.1, 0.12)) * pulse * open.x;
@@ -148,7 +160,7 @@ fn surface(n: vec3f, v: vec3f, land: f32) -> vec3f {
 
     // the thick burning air round the edge
     let rim = pow(1.0 - max(v.z, 0.0), 3.0);
-    c += vec3f(1.0, 0.36, 0.07) * rim * (0.16 + 1.5 * lit);
+    c += vec3f(1.0, 0.36, 0.07) * rim * (0.16 + 1.5 * lit) * (1.0 + g.params[3].w);
     return c;
 }
 
@@ -163,7 +175,7 @@ fn clip_at(p: vec2f) -> vec4f {
 
 @fragment
 fn fs_back(@builtin(position) frag: vec4f) -> @location(0) vec4f {
-    let p = to_svg(frag.xy);
+    let p = CENTRE + (to_svg(frag.xy) - CENTRE) / pull();
     let t = g.view.z;
     let r = radius();
     let q = vec2f(p.x - CENTRE.x, CENTRE.y - p.y) / r;
@@ -188,7 +200,7 @@ fn fs_back(@builtin(position) frag: vec4f) -> @location(0) vec4f {
     c += vec3f(1.0, 0.34, 0.05) * exp(-out * 17.0) * (0.22 + 0.75 * pow(towards, 3.0));
     c += vec3f(0.6, 0.12, 0.02) * exp(-out * 4.5) * (0.10 + 0.20 * towards);
 
-    let inside = clamp((1.0 - d) * r * g.view.w + 0.5, 0.0, 1.0);
+    let inside = clamp((1.0 - d) * r * g.view.w * pull() + 0.5, 0.0, 1.0);
     if (inside > 0.0) {
         let v = vec3f(q, sqrt(max(1.0 - d * d, 0.0)));
         let n = g.params[0].xyz * v.x + g.params[1].xyz * v.y + g.params[2].xyz * v.z;
@@ -292,6 +304,7 @@ fn vs_over(@location(0) place: vec4f) -> OverV {
         o.p = CENTRE + vec2f(v.x, -v.y) * radius();
         o.n = n;
         o.info = vec4f(0.0);
+        o.pos = clip_at(pulled(o.p));
     } else if (place.w < 1.5) {
         let i = u32(place.x);
         let it = rock(i);
@@ -302,13 +315,15 @@ fn vs_over(@location(0) place: vec4f) -> OverV {
         o.info = vec4f(kind, seed, it.size, it.depth);
         // the rock turns under its outline
         o.n = vec3f(cos(it.spin), sin(it.spin), 0.0);
+        o.pos = clip_at(pulled(o.p));
     } else {
         // round the corner that `signature` draws in
         let half = g.view.xy / g.view.w * 0.5;
         o.p = CENTRE + half - vec2f(520.0, 200.0) * (vec2f(1.0) - place.xy);
         o.info = vec4f(2.0, 0.0, 0.0, 0.0);
+        // the signature stays where it is
+        o.pos = clip_at(o.p);
     }
-    o.pos = clip_at(o.p);
     return o;
 }
 
@@ -359,7 +374,7 @@ fn fs_over(in: OverV) -> @location(0) vec4f {
     let around = normalize(u + vec2f(1e-5, 0.0));
     let edge = 0.66 + 0.56 * noise3(vec3f(around * 1.9, seed * 57.0));
     let len = length(u);
-    let cover = clamp((edge - len) * size * g.view.w + 0.5, 0.0, 1.0);
+    let cover = clamp((edge - len) * size * g.view.w * pull() + 0.5, 0.0, 1.0);
     if (cover <= 0.0) {
         discard;
     }

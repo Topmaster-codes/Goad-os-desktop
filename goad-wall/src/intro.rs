@@ -9,9 +9,11 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::design::{Design, Params};
 
 /// How long it all takes; from then on the wallpaper is as it always is.
-pub const LENGTH: f32 = 12.0;
+pub const LENGTH: f32 = 17.5;
 /// When the earth makes way for the broken one, behind the white flash.
-const SWITCH: f32 = 5.8;
+const SWITCH: f32 = 9.5;
+// how close the view is to the broken planet when the fire first clears
+const CLOSE: f32 = 2.3;
 // an older note is left over from a daemon that never read it
 const STALE: Duration = Duration::from_secs(15);
 
@@ -43,19 +45,32 @@ pub fn design(t: f32) -> Design {
     }
 }
 
-// 0 to 1 from `from` to `to`, quick at first
-fn ease_out(t: f32, from: f32, to: f32) -> f32 {
-    let k = ((t - from) / (to - from)).clamp(0.0, 1.0);
-    1.0 - (1.0 - k) * (1.0 - k)
+// 0 to 1 from `from` to `to`
+fn part(t: f32, from: f32, to: f32) -> f32 {
+    ((t - from) / (to - from)).clamp(0.0, 1.0)
+}
+
+// how much closer than usual the view is, pulling back from the fire to where it stays
+fn pull(t: f32) -> f32 {
+    let k = part(t, 10.0, 15.2);
+    CLOSE.powf(1.0 - k * k * (3.0 - 2.0 * k))
 }
 
 /// Adds to the frame's numbers what the shaders need at `t`.
 pub fn apply(params: &mut Params, t: f32) {
-    params[15] = [t, 0.0, 0.0, 0.0];
+    params[15] = [t, 1.0, 0.0, 0.0];
     if design(t) == Design::Shattered {
-        // the debris is already on its way as the flash clears; the cracks wait until it has
-        let cracks = ((t - 7.6) / 4.2).clamp(0.0, 1.0);
-        params[3] = [ease_out(t, SWITCH, 10.0), cracks, 0.0, 0.0];
+        // the debris is already on its way as the fire clears; the cracks run as the view
+        // pulls back, and flare once when they have
+        let thrown = 1.0 - (1.0 - part(t, SWITCH, 14.5)).powi(2);
+        let cracks = part(t, 11.4, 15.6);
+        let surge = if t < 17.0 {
+            (-((t - 15.85) / 0.35).powi(2)).exp()
+        } else {
+            0.0
+        };
+        params[3] = [thrown, cracks, pull(t), surge];
+        params[15][1] = pull(t);
     }
 }
 
@@ -106,7 +121,7 @@ mod tests {
         let mut params: Params = [[0.0; 4]; 16];
         apply(&mut params, LENGTH);
         assert_eq!(design(LENGTH), Design::Shattered);
-        assert_eq!(params[3], [1.0, 1.0, 0.0, 0.0]);
+        assert_eq!(params[3], [1.0, 1.0, 1.0, 0.0]);
         // and starts on the earth, whose own numbers are left alone
         params[3] = [0.5; 4];
         apply(&mut params, 0.0);

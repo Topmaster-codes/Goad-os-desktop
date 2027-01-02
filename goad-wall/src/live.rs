@@ -257,8 +257,9 @@ impl World {
                 for (row, v) in params.iter_mut().zip(axes) {
                     *row = [v[0], v[1], v[2], 0.0];
                 }
-                // the debris in place and every crack open (intro.rs holds these back)
-                params[3] = [1.0, 1.0, 0.0, 0.0];
+                // the debris in place, every crack open and the view where it belongs (intro.rs
+                // plays with these)
+                params[3] = [1.0, 1.0, 1.0, 0.0];
             }
             Design::Pines => {
                 let wind = self.wind.unwrap_or(BREEZE);
